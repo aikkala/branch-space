@@ -20,6 +20,7 @@ import { unfinishedWork, offerRemoveOld, canContinue } from './unfinished.js';
 import { githubPrFor } from './prStatus.js';
 import { reviewNext } from './reviewSteps.js';
 import { continueMain, resetWords } from './usageStop.js';
+import { openSignIn } from './signInNotice.js';
 import { autopilotHolds, canEditTask, canContinueTask, sendTargets, unfinishedBranch } from './taskActions.js';
 import { SidePanel } from './SidePanel.jsx';
 import { WINDOW_LAYERS, bringForward } from './windowOrder.js';
@@ -1213,7 +1214,8 @@ export default function App() {
       title: main.title,
       run: async () => {
         close();
-        if (main.kind === 'later') await continueLater(source, main.at);
+        if (main.kind === 'signin') openSignIn(state.account);
+        else if (main.kind === 'later') await continueLater(source, main.at);
         else await continueTask(source);
       },
     };
@@ -2187,7 +2189,7 @@ export default function App() {
               const shownName = shownBranchName(l.name, state);
               const fullName = shownName !== l.name ? l.name : null;
               return (
-                <g key={l.id} className={`head ${status} ${l.remote ? 'remote' : ''} ${unfinished ? 'unfinished' : ''} ${unfinished?.reason === 'limit' ? 'out-of-usage' : ''}`} data-branch={l.name} data-remote={l.remote || undefined}
+                <g key={l.id} className={`head ${status} ${l.remote ? 'remote' : ''} ${unfinished ? 'unfinished' : ''} ${unfinished?.waits ? 'out-of-usage' : ''}`} data-branch={l.name} data-remote={l.remote || undefined}
                    style={{ '--c': STATUS_COLOR[status], transform: `translate(${h.x}px,${h.y}px)` }}>
                   {unfinished && <circle className="unfinished-ring" r={16} />}
                   {/* A bigger, unseen spot to touch (touch screens only, see styles.css). */}
@@ -2227,7 +2229,7 @@ export default function App() {
                         <title>{`${planProgress(job).label} (Claude's plan; surprises can add steps)\n${planProgress(job).title}`}</title>
                       </g>
                     )}
-                    {unfinished && <text className={`sub ${unfinished.reason === 'limit' ? 'out-of-usage' : 'fail'}`} y={16}>{unfinishedSubText(unfinished)}<title>{unfinished.long}</title></text>}
+                    {unfinished && <text className={`sub ${unfinished.waits ? 'out-of-usage' : 'fail'}`} y={16}>{unfinishedSubText(unfinished)}<title>{unfinished.long}</title></text>}
                     {job?.status !== 'running' && !unfinished && prClash(l.name) && (
                       <text className="sub fail" y={16}>{prClashText(prClash(l.name))}</text>
                     )}
@@ -2292,8 +2294,8 @@ export default function App() {
             })}
           </g>
         </svg>
-        {/* Claude is signed out: the start screen's check, here too (see SignedOutNotice.jsx). */}
-        <SignedOutNotice />
+        {/* This project's Claude account is signed out, or soon will be (see SignedOutNotice.jsx). */}
+        <SignedOutNotice state={state} toast={toast} onChanged={refresh} />
         {/* "This project seems to use bike-fit … Add it to the projects it uses?" (see server/linkSuggest.js). */}
         <LinkSuggestion project={state.repo.name} linkedKey={(state.links ?? []).map((l) => l.path).join('\n')} onLinked={refresh} />
         {/* "Bringing PR #25 into your main line…", and what to do when it can't simply catch up (see prCatchUp.js). */}

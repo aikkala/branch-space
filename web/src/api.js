@@ -14,7 +14,7 @@ const currentProject = typeof window === 'undefined' ? null : projectIdFromPath(
 export const projectPage = (id) => (id ? `/p/${encodeURIComponent(id)}/` : '/');
 
 // Requests that are about the whole app, not one project.
-const APP_WIDE = /^\/api\/(hello|launcher|projects|update|report|models|chat-settings|notifications|leftover|accounts|log|login|login-start|public-url|github-login)(\/|\?|$)/;
+const APP_WIDE = /^\/api\/(hello|launcher|projects|update|report|models|chat-settings|notifications|leftover|accounts|log|login|login-start|public-url|github-login|claude-login)(\/|\?|$)/;
 // Already addressed to one project (/api/p/<id>/…): left as it is.
 const PROJECT_SCOPED = /^\/api\/p\/[^/?]+(\/|\?|$)/;
 
@@ -229,6 +229,8 @@ export function useLiveState() {
         if (msg.type === 'review') setState((s) => (s ? { ...s, reviews: { ...s.reviews, [msg.entry.number]: msg.entry } } : s));
         if (msg.type === 'projects') setState((s) => (s ? { ...s, projects: msg.projects } : s));
         if (msg.type === 'resources') setResources(msg.resources);
+        // (Its Claude account was signed in or out, or its sign-in ends at another time.)
+        if (msg.type === 'account') setState((s) => (s ? { ...s, account: msg.account } : s));
         if (msg.type === 'limits') setState((s) => (s ? { ...s, limits: msg.limits } : s));
         if (msg.type === 'closed') {
           stopped = true;

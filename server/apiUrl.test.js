@@ -13,7 +13,7 @@ test('a normal project request gets the page project prefix', () => {
 });
 
 test('app-wide requests are left alone', () => {
-  for (const u of ['/api/hello', '/api/accounts', '/api/projects/reopen']) assert.equal(apiUrl(u, 'cur'), u);
+  for (const u of ['/api/hello', '/api/accounts', '/api/claude-login/start', '/api/projects/reopen']) assert.equal(apiUrl(u, 'cur'), u);
 });
 
 test('on the start screen nothing is prefixed', () => {

@@ -1,0 +1,7 @@
+description: >
+  Follows whether the Claude accounts the open projects use are signed in, and until when, so the person is told before a sign-in ends and autopilot waits while it has.
+symbols:
+  AccountWatch:
+    description: Asks Claude Code about each account (hourly, or every minute while signed out), listens to what runs say, notifies once before the end and once when signed out, and says when an account is signed in again.
+    notes: After a refused run "signed in" counts only for another sign-in, or once a run started later has worked. Runs from before a new sign-in don't mark the account signed out.
+    fingerprint: e4f46599

@@ -93,8 +93,8 @@ symbols:
     description: Why Branch Space itself counts a job's work as unfinished - Claude was left waiting after its final message and had to be ended (naming a timer it set to wake itself, if any), or it handed over a third command, which wasn't run - said once in the app log.
     fingerprint: 52c9c88b
   Jobs.onEvent:
-    description: Takes in each event of Claude's stream while it works - what it is doing now, the console's steps and their output, where the time goes, its session and its final result, and whether the usage limit stopped it.
-    fingerprint: fe389050
+    description: Takes in each event of Claude's stream while it works - what it is doing now, the console's steps and their output, where the time goes, its session and its final result, and whether the usage limit or a sign-in that ended stopped it.
+    fingerprint: ea72b209
   Jobs.followRunFolder:
     description: While Claude works, follows the log files its long commands write and sends new lines to the page as they come.
     fingerprint: fafa6085
@@ -109,7 +109,7 @@ symbols:
       "Stop Claude": ends Claude's work on a branch at once. The work so far is saved on the branch and the job ends as stopped, so it can be continued or started over from another branch. The phone tour's sample of Claude at work has no Claude to stop, so it just ends as stopped.
     fingerprint: 6be96f44
   Jobs.finish:
-    description: Wraps up a job when Claude stops, deciding whether it finished, skipped the task, asked a question (with any screenshots it showed), was stopped by the person, ran out of usage or didn't finish (also when Branch Space had to end it, left waiting, see unfinishedByBranchSpace).
+    description: Wraps up a job when Claude stops, deciding whether it finished, skipped the task, asked a question (with any screenshots it showed), was stopped by the person, ran out of usage, was signed out or didn't finish (also when Branch Space had to end it, left waiting, see unfinishedByBranchSpace).
     notes: >
       First takes out the files and folders brought along from the project folder (shared ones only lose their links, see server/bringAlong.js), so they are never saved into the branch nor kept as results. Commits anything Claude left uncommitted so no work is lost, and moves files git doesn't keep (a run's results in an ignored folder, say) to the branch's results folder before the job's folder is removed (see server/outputs.js). A job with clashes it didn't sort out, or whose last line Claude marked UNFINISHED, ends as unfinished, so it can be continued and needs a confirmation before merging. A job Claude's usage limit stopped (also one whose process had to be ended for it) ends as out of usage, keeping the account and reset time.
     fingerprint: e91a6586

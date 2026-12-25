@@ -18,8 +18,8 @@ symbols:
       Whether a queued command can still change (waiting for approval, waiting for its work, or running).
     fingerprint: 6445cd3a
   laterCheck:
-    description: "Decides whether a waiting command should start now, keep waiting, or never run. It runs once what it waits for ends by itself (a job may first wait in the queue; Claude's work paused on a question or stopped by the usage limit is not over yet); if that was stopped, skipped, taken out of the queue or gone, or (when asked) didn't go well, it is not run. \"Everything\" counts only after a quiet minute."
-    fingerprint: ce728502
+    description: "Decides whether a waiting command should start now, keep waiting, or never run. It runs once what it waits for ends by itself (a job may first wait in the queue; Claude's work paused on a question or stopped by the usage limit or a sign-in that ended is not over yet); if that was stopped, skipped, taken out of the queue or gone, or (when asked) didn't go well, it is not run. \"Everything\" counts only after a quiet minute."
+    fingerprint: 3383b38c
   laterSaid:
     description: >
       How a queued command is described to Claude in the conversation so far, with how it ended and what the person changed it from, if they did.

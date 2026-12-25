@@ -31,6 +31,7 @@ import { ownImports, importEnv, importNote } from './ownImports.js';
 import { pathsNote } from './pathDeps.js';
 import { mainPaths, mainPathsNote } from './mainPaths.js';
 import { usageLimitOf, limitResetsAt } from './usageLimit.js';
+import { signedOutOf } from './signedOut.js';
 import { BackgroundWaits, tooManyWaits, waitsFlag, waitsWarning } from './backgroundWaits.js';
 import { appendLog } from './appLog.js';
 import { homeFrom, isTestCopy } from './home.js';
@@ -509,12 +510,12 @@ export class Jobs extends EventEmitter {
   }
 
   /**
-   * Claude's last job on `branch` failed, was interrupted or ran out of usage, or Claude stopped to ask something, so
+   * Claude's last job on `branch` failed, was interrupted, ran out of usage or was signed out, or Claude stopped to ask something, so
    * the work there may be unfinished.
    */
   isUnfinished(branch) {
     const status = this.jobs.get(branch)?.status;
-    return status === 'failed' || status === 'interrupted' || status === 'stopped' || status === 'question' || status === 'limit';
+    return status === 'failed' || status === 'interrupted' || status === 'stopped' || status === 'question' || status === 'limit' || status === 'signedout';
   }
 
   /**
@@ -540,6 +541,11 @@ export class Jobs extends EventEmitter {
   /** Branches whose work Claude's usage limit stopped (status 'limit'), to carry on, e.g. on another account. */
   stoppedByLimit() {
     return [...this.jobs.values()].filter((j) => j.status === 'limit').map((j) => j.branch);
+  }
+
+  /** Branches whose work stopped because Claude's account was signed out (status 'signedout'), to carry on after signing in. */
+  stoppedBySignIn() {
+    return [...this.jobs.values()].filter((j) => j.status === 'signedout').map((j) => j.branch);
   }
 
   /**
@@ -1386,8 +1392,10 @@ export class Jobs extends EventEmitter {
       clearTimeout(child.idleTimer);
       if (this.children.get(job.branch) === child) this.children.delete(job.branch);
       this.closeWaits(job);
-      // (Not when the usage limit turned it away: a fresh conversation would only run into it too, and lose this one.)
-      if (resuming && !job.gotWork && !startError && !job.stopRequested && !job.usageLimit) {
+      // (Not when the usage limit turned it away, or it isn't signed in: a fresh conversation would only run into the
+      // same, and lose this one.)
+      const turnedAway = job.usageLimit || job.signedOut;
+      if (resuming && !job.gotWork && !startError && !job.stopRequested && !turnedAway) {
         // The conversation couldn't be picked up: carry on with the task in a fresh one instead.
         log.end(JSON.stringify({ type: 'branch-space', text: 'Could not resume the earlier conversation; starting a fresh one.', stderr: stderr.trim() || null }) + '\n');
         job.timer?.pause('setup'); // starting Claude again is getting ready, not work
@@ -1401,7 +1409,7 @@ export class Jobs extends EventEmitter {
         });
         return;
       }
-      if (resuming && !handOver) this.update(job, { resumed: !job.usageLimit || job.gotWork ? true : undefined });
+      if (resuming && !handOver) this.update(job, { resumed: !turnedAway || job.gotWork ? true : undefined });
       job.handOverResume = undefined;
       // Still open a while after the usage limit stopped it, so it was ended (see watchUsageLimit in claude.js).
       if (child.usageLimitEnded) log.write(JSON.stringify({ type: 'branch-space', text: 'Claude stayed open after its usage limit stopped it, so Branch Space ended it (and what it had left running) to wrap up.' }) + '\n');
@@ -1744,6 +1752,8 @@ export class Jobs extends EventEmitter {
         costUsd: ev.total_cost_usd ?? null,
         usage: usageOf(ev),
         claudeError: ev.is_error || undefined,
+        // Its account isn't signed in (any more): the job ends as 'signedout' (see finish).
+        signedOut: signedOutOf(ev) ? { at: Date.now(), account: job.account ?? null } : undefined,
       });
     }
     // Claude's usage limit stopped it: noted at once, not only when its process ends (it may stay open, see claude.js).
@@ -1871,6 +1881,13 @@ export class Jobs extends EventEmitter {
         usageLimit: { ...job.usageLimit, resetsAt: job.usageLimit.resetsAt ?? limitResetsAt(job.summary), final: undefined },
         ...(limitedTo ? { limitedModel: limitedTo } : {}),
       });
+      this.save();
+      return;
+    }
+    // Its Claude account was signed out: not a failure either. The work so far is saved, and the same conversation can
+    // carry on once the account is signed in again.
+    if (job.signedOut && !ok) {
+      this.update(job, { status: 'signedout', endedAt: Date.now(), activity: 'Signed out' });
       this.save();
       return;
     }

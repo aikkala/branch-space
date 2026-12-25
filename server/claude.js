@@ -4,6 +4,7 @@ import { effectiveModel, modelArgs, readModelChoices } from './models.js';
 import { accountEnv, projectAccount, listAccounts } from './accounts.js';
 import { withoutInternalEnv } from './internalEnv.js';
 import { usageLimitOf } from './usageLimit.js';
+import { looksSignedOut, signedOutOf } from './signedOut.js';
 import { descendantsOf, killTree } from './processTree.js';
 
 /** Stand-in author for commits when git doesn't know who the person is (a fresh computer). */
@@ -45,6 +46,15 @@ let modelChoices = () => readModelChoices();
 /** For tests: where spawnClaude reads the model and reasoning level chosen for each kind of work. */
 export function setModelChoices(read) {
   modelChoices = read;
+}
+
+let signInNews = null;
+/**
+ * Who hears what Claude runs say about their account's sign-in: `refused(account, startedAt)` when one was turned away
+ * because it isn't signed in, `worked(account, startedAt)` when one finished (see accountWatch.js).
+ */
+export function setSignInListener(listener) {
+  signInNews = listener;
 }
 
 let accountOf = (project) => projectAccount(project);
@@ -94,10 +104,11 @@ export function claudeStartError(err) {
 
 /**
  * Claude Code's own error text from a run (its final `result`), in Branch Space's terms where it would send the person
- * somewhere that isn't there here: "Not logged in · Please run /login" becomes SIGNED_OUT_TEXT. Other text is kept.
+ * somewhere that isn't there here: "Not logged in · Please run /login", or a sign-in that reached its end, becomes
+ * SIGNED_OUT_TEXT. Other text is kept.
  */
 export function plainClaudeError(text) {
-  if (typeof text === 'string' && /^\s*not logged in\b|please run \/login/i.test(text)) return SIGNED_OUT_TEXT;
+  if (looksSignedOut(text)) return SIGNED_OUT_TEXT;
   return text;
 }
 
@@ -139,6 +150,7 @@ export function spawnClaude(args, { cwd, input, env: extraEnv = {}, bin = proces
     delete env.ANTHROPIC_API_KEY;
     delete env.ANTHROPIC_AUTH_TOKEN;
   }
+  const startedAt = Date.now();
   const child = spawn(bin, fullArgs, { cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });
   child.stdin.on('error', () => {}); // the process may exit before reading its input
   child.stdin.end(input);
@@ -152,9 +164,23 @@ export function spawnClaude(args, { cwd, input, env: extraEnv = {}, bin = proces
     eachLine(child.stdout, (line) => {
       limits.record(line, account.id, Date.now(), who);
       limit.line(line);
+      if (signInNews) tellSignIn(line, { id: account.id ?? 'default', name: account.name ?? 'Default', dir: account.dir ?? null }, startedAt);
     });
   }
   return child;
+}
+
+/** Tell the sign-in listener what a run's last word (its `result` event) says about `account`'s sign-in, if anything. */
+function tellSignIn(line, account, startedAt) {
+  if (!/"result"/.test(line)) return;
+  let ev;
+  try {
+    ev = JSON.parse(line);
+  } catch {
+    return;
+  }
+  if (signedOutOf(ev)) signInNews.refused(account, startedAt);
+  else if (ev?.type === 'result' && !ev.is_error) signInNews.worked(account, startedAt);
 }
 
 /**

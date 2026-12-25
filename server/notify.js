@@ -25,6 +25,7 @@ export const NOTIFY_EVENTS = [
   { id: 'password', name: 'A command needs your password', hint: 'A command running in a console is waiting for your sudo password, and stays stuck until you type it.', on: true },
   { id: 'answer', name: 'A command waits for your answer', hint: 'A command running in a chat or console seems to be waiting for you to type an answer (such as "continue? y/n"), and stays stuck until you do.', on: true },
   { id: 'limit', name: 'Usage limit', hint: "Claude's usage limit is used up, and again when Claude can work again.", on: true },
+  { id: 'signin', name: 'Claude needs signing in', hint: 'The sign-in of a Claude account your open projects use ends soon, or has ended.', on: true },
 ];
 
 const FILE = 'notifications.json';
@@ -141,6 +142,7 @@ export function outcomeOf(job) {
     case 'skipped': return { kind: 'unfinished', what: 'Claude skipped this task (the task list says why)' };
     case 'interrupted': return { kind: 'unfinished', what: "this task was interrupted when Branch Space stopped, so it didn't finish" };
     case 'limit': return { kind: 'unfinished', what: 'Claude ran out of usage before finishing this task; it can carry on from where it stopped' };
+    case 'signedout': return { kind: 'unfinished', what: 'Claude was signed out before finishing this task; it can carry on once you sign in again' };
     case 'failed':
       return { kind: 'unfinished', what: job.unfinishedReason ? "Claude says this task isn't finished" : "Claude didn't finish this task" };
     default: return null; // 'stopped': the person stopped it themselves

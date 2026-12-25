@@ -1,3 +1,4 @@
+import { signedOutText } from './signInNotice.js';
 import { usageStopLabel, usageStopText } from './usageStop.js';
 import { planProgress } from './planProgress.js';
 import { firstLinePlain } from './markdown.js';
@@ -9,16 +10,26 @@ import { firstLinePlain } from './markdown.js';
  * Claude stopping part-way to ask a question counts too: its work isn't finished until it has the answer.
  *
  * Claude's usage limit stopping it is its own reason ('limit'), not a failure: it says on which account and when the
- * limit resets, and is drawn in its own colour.
+ * limit resets, and is drawn in its own colour. So is its account being signed out ('signedout'). `waits` marks both:
+ * nothing went wrong with the work, it waits for Claude.
  *
- * Returns null (finished, still running, or no job), or { reason: 'failed' | 'flagged' | 'notstarted' | 'interrupted' | 'stopped' | 'question' | 'limit', text, long }.
+ * Returns null (finished, still running, or no job), or { reason: 'failed' | 'flagged' | 'notstarted' | 'interrupted' | 'stopped' | 'question' | 'limit' | 'signedout', text, long, waits? }.
  */
 export function unfinishedWork(job) {
   if (job?.status === 'limit') {
     return {
       reason: 'limit',
+      waits: true,
       text: usageStopLabel(job),
       long: `${usageStopText(job)}. The work so far is kept on this branch, and Claude can carry on from where it stopped.`,
+    };
+  }
+  if (job?.status === 'signedout') {
+    return {
+      reason: 'signedout',
+      waits: true,
+      text: 'Claude was signed out',
+      long: `${signedOutText(job)}. The work so far is kept on this branch, and Claude can carry on from where it stopped once you sign in again.`,
     };
   }
   if (job?.status === 'question') {
@@ -71,6 +82,7 @@ export function unfinishedWork(job) {
 /** Why Claude stopped, in a few words, for unfinishedLine: "ran out of usage", "was stopped by you". */
 const STOP_WORDS = {
   limit: 'ran out of usage',
+  signedout: 'was signed out',
   question: 'stopped to ask you something',
   flagged: 'says it isn\'t done',
   notstarted: "didn't start",
@@ -93,10 +105,9 @@ export function unfinishedChip(job, status, defaultBranch = 'main') {
   const merge = why.reason === 'notstarted' ? '' : status === 'conflict'
     ? ` Its changes so far clash with ${into}.`
     : status === 'clean' ? ` Its changes so far would merge into ${into} without clashes, but the work isn't done.` : '';
-  const limit = why.reason === 'limit';
   return {
-    text: `${limit ? 'Out of usage' : why.reason === 'notstarted' ? "Claude didn't start" : 'Unfinished'}${status === 'conflict' ? ' · has clashes' : ''}`,
-    className: limit ? 'unfinished out-of-usage' : 'unfinished',
+    text: `${why.reason === 'limit' ? 'Out of usage' : why.reason === 'signedout' ? 'Signed out' : why.reason === 'notstarted' ? "Claude didn't start" : 'Unfinished'}${status === 'conflict' ? ' · has clashes' : ''}`,
+    className: why.waits ? 'unfinished out-of-usage' : 'unfinished',
     title: `${why.long}${merge}`,
   };
 }

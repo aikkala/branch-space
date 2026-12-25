@@ -130,7 +130,7 @@ test('scripts/install.sh on a fresh download installs the newest release', async
   try {
     // A Branch Space with this install script and what it needs to find the release.
     const files = ['scripts/install.sh', 'scripts/start-on-release.mjs', 'server/selfupdate.js', 'server/projects.js',
-      'server/git.js', 'server/remote.js', 'server/home.js'];
+      'server/git.js', 'server/remote.js', 'server/home.js', 'server/signedOut.js'];
     for (const f of files) {
       fs.mkdirSync(path.dirname(path.join(s.dev, f)), { recursive: true });
       fs.copyFileSync(path.join(ROOT, f), path.join(s.dev, f));

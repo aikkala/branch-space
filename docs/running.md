@@ -9,12 +9,27 @@ The start screen's **This computer** card checks what Branch Space needs and say
 - **git**, 2.38 or newer, and **git name**: your name and email for commits (`git config --global user.name` and
   `user.email`). Without them, Claude's runs and the safety-net commit use the stand-in author "Branch Space <branch-space@localhost>" so tasks still work; set your own to have your name on the commits.
 - **Claude Code**, installed and signed in. **Claude accounts…** signs it in, or adds another account.
+  See [Claude's sign-in](#claudes-sign-in).
 
 The `branch-space` command itself stops with a message when Node.js is older than 18.17. If npm's global folder isn't
 yours (Node.js installed for the whole system), the installer puts the command in `~/.local/bin`.
 
 GitHub is optional. PRs, issues and **Put it on GitHub…** need the GitHub CLI (`gh`). Where they are offered, Branch
 Space says when `gh` is missing, and signs it in for you when it isn't.
+
+## Claude's sign-in
+
+A Claude sign-in has a fixed end (about a month) that using it doesn't move, and only you can renew it, in a browser.
+Each account in **Claude accounts…** has its own, so `claude auth login` in a terminal renews only the default one.
+
+- **Sign in** (in **Claude accounts…**, or on a project's page when its account needs it) runs `claude auth login` for
+  that account. The browser on Branch Space's computer opens and finishes it; from another device, open the sign-in
+  page and paste the code it gives you. It says so when the account or organisation isn't the one used before.
+- From three days before the end, the project's page says so, and so does a notification (**Settings → Notifications →
+  Claude needs signing in**).
+- When a sign-in has ended, Claude's work stops as "signed out" instead of failing, with its commits and conversation
+  kept. Autopilot waits and carries on by itself once you have signed in; for other tasks the page offers **Continue**.
+- Older versions of Claude Code don't say when a sign-in ends: there is no early notice then, the rest works.
 
 ## The login token
 

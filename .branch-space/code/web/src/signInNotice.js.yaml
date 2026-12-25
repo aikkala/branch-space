@@ -1,0 +1,11 @@
+description: What a project's page says about its Claude account's sign-in, and opening the sign-in window from anywhere on it.
+symbols:
+  signInNotice:
+    description: Which notice shows, if any - signed out, ending soon, or signed in again with stopped work to continue (without what autopilot carries on by itself).
+    fingerprint: 047636dd
+  openSignIn:
+    description: Opens the sign-in window for an account.
+    fingerprint: 7e19b3ff
+  signedOutText:
+    description: Why work stopped, naming the account that was signed out.
+    fingerprint: daba6cf9

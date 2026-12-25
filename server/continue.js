@@ -6,11 +6,11 @@
 export const PICK_UP = 'Pick up where the last attempt stopped.';
 
 /**
- * Can Claude's job be continued? (It didn't finish, also when Claude's usage limit stopped it, and it was a task, not a
+ * Can Claude's job be continued? (It didn't finish, also when Claude's usage limit or a sign-in that ended stopped it, and it was a task, not a
  * PR catch-up.)
  */
 export function canContinue(job) {
-  return !!job && (job.status === 'failed' || job.status === 'interrupted' || job.status === 'stopped' || job.status === 'limit') && job.kind !== 'catch-up';
+  return !!job && (job.status === 'failed' || job.status === 'interrupted' || job.status === 'stopped' || job.status === 'limit' || job.status === 'signedout') && job.kind !== 'catch-up';
 }
 
 /**
@@ -39,6 +39,7 @@ export function originalTask(job) {
 /** Why the last attempt stopped, in a few words: `reason` 'limit' when Claude ran into its usage limit. */
 function howItStopped(job, reason) {
   if (reason === 'limit' || job.status === 'limit') return 'was stopped because Claude reached its usage limit';
+  if (job.status === 'signedout') return 'was stopped because Claude\'s sign-in had run out';
   if (job.unfinishedReason) return `ended with Claude saying it was not finished (${job.unfinishedReason.replace(/\.$/, '')})`;
   if (job.status === 'stopped') return 'was stopped part-way by the person who asked for it';
   return job.status === 'interrupted' ? 'was interrupted before it finished' : 'failed part-way';

@@ -760,7 +760,7 @@ test('a task with Claude signed out says where to sign in, not Claude Code\'s "/
     script: `echo '{"type":"result","is_error":true,"result":"Not logged in · Please run /login"}'\nexit 1`,
   });
   try {
-    assert.equal(job.status, 'failed');
+    assert.equal(job.status, 'signedout');
     assert.equal(job.summary, SIGNED_OUT_TEXT);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });

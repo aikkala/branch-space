@@ -23,8 +23,8 @@ symbols:
     description: Why Claude couldn't be started, for the person; a missing claude command says Claude Code isn't installed or isn't on Branch Space's PATH, instead of "spawn claude ENOENT".
     fingerprint: 1759b8bc
   plainClaudeError:
-    description: Claude Code's own error text from a run in Branch Space's terms; "Not logged in · Please run /login" becomes where to sign the account in here (Claude accounts), as /login doesn't exist in Branch Space.
-    fingerprint: d7b834d5
+    description: Claude Code's own error text from a run in Branch Space's terms; "Not logged in · Please run /login", or a sign-in that ended, becomes where to sign the account in here (Claude accounts), as /login doesn't exist in Branch Space.
+    fingerprint: 9dcd37ca
   chosenModel:
     description: The model and reasoning level a run will be started with, as spawnClaude passes them, so a job can record what built its branch.
     fingerprint: 3d4894da

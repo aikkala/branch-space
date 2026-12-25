@@ -10,7 +10,7 @@ symbols:
   checkPrerequisites:
     description: Checks that git and Claude Code are installed and signed in, and that git knows the person's name and email, for the start screen. When the "Default" Claude account isn't signed in it looks at the other saved accounts.
     notes: If another account is signed in it is only a note naming the projects that still use "Default"; if none is, it is a real problem. Both offer the Claude accounts window.
-    fingerprint: bbedf83b
+    fingerprint: bb8f0aa4
   gitIdentityCheck:
     description: Whether git knows the person's name and email, for the start screen; Claude's work is saved as commits, so without them those fail.
     notes: A problem when git can't make up an identity either, a note when it makes one up from the computer's name, nothing when the email is set.

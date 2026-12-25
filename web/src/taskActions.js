@@ -28,6 +28,7 @@ export function continuingText(task, job) {
   const earlier = job?.attempts?.[job.attempts.length - 1];
   const bits = [];
   if (earlier?.status === 'limit') bits.push('after a usage limit');
+  if (earlier?.status === 'signedout') bits.push('after signing in again');
   if (task?.attempt > 1) bits.push(`${ordinal(task.attempt)} try`);
   return bits.length ? `Claude continuing (${bits.join(', ')})` : 'Claude continuing';
 }
@@ -132,7 +133,7 @@ export function canPlanOneTask(allWaiting, options) {
 }
 
 /**
- * The task autopilot itself carries on on `branch` after Claude's usage limit stopped it there, or null: autopilot is
+ * The task autopilot itself carries on on `branch` after Claude's usage limit or a sign-in that ended stopped it there, or null: autopilot is
  * on, and the task waiting to carry on from that branch (resumeFrom) is one it builds. Then "Continue this task" on
  * the branch and in the task's window give way to "Carry on now", so the task is never started twice. `view`: the
  * server's task view ({ tasks, autopilot }). Keep in step with Tasks.heldByAutopilot in server/tasks.js.

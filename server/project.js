@@ -101,6 +101,7 @@ export function projectId(repoPath) {
  * - `log`: console-like.
  * - `checkEvidenceAfterJobs`: when Claude finishes work on a branch, Branch Space checks its evidence by itself (on by default).
  * - `notify(event)`: tell the person something happened here (Settings → Notifications, see notify.js's Notifier.notify).
+ * - `signedOutWork()`: Claude's work here stopped because its account was signed out.
  * - `limitHit(resetsAt, model)`: Claude stopped here because its usage limit is used up (resetsAt: when it resets, or
  *   null; model: the model whose own limit it was, when Claude's message names one, see limitedModel in continue.js).
  * - `limits()`: the usage limits Claude last reported for the account this project uses (see limits.js), or null.
@@ -122,6 +123,7 @@ export async function openProject(repoArg, opts = {}) {
     checkEvidenceAfterJobs = true,
     notify = () => {},
     limitHit = () => {},
+    signedOutWork = () => {},
     limits = () => null,
     resources = async () => null,
     // How "Open folder" and "Open in folder" reach the computer's file manager (tests give stand-ins).
@@ -1159,7 +1161,7 @@ export async function openProject(repoArg, opts = {}) {
   }));
 
   // "Continue them on <account>": every branch whose work Claude's usage limit stopped carries on, on the account the
-  // project uses now (after the person switched accounts); `branches` in the body limits it to those (still stopped). { continued: [branch], problems: [{ branch, error }] }.
+  // project uses now (after the person switched accounts, or signed in again); `branches` in the body limits it to those (still stopped). { continued: [branch], problems: [{ branch, error }] }.
   router.post('/branches/continue-stopped', wrap(async (req, res) => {
     res.json(await continueStopped(Array.isArray(req.body?.branches) ? req.body.branches.map(String) : null));
   }));
@@ -1168,7 +1170,7 @@ export async function openProject(repoArg, opts = {}) {
     const continued = [];
     const problems = [];
     // With a list (the branches the page showed), exactly those that are still stopped; otherwise all that are.
-    const stopped = jobs.stoppedByLimit();
+    const stopped = [...jobs.stoppedByLimit(), ...jobs.stoppedBySignIn()];
     for (const branch of only ? stopped.filter((b) => only.includes(b)) : stopped) {
       try {
         await continueBranch(branch);
@@ -3916,6 +3918,7 @@ export async function openProject(repoArg, opts = {}) {
     if (before !== 'running' || job.status === 'running') return;
     if (job.status === 'limit') limitHit(job.usageLimit?.resetsAt ?? limitResetsAt(job.summary), job.limitedModel ?? limitedModel(job.summary));
     else if (job.status === 'failed' && looksRateLimited(job.summary)) limitHit(limitResetsAt(job.summary), limitedModel(job.summary));
+    if (job.status === 'signedout') signedOutWork();
     const outcome = jobOutcome(before, job);
     if (!outcome) return;
     const task = tasks.tasks.findLast((t) => t.branch === job.branch); // (the newest, when tasks continued the branch)
@@ -4190,18 +4193,31 @@ export async function openProject(repoArg, opts = {}) {
     workCount,
     /**
      * The person chose another Claude account for this project. Claude work already going keeps the account it
-     * started with; autopilot paused for the old account's usage limit carries on at once. Returns what the page tells
+     * started with; autopilot paused for the old account's usage limit carries on at once
+     * (or waits, when `signedOut`, the new account, is known not to be signed in). Returns what the page tells
      * the person: { project, running (Claude runs still going on the old account), stopped (branches the usage limit
      * stopped, which can carry on on the new account: [{ branch, account }]) }.
      */
-    accountChanged() {
-      if (tasks.accountChanged()) autopilotTick();
+    accountChanged({ signedOut = null } = {}) {
+      const paused = tasks.accountChanged();
+      if (signedOut) tasks.accountSignedOut(signedOut); // the new one isn't signed in: it waits for that instead
+      else if (paused) autopilotTick();
       const all = jobs.list();
       return {
         project: id,
         running: busyCount() - chats.commandCount,
-        stopped: jobs.stoppedByLimit().map((b) => ({ branch: b, account: all[b]?.usageLimit?.account ?? all[b]?.account ?? null })),
+        stopped: [...jobs.stoppedByLimit(), ...jobs.stoppedBySignIn()].map((b) => ({
+          branch: b, account: all[b]?.usageLimit?.account ?? all[b]?.account ?? null, ...(all[b]?.status === 'signedout' ? { signedOut: true } : {}),
+        })),
       };
+    },
+    /** The Claude account this project uses isn't signed in: autopilot starts nothing until it is (see accountWatch.js). */
+    accountSignedOut(account) {
+      tasks.accountSignedOut(account);
+    },
+    /** It is signed in (again): autopilot carries on; the page offers to continue the other work it stopped. */
+    accountSignedIn() {
+      if (tasks.accountSignedIn()) autopilotTick();
     },
     /** For tests: carry on the work due to carry on after the usage limit now (it is checked every few seconds). */
     continueDue,

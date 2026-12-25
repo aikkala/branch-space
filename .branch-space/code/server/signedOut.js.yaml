@@ -1,0 +1,15 @@
+description: >
+  Tells from what Claude says, or from `claude auth status`, that an account has to be signed in again. A sign-in has a fixed end that only the person can move.
+symbols:
+  looksSignedOut:
+    description: Whether Claude Code's own error text says its account isn't signed in, or its sign-in ran out.
+    fingerprint: e1cec7c2
+  signedOutOf:
+    description: Whether a run's last word is that its account isn't signed in; Claude's own work talking about signing in doesn't count.
+    fingerprint: a6dd5447
+  signInEnds:
+    description: When a sign-in ends, or nothing when Claude Code is too old to say.
+    fingerprint: 6d59d031
+  signedInNow:
+    description: Whether an account is signed in now; one past its end isn't, though Claude Code goes on saying so.
+    fingerprint: dfdb3c05

@@ -13,6 +13,7 @@ import { fellBackWords } from './taskStart.js';
 import { StopAsk } from './StopAsk.jsx';
 import { otherWork, workingWords } from './tasksInProgress.js';
 import { stopAutopilotAsk, stopAutopilotRequest, tasksBuilding } from './stopAsk.js';
+import { openSignIn } from './signInNotice.js';
 
 // Hover text on "continues X": a task built right on that branch, not on a new one.
 const CONTINUES_TITLE = 'Built right on this branch, committing there: no new branch, and the branch is never removed with the task';
@@ -118,7 +119,7 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
           {building.length + others.length > 0 && <span className="spinner" />}
           <b>Tasks</b>
           {bits.length > 0 ? ` · ${bits.join(', ')}` : ' · none yet'}
-          {autopilot.on && <span className="autopilot-tag">{paused ? 'Autopilot paused' : leftover ? 'Autopilot · using leftover allowance' : 'Autopilot'}</span>}
+          {autopilot.on && <span className="autopilot-tag">{paused || autopilot.signedOut ? 'Autopilot paused' : leftover ? 'Autopilot · using leftover allowance' : 'Autopilot'}</span>}
         </button>
         {leftover && (
           <button className="tasks-stop-autopilot" onClick={stopAutopilot}
@@ -366,7 +367,13 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
           . It stops when the list is done. Switch “Autopilot” off on a waiting task to leave it out. {limitWords(autopilot)}
         </p>
       )}
-      {paused && (
+      {autopilot.on && autopilot.signedOut && (
+        <div className="small warning autopilot-paused">
+          Paused: Claude is signed out{autopilot.signedOut.name ? ` of ${autopilot.signedOut.name}` : ''}. Autopilot carries on by itself once you{' '}
+          <button className="link" onClick={() => openSignIn(autopilot.signedOut)}>sign in again</button>.
+        </div>
+      )}
+      {paused && !autopilot.signedOut && (
         // Short, with the rest folded away, so the tasks below stay in sight (on a phone above all).
         <div className="small warning autopilot-paused">
           Paused until {resetText(paused)}: Claude's usage limit is used up.{' '}
@@ -396,7 +403,7 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
             : autopilot.note}
         </p>
       )}
-      {autopilot.on && !paused && asking.length > 0 && (
+      {autopilot.on && !paused && !autopilot.signedOut && asking.length > 0 && (
         <p className="small question-note">
           Claude has {asking.length === 1 ? 'a question about a task' : `questions about ${asking.length} tasks`} (below).
           Meanwhile autopilot goes on with the other tasks, and with the asked-about {asking.length === 1 ? 'one' : 'ones'} once you answer.

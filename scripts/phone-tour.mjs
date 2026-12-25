@@ -587,10 +587,10 @@ export const SCREENS = [
   // On a desktop the key and summary are always shown in Code Space.
   { name: 'codespace-info', page: 'project', situation: 'In Code Space on a phone, the person wants the key and a summary of what they are looking at.', steps: [more, tap('Code Space'), press('button[aria-label="Key and summary"]')], wait: 3000, shows: ['not described yet'], only: 'phone' },
   { name: 'launcher-accounts', page: 'launcher', situation: 'The person wants to set up which Claude account each project uses.', steps: [tap('Claude accounts')], shows: ['Each project can pick its own Claude account', 'css:.account-card'] },
-  // The sample "Team" account, added but never signed in (see startTestCopy): its card with the sign-in steps.
+  // The sample "Team" account, added but never signed in (see startTestCopy): its card with the sign-in button.
   { name: 'launcher-accounts-signin', page: 'launcher', situation: 'The person added a second Claude account (a team plan) and wants to finish signing it in so projects can use it.',
     steps: [tap('Claude accounts'), js(`(async () => { for (let i = 0; i < 50 && !document.querySelector('.sign-in-steps'); i++) await new Promise((r) => setTimeout(r, 100)); document.querySelector('.sign-in-steps')?.closest('.account-card')?.scrollIntoView({ block: 'center' }); })()`)],
-    shows: ['Sign-in not finished', 'css:.sign-in-steps code', 'Check again'] },
+    shows: ['Sign-in not finished', 'css:.claude-sign-in button', 'Check again'] },
   { name: 'launcher-accounts-add', page: 'launcher', situation: 'The person wants to add another Claude account, for example a team plan, and is giving it a name.',
     steps: [tap('Claude accounts'), tap('Add account')], shows: ['css:.account-add input'],
     typing: { input: 'css:.account-add input', button: 'css:.account-add button[type=submit]' } },
