@@ -1,0 +1,11 @@
+done:
+  - The usage pill's wrapper hugs its button so it centres with the other top-bar pills
+  - Phone layout and menu position unchanged
+claims:
+  - claim: .usage-limits is now inline-flex so it has no baseline descender gap and centres like its neighbours
+    done: [1, 2]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: command, what: Lint, command: "npm run lint", result: passes }
+      - { kind: command, what: Phone tour main screen, command: "npm run phone-tour -- --out /tmp/t --only main --phone-only", result: passed, no layout findings }
+      - { kind: text, what: Not done, text: "Desktop before/after bounding-box screenshots were not taken (no safe test server outside the tour)." }
