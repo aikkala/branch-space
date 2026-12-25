@@ -24,6 +24,16 @@ test('a public address is an http(s) origin: normalised, and empty means none', 
   for (const none of ['', '   ', null, undefined]) assert.deepEqual(checkPublicUrl(none), { url: null }, String(none));
 });
 
+test('a public address typed without a scheme gets one, as the page does', () => {
+  assert.deepEqual(checkPublicUrl('bs.example.org'), { url: 'https://bs.example.org' });
+  assert.deepEqual(checkPublicUrl('bs.example.org/'), { url: 'https://bs.example.org' });
+  assert.deepEqual(checkPublicUrl('192.168.1.20:3001'), { url: 'http://192.168.1.20:3001' });
+  assert.deepEqual(checkPublicUrl('localhost'), { url: 'http://localhost' });
+  assert.deepEqual(checkPublicUrl('bs.example.org:8443'), { url: 'http://bs.example.org:8443' });
+  assert.ok(checkPublicUrl('bs.example.org/x').error);
+  assert.equal(readPublicUrlText('# note\nmachine.tailnet.ts.net\n'), 'https://machine.tailnet.ts.net');
+});
+
 test('a public address with a path, query, fragment or login, or another scheme, is refused with a reason', () => {
   for (const bad of [
     'https://bs.example.org/branch-space', 'https://bs.example.org/a/', 'https://bs.example.org?x=1', 'https://bs.example.org/?x=1',
@@ -32,9 +42,8 @@ test('a public address with a path, query, fragment or login, or another scheme,
     assert.ok(checkPublicUrl(bad).error, bad);
     assert.equal(checkPublicUrl(bad).url, undefined, bad);
   }
-  assert.match(checkPublicUrl('bs.example.org').error, /start with http/);
-  assert.match(checkPublicUrl('ftp://bs.example.org').error, /start with http/);
-  assert.match(checkPublicUrl('javascript:alert(1)').error, /start with http/);
+  assert.match(checkPublicUrl('ftp://bs.example.org').error, /web address/);
+  assert.match(checkPublicUrl('javascript:alert(1)').error, /web address/);
   assert.match(checkPublicUrl('https://bs.example.org/x').error, /without a path/);
 });
 
@@ -99,7 +108,7 @@ test('GET and POST /api/public-url show, save, normalise, clear and refuse', asy
     assert.equal(readPublicUrl(home), 'https://bs.example.org');
     assert.deepEqual(await (await fetch(base)).json(), { url: 'https://bs.example.org' });
     // Refused: nothing changes.
-    for (const bad of [{ url: 'https://bs.example.org/x' }, { url: 'bs.example.org' }, { url: 'https://u:p@bs.example.org' }]) {
+    for (const bad of [{ url: 'https://bs.example.org/x' }, { url: 'https://u:p@bs.example.org' }]) {
       res = await post(bad);
       assert.equal(res.status, 400, JSON.stringify(bad));
       assert.ok((await res.json()).error);
