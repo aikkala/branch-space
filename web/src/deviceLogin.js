@@ -107,3 +107,25 @@ export function qrPath(text, { level = 'M' } = {}) {
   }
   return { size: modules + 2 * QUIET, modules, path, isDark: (r, c) => qr.isDark(r, c) };
 }
+
+// ---- logging a device in by its code (see server/pairLogin.js) -------------------------------------------------------
+
+/** A typed code tidied as the person types it: capitals, letters and digits, with the dash after the fourth ("k7qf2mx" → "K7QF-2MX"). */
+export function tidyCode(typed) {
+  const s = String(typed ?? '').toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 7);
+  return s.length > 4 ? `${s.slice(0, 4)}-${s.slice(4)}` : s;
+}
+
+/** `ms` ago, roughly: "just now", "20 s ago", "3 min ago". */
+export function ago(ms) {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 3) return 'just now';
+  if (s < 60) return `${s} s ago`;
+  return `${Math.floor(s / 60)} min ago`;
+}
+
+/**
+ * What the person approving is told about the waiting browser: "Chrome on Android, from 100.64.0.5, 20 s ago".
+ * `request`: the server's details ({ browser, from, age }), `since`: how long ago they came.
+ */
+export const pairSummary = (request, since = 0) => `${request.browser}, from ${request.from}, ${ago((request.age ?? 0) + since)}`;

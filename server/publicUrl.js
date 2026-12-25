@@ -26,11 +26,18 @@ export const PUBLIC_URL_FILE = 'public-url';
  * Only http and https, an address and nothing else: no path, query, fragment or user name and password.
  */
 export function checkPublicUrl(text) {
-  const s = String(text ?? '').trim();
+  let s = String(text ?? '').trim();
   if (!s) return { url: null };
+  // No scheme: http:// for an IP address, localhost or a given port, else https:// (the same rule as the page's, see
+  // checkAddress in web/src/deviceLogin.js), so a hand-edited file with a bare name works too.
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(s) && !/^[a-z][a-z0-9+.-]*:(?!\d+(\/|$))/i.test(s)) {
+    const host = s.split(/[/?#]/)[0];
+    const plain = /^(\d+\.\d+\.\d+\.\d+|localhost|\[[0-9a-f:]+\])(:\d+)?$/i.test(host) || /:\d+$/.test(host);
+    s = `${plain ? 'http' : 'https'}://${s}`;
+  }
   const m = /^(https?):\/\/([^/?#@\s\\]+)\/?$/i.exec(s);
   if (!m) {
-    if (!/^https?:\/\//i.test(s)) return { error: 'The public address must start with http:// or https://, for example https://bs.example.org.' };
+    if (!/^https?:\/\//i.test(s)) return { error: 'The public address must be a web address, http:// or https://, for example https://bs.example.org.' };
     return { error: 'Give only the address (scheme, name and port if any), without a path, query, fragment or user name, for example https://bs.example.org.' };
   }
   try {

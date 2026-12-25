@@ -1,5 +1,5 @@
 description: >-
-  The logic behind Settings → App → Log in another device, kept apart from the component so tests run it in Node: checking the address the other device uses, which address a link is made on, the one-time login link and its QR code.
+  The logic behind Settings → App → Log in another device, kept apart from the component so tests run it in Node: checking the address the other device uses, which address a link is made on, the one-time login link and its QR code, and the small helpers for approving a device by its code.
 symbols:
   isLocalAddress:
     description: "Whether an address only this computer can open (localhost, 127.x, [::1]), so a phone can't use it."
@@ -22,3 +22,12 @@ symbols:
   qrPath:
     description: "The QR code of a text (with qrcode-generator) as an SVG path of its dark modules, with a quiet zone of four modules around it, to draw dark on white."
     fingerprint: 54b70841
+  tidyCode:
+    description: "A typed pairing code as capitals, letters and digits only, with the dash after the fourth, as the person types it."
+    fingerprint: 83938fc1
+  ago:
+    description: "How long ago something was, roughly: just now, seconds or minutes."
+    fingerprint: 9ee7e0f4
+  pairSummary:
+    description: "The one line the approving browser shows about the waiting one: \"Chrome on Android, from 100.64.0.5, 20 s ago\"."
+    fingerprint: 9a799bfc

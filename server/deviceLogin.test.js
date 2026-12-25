@@ -99,3 +99,15 @@ test("the page asks the app for a code, not its project's routes", () => {
 test('the page asks the app for the public address, not its project\'s routes', () => {
   assert.equal(apiUrl('/api/public-url', 'demo'), '/api/public-url');
 });
+
+test('a typed pairing code is tidied as it is typed, and the waiting browser is summed up in one line', async () => {
+  const { ago, pairSummary, tidyCode } = await import('../web/src/deviceLogin.js');
+  assert.equal(tidyCode('k7qf'), 'K7QF');
+  assert.equal(tidyCode('k7qf2'), 'K7QF-2');
+  assert.equal(tidyCode(' k7 qf-2mx9 '), 'K7QF-2MX');
+  assert.equal(tidyCode(''), '');
+  assert.equal(ago(1000), 'just now');
+  assert.equal(ago(20000), '20 s ago');
+  assert.equal(ago(185000), '3 min ago');
+  assert.equal(pairSummary({ browser: 'Chrome on Android', from: '100.64.0.5', age: 15000 }, 5000), 'Chrome on Android, from 100.64.0.5, 20 s ago');
+});

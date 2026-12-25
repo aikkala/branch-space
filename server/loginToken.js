@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { pairLogins } from './pairLogin.js';
 
 // Branch Space's login token. The server listens on 127.0.0.1, which every user account on the computer can reach, so
 // the Host and Origin checks (requestGuard.js) alone would let another account's programs use it as the person. Every
@@ -240,7 +241,14 @@ export function loginPage({ file, wrong = false, used = false }) {
   input { flex: 1 1 14rem; padding: 0.5rem; font: inherit; border-radius: 6px; border: 1px solid #4a5270; background: #121933; color: inherit; }
   button { padding: 0.5rem 1rem; font: inherit; border-radius: 6px; border: 0; background: #5b7cfa; color: #fff; cursor: pointer; }
   .wrong { color: #ffb4a8; }
+  .pair { margin: 0 0 1.25rem; padding: 1rem; border-radius: 10px; background: rgba(91,124,250,0.14); text-align: center; }
+  .pair h2 { font-size: 1rem; margin: 0 0 0.4rem; font-weight: 600; }
+  .pair-code { margin: 0.2rem 0 0.7rem; font: 600 2.3rem/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: 0.1em; white-space: nowrap; user-select: all; }
+  .pair-code.old { opacity: 0.4; text-decoration: line-through; }
+  .pair-state { margin: 0; font-size: 0.9rem; opacity: 0.85; font-variant-numeric: tabular-nums; }
+  @media (max-width: 360px) { .pair-code { font-size: 1.9rem; } }
   @media (prefers-color-scheme: light) {
+    .pair { background: #e6ebfd; }
     body { background: #f3f5fb; color: #1b2033; }
     main { background: #fff; }
     .cmd { background: #eef0f8; }
@@ -254,9 +262,15 @@ export function loginPage({ file, wrong = false, used = false }) {
 <main>
   <h1>Log in to Branch Space</h1>
   <p>Only browsers that know this computer's Branch Space token can use it, so other programs and other accounts on the computer can't drive Claude through it.</p>
-  <p>Any one of these:</p>
+  <section class="pair" id="pair" hidden>
+    <h2>Log in with this code</h2>
+    <p class="pair-code" id="pair-code" aria-label="Login code">…</p>
+    <p>On a browser that's already logged in, open Settings → App → Log in another device and enter this code.</p>
+    <p class="pair-state" id="pair-state" role="status">Getting a code…</p>
+  </section>
+  <p id="ways">Any one of these:</p>
   <ul>
-    <li>On a browser that's already logged in, open Settings → App → Log in another device and scan the QR code (or open its link here).</li>
+    <li>Scan a QR code: on a browser that's already logged in, open Settings → App → Log in another device → Show a QR code (or open its link here).</li>
     <li>Open the link the <code>branch-space</code> command printed in the terminal (it ends in <code>?token=…</code>).</li>
     <li>Paste the token below. Run this on the computer Branch Space runs on, and paste what it prints:
       <span class="cmd"><code id="cmd">${escapeHtml(`cat ${shownFile(file)}`)}</code><button type="button" id="copy" hidden>Copy</button></span>
@@ -266,7 +280,7 @@ export function loginPage({ file, wrong = false, used = false }) {
   <p class="wrong"${used ? '' : ' hidden'}>This link logs in only once, and only for a short while (a minute from the command, 5 minutes from Settings → App → Log in another device). It was used already or is too old.</p>
   <form id="login">
     <input type="text" name="username" value="branch-space" autocomplete="username" hidden>
-    <input id="token" type="password" name="token" autocomplete="current-password" placeholder="Token, or the whole address" aria-label="Login token" required autofocus>
+    <input id="token" type="password" name="token" autocomplete="current-password" placeholder="Token, or the whole address" aria-label="Login token" required>
     <button type="submit">Log in</button>
   </form>
 </main>
@@ -285,8 +299,86 @@ export function loginPage({ file, wrong = false, used = false }) {
   const here = location.pathname.startsWith('/api/') ? '/' : location.pathname + location.search + location.hash;
   const raw = given ?? here;
   const back = raw.startsWith('/') && !raw.startsWith('//') && !raw.startsWith('/\\\\') ? raw : '/';
+  // Logging in by a code (see server/pairLogin.js): this page asks for a pairing request, shows its code, asks every 2 s
+  // whether a logged-in browser approved it, and goes on into the app once it has. A code that ran out (or was turned
+  // down) is replaced by a new one, while the tab is shown. (Without JavaScript only the other ways below are there.)
+  const pair = document.getElementById('pair');
+  const codeEl = document.getElementById('pair-code');
+  const stateEl = document.getElementById('pair-state');
+  pair.hidden = false;
+  document.getElementById('ways').textContent = 'Or:';
+  let ready = false;
+  let asking = false;
+  let done = false;
+  let req = null;
+  let note = '';
+  let retryAt = 0;
+  let tick = 0;
+  const left = (ms) => { const s = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+  const show = () => { if (req && !done) stateEl.textContent = (req.note ? req.note + ' ' : '') + 'Good for ' + left(req.until - Date.now()) + ' · waiting for approval'; };
+  async function start() {
+    if (asking || done) return;
+    asking = true;
+    req = null;
+    try {
+      const r = await fetch('/api/login/pair', { method: 'POST' });
+      const s = await r.json().catch(() => ({}));
+      if (!r.ok || !s.id) throw new Error(s.error || "Branch Space didn't give a code.");
+      req = { id: s.id, until: Date.now() + s.ms, note };
+      note = '';
+      codeEl.textContent = s.code;
+      codeEl.classList.remove('old');
+      show();
+    } catch (e) {
+      codeEl.classList.add('old');
+      stateEl.textContent = (e && e.message && !/fetch|network/i.test(e.message) ? e.message : "Couldn't reach Branch Space.") + ' Trying again in 30 s.';
+      retryAt = Date.now() + 30000;
+    } finally {
+      asking = false;
+    }
+  }
+  async function poll() {
+    const id = req && req.id;
+    if (!id || done) return;
+    try {
+      const r = await fetch('/api/login/pair/' + encodeURIComponent(id), { cache: 'no-store' });
+      const s = await r.json();
+      if (!req || req.id !== id) return;
+      if (s.state === 'approved') {
+        done = true;
+        stateEl.textContent = 'Approved: logging in…';
+        location.replace(back);
+      } else if (s.state === 'denied' || s.state === 'expired') {
+        if (s.state === 'denied') note = 'That code was turned down on the other browser; this is a new one.';
+        req = null;
+        codeEl.classList.add('old');
+      }
+    } catch {
+      /* asked again in 2 s */
+    }
+  }
+  function step() {
+    if (!ready || done) return;
+    tick += 1;
+    if (req && req.until <= Date.now()) {
+      req = null;
+      codeEl.classList.add('old');
+    }
+    if (!req) {
+      if (document.hidden) stateEl.textContent = 'The code ran out. A new one comes when this tab is shown again.';
+      else if (Date.now() >= retryAt) start();
+      return;
+    }
+    show();
+    if (tick % 2 === 0) poll();
+  }
+  setInterval(step, 1000);
+  document.addEventListener('visibilitychange', step);
   // (A link from another site doesn't bring the SameSite=Strict cookie along; a request from this page does.)
-  fetch('/api/login/check').then((r) => r.json()).then((s) => { if (s.loggedIn) location.replace(back); }).catch(() => {});
+  fetch('/api/login/check').then((r) => r.json()).then((s) => {
+    if (s.loggedIn) location.replace(back);
+    else { ready = true; start(); }
+  }).catch(() => { ready = true; start(); });
   document.getElementById('login').addEventListener('submit', async (e) => {
     e.preventDefault();
     const res = await fetch('/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ token: document.getElementById('token').value }) }).catch(() => null);
@@ -308,19 +400,28 @@ const NEEDS_TOKEN = 'Log in to Branch Space: open the address the branch-space c
  * `req.loggedIn`. Also answers the login itself: GET /api/login (the login page), GET /api/login/check, POST /api/login
  * { token }, POST /api/login/once (with the token): { code }, good for one login within ONCE_MS, and POST
  * /api/login/device { replaces? } (with the token, as the page's cookie): { code, ms }, good for one login within
- * DEVICE_MS, for Settings → App → Log in another device (`replaces`: the page's earlier code, which stops working). A logged-in
+ * DEVICE_MS, for Settings → App → Log in another device (`replaces`: the page's earlier code, which stops working); GET
+ * /api/login/device?code=… says whether such a code is still 'waiting', was 'used' (the device is logged in) or is 'gone'.
+ * Also logging a device in by its code, under /api/login/pair (see pairRoute and pairLogin.js; `log`: where approvals
+ * and denials are said). A logged-in
  * browser's cookie is set again (with a fresh Max-Age) when it loads a page, at most once a day (see renewCookies).
  *
  * (The `branch-space` command opens the browser with a one-time code rather than the token: what a program is started
  * with, such as a browser and the address it opens, can be seen by every user account on the computer.)
  */
-export function requireToken(tokens, { port, now = Date.now }) {
+export function requireToken(tokens, { port, now = Date.now, log = console }) {
+  const pairs = pairLogins({ now, log });
   const codes = new Map(); // one-time code -> when it stops being good
-  const make = (ms) => {
+  const device = new Set(); // the codes made for Settings → Log in another device
+  const usedDevice = new Map(); // such a code that was used -> how long that is remembered (so the page can say so)
+  const make = (ms, forDevice = false) => {
     for (const [c, until] of codes) if (until <= now()) codes.delete(c);
+    for (const [c, until] of usedDevice) if (until <= now()) usedDevice.delete(c);
     if (codes.size > 100) codes.clear();
+    for (const c of device) if (!codes.has(c)) device.delete(c);
     const made = crypto.randomBytes(24).toString('base64url');
     codes.set(made, now() + ms);
+    if (forDevice) device.add(made);
     return made;
   };
   return (req, res, next) => {
@@ -337,11 +438,17 @@ export function requireToken(tokens, { port, now = Date.now }) {
       if (inAddress != null ? !sameToken(inAddress, token) : !codes.has(code)) {
         return res.status(401).type('html').send(loginPage({ file: tokens.file, wrong: inAddress != null, used: inAddress == null }));
       }
+      if (code != null && device.delete(code)) usedDevice.set(code, now() + DEVICE_MS);
       codes.delete(code);
       res.append('Set-Cookie', loginCookies(token, port, { secure: overHttps(req) }));
       return res.redirect(303, req.path === '/api/login' ? safeBack(query.get('back')) : withoutToken(req.originalUrl));
     }
     req.loggedIn = sameToken(presentedToken(req.headers, port), token);
+    if (req.path === '/api/login/pair' || String(req.path).startsWith('/api/login/pair/')) {
+      res.set('Cache-Control', 'no-store');
+      res.set('Referrer-Policy', 'no-referrer');
+      return pairRoute(pairs, req, res, { method, loggedIn: req.loggedIn, logIn: () => res.append('Set-Cookie', loginCookies(token, port, { secure: overHttps(req) })) });
+    }
     if (req.path === '/api/login' || req.path === '/api/login/check' || req.path === '/api/login/once' || req.path === '/api/login/device') {
       res.set('Cache-Control', 'no-store');
       if (req.path === '/api/login/check') return reads ? res.json({ loggedIn: req.loggedIn }) : res.status(405).end();
@@ -351,13 +458,23 @@ export function requireToken(tokens, { port, now = Date.now }) {
         return res.json({ code: make(ONCE_MS) });
       }
       if (req.path === '/api/login/device') {
+        if (reads && method === 'GET' && typeof req.query?.code === 'string') {
+          // Whether a device code was used yet: { state: 'waiting' | 'used' | 'gone' } (gone: unknown, replaced or run out).
+          if (!req.loggedIn) return res.status(401).json({ error: NEEDS_TOKEN, login: true });
+          for (const [c, until] of usedDevice) if (until <= now()) usedDevice.delete(c);
+          const c = req.query.code;
+          return res.json({ state: usedDevice.has(c) ? 'used' : codes.has(c) && codes.get(c) > now() && device.has(c) ? 'waiting' : 'gone' });
+        }
         if (method !== 'POST') return res.status(405).end();
         if (!req.loggedIn) return res.status(401).json({ error: NEEDS_TOKEN, login: true });
         return readBody(req, (body) => {
           // (Only a code that is still waiting: never the token, whatever is sent.)
           const old = typeof body?.replaces === 'string' ? body.replaces : null;
-          if (old && codes.has(old)) codes.delete(old);
-          return res.json({ code: make(DEVICE_MS), ms: DEVICE_MS });
+          if (old && codes.has(old)) {
+            codes.delete(old);
+            device.delete(old);
+          }
+          return res.json({ code: make(DEVICE_MS, true), ms: DEVICE_MS });
         });
       }
       if (reads) {
@@ -382,6 +499,40 @@ export function requireToken(tokens, { port, now = Date.now }) {
     if (reads && req.accepts(['html', 'text']) === 'html') return res.type('html').send(loginPage({ file: tokens.file }));
     return res.type('text/plain').send(NEEDS_TOKEN);
   };
+}
+
+/**
+ * The routes for logging a device in by its code (see pairLogin.js); everything under /api/login/pair ends here, so
+ * nothing past it is reached without the token:
+ * - POST /api/login/pair (no login needed): starts a request for this browser: { id, code, ms }.
+ * - GET /api/login/pair/<id> (no login needed; only the waiting browser knows the id): { state: 'pending' | 'approved'
+ *   | 'denied' | 'expired' }; 'approved' also sets the login cookie, once.
+ * - POST /api/login/pair/lookup | approve | deny { code } (with the token): the pending request's details { request },
+ *   approving or turning it down too.
+ */
+function pairRoute(pairs, req, res, { method, loggedIn, logIn }) {
+  const rest = String(req.path).slice('/api/login/pair'.length);
+  if (rest === '' || rest === '/') {
+    if (method !== 'POST') return res.status(405).end();
+    const made = pairs.start(req);
+    return made.error ? res.status(made.status).json({ error: made.error }) : res.json(made);
+  }
+  const action = /^\/(lookup|approve|deny)$/.exec(rest)?.[1];
+  if (action) {
+    if (method !== 'POST') return res.status(405).end();
+    if (!loggedIn) return res.status(401).json({ error: NEEDS_TOKEN, login: true });
+    return readBody(req, (body) => {
+      const code = typeof body?.code === 'string' ? body.code.slice(0, 40) : '';
+      const done = action === 'lookup' ? pairs.lookup(code) : pairs.decide(code, action === 'approve');
+      return done.error ? res.status(done.status).json({ error: done.error }) : res.json(done);
+    });
+  }
+  const id = /^\/([A-Za-z0-9_-]{20,100})$/.exec(rest)?.[1];
+  if (!id) return res.status(404).json({ error: 'No such login request.' });
+  if (method !== 'GET') return res.status(405).end();
+  const state = pairs.poll(id);
+  if (state === 'approved') logIn();
+  return res.json({ state });
 }
 
 /**

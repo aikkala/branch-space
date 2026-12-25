@@ -9,7 +9,7 @@
 // without a Claude task have nothing to tell for the first parts, so they start with the main line's own pieces (its
 // copy on GitHub, releases, a fix branch's steps) and checking the work; the main line keeps its recent commits as a
 // card of their own ("Try it" is only about trying it there). "＋ New branch from here" is in "Build more" on every
-// kind of branch, the same place each time. A branch with an open PR has its PR card, and how it stands on GitHub,
+// kind of branch (on the main line, whose panel is long, right under the header). A branch with an open PR has its PR card, and how it stands on GitHub,
 // high up: right under what needs the person now.
 //
 // While Claude works on the branch (its job's status is "running"), most of that can't be used yet: the panel then has
@@ -54,6 +54,13 @@ export function branchPanelOrder({ task = false, openPr = false, working = false
   if (task && working) return ['header', 'now', ...pr, 'remove'];
   const changes = main ? ['changes'] : [];
   const sendIn = inMain && !openPr ? [] : ['sendIn'];
+  // The main line's panel is long (its releases, recent commits), so on a small phone "Build more" would sit below the
+  // fold: there it comes first, right under the header.
+  if (main) {
+    return task
+      ? ['header', 'remoteCopy', 'now', ...pr, 'buildMore', 'task', 'changes', 'check', 'mainLine', ...sendIn, 'remove', 'details', 'picture']
+      : ['header', 'remoteCopy', ...pr, 'buildMore', 'mainLine', 'changes', 'check', ...sendIn, 'remove', 'details', 'picture'];
+  }
   return task
     ? ['header', 'remoteCopy', 'now', ...pr, 'task', ...changes, 'check', 'mainLine', ...sendIn, 'buildMore', 'remove', 'details', 'picture']
     : ['header', 'remoteCopy', ...pr, 'mainLine', ...changes, 'check', ...sendIn, 'buildMore', 'remove', 'details', 'picture'];

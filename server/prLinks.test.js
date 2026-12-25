@@ -1,6 +1,7 @@
 // Run with: npm test — checks the dashed "proposed merge" lines drawn for open PRs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { keepGoodOverview, knownGithubPrs } from '../web/src/githubKeep.js';
 import { layout, prLinks, prLinkReview, prClash, openPrList, goingInLanded, prRoute, mergePath, DX } from '../web/src/layout.js';
 
 const c = (sha, ...parents) => ({ sha, parents, time: 0, author: 'x', subject: sha });
@@ -452,7 +453,8 @@ test('without a comparison the PR line stays on the branch here', () => {
 });
 
 test("the layout keeps the stretch after GitHub's newer copy clear for the dashed line, not after the branch here", () => {
-  const wide = () => 400;
+  // (main's own label short, so the line curving off GitHub's copy's newest commit stays clear of it.)
+  const wide = (name) => (name === 'main' ? 40 : 400);
   const lay = (remoteVsLocal) => layout({ commits: behindCommits, branches: [{ name: 'main', sha: 'm2' }, { name: 'pr', sha: 'p1' }], remoteBranches: behindRemote,
     remoteVsLocal, defaultBranch: 'main', pullRequests: [{ branch: 'pr', base: 'main' }], labelWidth: wide });
   // GitHub's copy ends a column further right than the branch here, so its dashed line reaches one column further.
@@ -508,4 +510,24 @@ test('whether a PR going in is in its base here already', () => {
   assert.equal(goingInLanded('feature', 'release', { defaultBranch: 'main', mergedInto: { feature: ['release'] } }), true);
   assert.equal(goingInLanded('feature', null, { defaultBranch: 'main' }), false);
   assert.equal(goingInLanded('feature', 'main'), false);
+});
+
+test("a PR known only from GitHub is still drawn after a failed refresh", () => {
+  const c = (sha, ...parents) => ({ sha, parents, time: 0, author: 'x', subject: sha });
+  const graph = layout({
+    commits: [c('a'), c('b', 'a'), c('g1', 'b'), c('m2', 'b')],
+    branches: [{ name: 'main', sha: 'm2' }, { name: 'other', sha: 'g1' }],
+    remoteBranches: [],
+    defaultBranch: 'main',
+  });
+  const pr = (number, branch) => ({ number, branch, base: 'main', title: `PR ${number}` });
+  const good = (prs, at) => ({ github: 'acme/shop', prs, issues: [], fetchedAt: at, goodAt: at });
+  let data = keepGoodOverview(null, good([pr(7, 'other')], 1000));
+  const drawn = () => prLinks({ lines: graph.lines, prs: {}, githubPrs: knownGithubPrs(data) ?? [] }).map((l) => l.number);
+  assert.deepEqual(drawn(), [7]);
+  data = keepGoodOverview(data, { github: 'acme/shop', prs: [], issues: [], fetchedAt: 3000, goodAt: null, failedAt: 3000, error: 'gh timed out' });
+  assert.deepEqual(drawn(), [7], 'still drawn while GitHub fails');
+  assert.deepEqual(openPrList({ prs: {}, githubPrs: knownGithubPrs(data) }).map((p) => p.number), [7]);
+  data = keepGoodOverview(data, good([], 4000));
+  assert.deepEqual(drawn(), [], 'gone once GitHub answers without it');
 });

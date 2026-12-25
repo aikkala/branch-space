@@ -36,8 +36,8 @@ Each account in **Claude accounts…** has its own, so `claude auth login` in a 
 Branch Space only answers requests that carry the random token in `~/.branch-space/token` (only you can read it), so
 other accounts on the computer can't use it. The address `branch-space` prints ends in `?token=…`, and the browser keeps
 the token in a cookie once that address is opened. `--background` prints the same kind of address. A browser that
-doesn't have the token yet shows a login page where you paste it, or log it in from Settings → App → Log in another
-device on a browser that has it (a QR code with a one-time code, see [On a phone](#on-a-phone)). For `curl` and scripts, send
+doesn't have the token yet shows a login page with a short code: type it into Settings → App → Log in another device
+on a browser that has it and approve it (or scan a QR code from there, or paste the token; see [On a phone](#on-a-phone)). For `curl` and scripts, send
 `Authorization: Bearer $(cat ~/.branch-space/token)`. See [Security](security.md#the-login-token).
 
 ## In the background and at login
@@ -90,11 +90,15 @@ address**, for example `https://bs.example.org` or `https://machine.tailnet.ts.n
 **Log in another device** → **Change** (it is saved in `~/.branch-space/public-url`, one line, for every browser). That
 address is then answered to, used for the login link, and printed next to the `127.0.0.1` link when Branch Space starts
 (also with `--background`). It is optional: without it the page's own address is used, unless that is `localhost`
-(then the page asks for the address before it shows a QR code).
+(then the page asks for the address before it shows a QR code; logging in by a code doesn't need it).
 
-The phone's page asks you to log in once. The easiest way is from a browser that is logged in already: Settings → App →
-**Log in another device** → **Show a login code**, then scan the QR code with the phone (or copy or share the link). The
-code logs in one browser, once, within 5 minutes. Or paste the token from `~/.branch-space/token`, or the whole address
+The phone's page asks you to log in once. The easiest way: it shows a short code (such as `K7QF-2MX`); on a browser
+that is logged in already, open Settings → App → **Log in another device**, type that code, check which browser asked
+("Chrome on Android, from …") and press **Approve**. The phone's page then opens by itself. This works on any address the
+phone reaches, with no public address set. Approve only a code you see on your own phone. The code is good for 5
+minutes; the phone's page gets a new one by itself. Or press **Or show a QR code** there and scan it with the phone (or
+copy or share the link): it logs in one browser, once, within 5 minutes, and needs the public address when the page is at
+`localhost`. Or paste the token from `~/.branch-space/token`, or the whole address
 `branch-space` printed. The phone then stays logged in as long as you use it at least once every 400 days. Once the page
 opens on your phone, **Add to Home Screen** gives it an icon. On Android it opens full-screen only over `https://`.
 

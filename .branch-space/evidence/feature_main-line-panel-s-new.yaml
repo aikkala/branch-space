@@ -1,0 +1,11 @@
+done:
+  - On the main line's panel, "New branch from here" is in sight without scrolling on a 360x740 phone
+  - Other branches' panels keep their order
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The main line's panel now shows "Build more" (with "New branch from here") right under the header.
+    done: [1, 2]
+    files: [web/src/branchPanelOrder.js, server/branchPanelOrder.test.js]
+    evidence:
+      - { kind: test, what: Order tests, test: server/branchPanelOrder.test.js }
+      - { kind: command, what: Phone tour of branch-main at phone sizes passes, command: "npm run phone-tour -- --out /tmp/tour-bm --only branch-main --phone-only", result: "passed at 360x740 and 390x844" }

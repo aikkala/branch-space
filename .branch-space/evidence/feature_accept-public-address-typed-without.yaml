@@ -1,0 +1,9 @@
+done:
+  - A public-url file holding a bare name (no http/https) is accepted, as the page does
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: checkPublicUrl adds http:// (IP, localhost, port) or https:// to an address typed without a scheme
+    done: [1]
+    files: [server/publicUrl.js, server/publicUrl.test.js]
+    evidence:
+      - { kind: test, what: publicUrl tests, test: server/publicUrl.test.js }

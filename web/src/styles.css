@@ -175,6 +175,7 @@
   --c-console-ran-in-border: var(--c-console-border); /* …its outline */
   --c-github-check: var(--muted); /* "Last checked 3 min ago" next to "Check GitHub now" */
   --c-github-check-failed: var(--c-warning); /* …"Couldn't reach GitHub" */
+  --c-github-stale: var(--c-warning); /* PRs view: GitHub's earlier answer shown because the latest refresh failed */
   --c-run-from: #c4b5fd;
   --c-my-version: #f0abfc;
   --c-my-version-bg: rgba(240, 171, 252, 0.14);
@@ -2391,6 +2392,9 @@ h3.question-head { color: var(--c-question); }
 .task-prompt { margin-top: 14px; max-height: 240px; overflow-y: auto; }
 .task-prompt-edit { margin-top: 14px; width: 100%; min-height: 120px; box-sizing: border-box; }
 .actions .spacer { flex: 1; }
+/* The task window's footer: Remove task alone on the left, the rest as one group that wraps as a unit when narrow. */
+.task-actions { align-items: flex-start; }
+.task-actions-main { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-left: auto; }
 /* A task window's heading: what it asks, small, over the task's title. */
 .task-head { display: flex; flex-direction: column; gap: 2px; }
 .task-head-ask { font-size: 13px; font-weight: 500; color: var(--muted); }
@@ -2464,6 +2468,7 @@ button.github-toggle.active { border-color: var(--c-gh-accent); color: var(--c-g
 .modal.gh-panel { position: relative; width: min(1040px, 100%); max-height: calc(100vh - 48px); display: flex; flex-direction: column; }
 .gh-panel a { color: var(--c-link); }
 .gh-sub { margin: 4px 0 2px; }
+.gh-panel .gh-stale { color: var(--c-github-stale); cursor: help; }
 .gh-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 10px; min-height: 0; overflow-y: auto; }
 .gh-col h3 { font-size: 14px; margin: 0 0 8px; display: flex; align-items: center; gap: 8px; }
 .gh-count { color: var(--muted); font-weight: 500; }
@@ -4227,16 +4232,29 @@ button.cs-review-button { margin-top: 6px; }
 @media (max-width: 520px) { .settings .web-sites-edit { width: 100%; } }
 .settings .setting-note { margin: 6px 0 10px; font-size: 12.5px; }
 :root, [data-theme] { --c-disk-bar: var(--c-progress); --c-disk-track: var(--c-progress-track); }
-:root, [data-theme] { --c-qr-dark: #000; --c-qr-light: #fff; }
-/* Settings → App → Log in another device (DeviceLogin.jsx): the one button, then the QR code (always dark modules on
-   white, in every theme, so phones read it) centred with the time left and its buttons under it; the address is a quiet
-   line below, and its field opens only on Change (or by itself when there is no address a phone could use). */
+:root, [data-theme] { --c-qr-dark: #000; --c-qr-light: #fff; --c-pair-confirm-bg: var(--c-warning-bg); }
+/* Settings → App → Log in another device (DeviceLogin.jsx): first the field for the code the other device shows, with
+   a confirmation row (which browser asked, Approve / Deny) once it is looked up; then, set apart below, "Or show a QR
+   code", and the QR code (always dark modules on white, in every theme, so phones read it) centred with the time left
+   and its buttons under it; the address is a quiet line below, and its field opens only on Change (or when a QR code is
+   asked for with no address a phone could use). */
+.settings .device-pair form { display: flex; flex-direction: column; gap: 6px; }
+.settings .device-pair label { font-size: 13px; }
+.settings .device-pair-row { display: flex; gap: 8px; align-items: center; }
+.settings .device-pair-row .device-pair-input { flex: 1 1 auto; min-width: 0; max-width: 220px; margin: 0; box-sizing: border-box; font-family: var(--mono, ui-monospace, monospace); font-size: 16px; letter-spacing: 0.08em; text-transform: uppercase; }
+.settings .device-pair-row button { flex: none; }
+.settings .device-confirm { margin-top: 8px; padding: 10px 12px; border-radius: 10px; background: var(--c-pair-confirm-bg); }
+.settings .device-confirm p { margin: 0 0 8px; font-size: 13.5px; overflow-wrap: anywhere; }
+.settings .device-confirm .device-buttons { justify-content: flex-start; }
+.settings .device-pair > p { margin: 8px 0 0; }
+.settings .device-qr-part { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
 .settings .device-start { display: flex; }
 .device-code { display: flex; flex-direction: column; align-items: center; gap: 10px; margin: 4px 0 6px; min-width: 0; }
 .device-qr { flex: none; width: 240px; max-width: 100%; height: auto; aspect-ratio: 1; border-radius: 6px; }
 .device-qr-light { fill: var(--c-qr-light); }
 .device-qr-dark { fill: var(--c-qr-dark); }
 .settings .device-left { margin: 0; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.settings .device-used { color: var(--c-clean); }
 .device-buttons { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
 .device-link-text { max-width: 100%; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .settings .device-opens { margin: 8px 0 0; overflow-wrap: anywhere; }

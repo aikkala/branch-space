@@ -1,0 +1,28 @@
+done:
+  - An open PR's dashed line that curves off its newest commit no longer runs behind the notes after main's name ("5 commits" above main)
+  - It no longer runs behind the name or status line of a branch on a row it crosses, or the name of the branch it lands on
+  - Where the curve would cross text, the line takes another way (past its own name, landing further right) and the layout keeps that stretch of its row free
+  - It works in every theme shape (curve, trace, pipe), and nothing else about the PR lines changes when nothing is in the way
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: A PR line that would curve off its newest commit behind another row's text runs on past its own name and lands past that text instead, checked against the line as drawn in the theme's shape
+    done: [1, 2, 4]
+    files: [web/src/layout.js, web/src/branchLabel.js, web/src/App.jsx, .branch-space/code/web/src/layout.js.yaml, .branch-space/code/web/src/branchLabel.js.yaml]
+    evidence:
+      - { kind: test, what: Main's notes, a status line in between, the target's name, all three shapes, prRouteClear, test: server/prLineText.test.js }
+      - { kind: command, what: New tests pass, command: "node --test server/prLineText.test.js", expect: "fail 0" }
+      - { kind: picture, what: Before - PR #9 drops through feature/excited's status line and main's "5 commits", file: before-desktop.png }
+      - { kind: picture, what: After - PR #9 runs past its name and status line and lands past main's notes, file: after-desktop.png }
+      - { kind: picture, what: Before on a phone (390x844), file: before-phone.png }
+      - { kind: picture, what: After on a phone (390x844), file: after-phone.png }
+  - claim: The layout keeps the stretch of the branch's row that such a line runs along free, packing again so no other branch sits on it
+    done: [3]
+    files: [web/src/layout.js]
+    evidence:
+      - { kind: test, what: "`later` moves off feature's row only once the line needs it", test: server/prLineText.test.js }
+  - claim: PR lines with nothing in the way are unchanged; two older tests that gave main a 300-400 px label now give it a short one so they keep testing what they were written for
+    done: [4]
+    files: [server/prLinks.test.js, server/prStubs.test.js]
+    evidence:
+      - { kind: command, what: All PR line and layout tests, command: "node --test server/prLinks.test.js server/prStubs.test.js server/layout.test.js server/layoutLanes.test.js server/forkPrs.test.js server/prBadges.test.js server/prLineText.test.js", expect: "fail 0" }
+      - { kind: text, what: Full checks, text: "npm test 2734 pass / 0 fail (6 skipped); npm run lint clean; npx vite build ok; phone tour --only pr-line-picture passed at all four sizes" }

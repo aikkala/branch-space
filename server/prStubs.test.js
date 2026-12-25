@@ -94,7 +94,8 @@ test("a PR whose newest commit is newer than main's lands one column after it, s
   const cs = [cc('a'), cc('b', 'a'), cc('m1', 'b'), cc('f1', 'b'), cc('f2', 'f1'), cc('f3', 'f2')];
   const name = 'feature/a-very-long-branch-name';
   const prs = { [name]: { number: 41, base: 'main', state: 'open' } };
-  const labelWidth = () => 300;
+  // ("main" itself is short, so the curve stays clear of its label above main.)
+  const labelWidth = (n) => (n === 'main' ? 40 : 300);
   const g = layout({ commits: cs, branches: [{ name: 'main', sha: 'm1' }, { name, sha: 'f3' }], defaultBranch: 'main', labelWidth, pullRequests: openPrList({ prs }) });
   const links = prLinks({ lines: g.lines, prs, labelWidth });
   const [s] = prStubs(links, g.lines);
