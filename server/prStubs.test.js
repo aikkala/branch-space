@@ -1,7 +1,7 @@
-// Run with: npm test — checks the short stub from a branch's latest commit to where open PRs would land on it.
+// Run with: npm test — checks the short stub from a branch's end-dot to where open PRs would land on it.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { layout, prLinks, prStubs, DX } from '../web/src/layout.js';
+import { layout, prLinks, prStubs, openPrList, DX } from '../web/src/layout.js';
 import { visiblePrLinks } from '../web/src/forkPrs.js';
 
 const c = (sha, ...parents) => ({ sha, parents, time: 0, author: 'x', subject: sha });
@@ -86,4 +86,20 @@ test('PRs from someone else\'s copy land on a stub too', () => {
   assert.deepEqual(s.from, fg.lines.find((l) => l.name === 'main').tip);
   assert.equal(s.to.x, links[0].landing.x);
   assert.ok(s.to.x >= s.from.x + 1 && DX > 0);
+});
+
+test("a PR whose newest commit is newer than main's lands one column after it, so main's stub is short", () => {
+  const cc = (sha, ...parents) => ({ sha, parents, time: 0, author: 'x', subject: sha });
+  // main ends at m1; feature/a-very-long-branch-name has three newer commits and a long name.
+  const cs = [cc('a'), cc('b', 'a'), cc('m1', 'b'), cc('f1', 'b'), cc('f2', 'f1'), cc('f3', 'f2')];
+  const name = 'feature/a-very-long-branch-name';
+  const prs = { [name]: { number: 41, base: 'main', state: 'open' } };
+  const labelWidth = () => 300;
+  const g = layout({ commits: cs, branches: [{ name: 'main', sha: 'm1' }, { name, sha: 'f3' }], defaultBranch: 'main', labelWidth, pullRequests: openPrList({ prs }) });
+  const links = prLinks({ lines: g.lines, prs, labelWidth });
+  const [s] = prStubs(links, g.lines);
+  const main = g.lines.find((l) => l.name === 'main');
+  assert.deepEqual(s.from, main.tip);
+  assert.equal(s.to.x, g.nodes.get('f3').x + DX, "it reaches one column past the PR's newest commit");
+  assert.ok(s.to.x - s.from.x <= 4 * DX, 'not out past the long name');
 });

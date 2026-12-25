@@ -131,7 +131,8 @@ test("a PR's dashed line runs from its row's end into the main line, with one \"
   assert.equal(l.to.y, 0, "it goes into the main line's row");
   assert.ok(l.to.x >= f.tip.x + LABEL_DX + f.labelWidth + DX, 'past its label');
   assert.deepEqual(l.landing, l.to);
-  assert.ok(l.arrow, 'ends in an arrowhead');
+  assert.equal(f.prFrom, f.tip, "its row ends left of main's end, so it runs on from the end-dot past its label");
+  assert.equal(l.arrow, undefined, 'no arrowhead');
   assert.equal(l.conflict, true, "GitHub's answer for that PR counts");
   assert.equal(prBadgeText(l), 'PR #12 → main · clashes');
   // Each PR line, its own branch's too, has exactly one label.
@@ -150,4 +151,43 @@ test('with no PRs from other copies nothing changes, and PRs from them never get
   assert.deepEqual(none.forkLines, []);
   assert.deepEqual(none.lines.map((l) => [l.name, l.lane]), plain.lines.map((l) => [l.name, l.lane]));
   assert.deepEqual(openPrList({ githubPrs: [{ number: 12, branch: 'faster-search', base: 'main', fromFork: true }] }), []);
+});
+
+test("a fork row reaching past main's end curves off just before its end-dot, like a branch; a row under it nests round it", () => {
+  // main ends early (m1); another branch has newer commits, and the PR's newest commit is newer still.
+  const cs = [c('a', 10), c('b', 20, 'a'), c('m1', 30, 'b'), c('g1', 35, 'b'), c('g2', 40, 'g1'), c('g3', 45, 'g2')];
+  const g = layout({
+    commits: cs, branches: [{ name: 'main', sha: 'm1' }, { name: 'other', sha: 'g3' }], defaultBranch: 'main',
+    forkPrs: [{ ...pr, from: 'm1', headTime: 50 }, { ...pr, number: 13, from: 'm1', headTime: 50 }], forkLabelWidth: () => 120,
+  });
+  const main = g.lines.find((l) => l.name === 'main');
+  const [one, two] = g.forkLines;
+  const links = prLinks({ lines: g.lines, forkLines: g.forkLines, defaultBranch: 'main' });
+  const [l1, l2] = links;
+  // The first row: off where its newest commit would be, a little before the end-dot, landing a column later on a ring.
+  assert.deepEqual(l1.from, { x: one.tip.x - 0.55 * DX, y: one.tip.y });
+  assert.ok(l1.from.x > main.tip.x);
+  assert.deepEqual(l1.to, { x: l1.from.x + DX, y: main.tip.y });
+  assert.deepEqual(l1.landing, l1.to);
+  assert.equal(one.reach, l1.to.x);
+  assert.ok(l1.to.x < one.tip.x + LABEL_DX + one.labelWidth, 'no long stretch past its label');
+  // The second row's curve would rise through the first row's label, so it runs on past both labels instead.
+  assert.deepEqual(l2.from, two.tip);
+  assert.ok(l2.to.x > one.tip.x + LABEL_DX + one.labelWidth && l2.to.x > l1.to.x);
+  assert.ok(g.width >= l1.to.x && g.width >= l2.to.x);
+});
+
+test("a fork row's line doesn't curve up through the label of a branch row between it and main", () => {
+  // `zlow` sits on the row below main, and its label is right where the fork row's curve would rise past it.
+  const cs = [c('a', 10), c('b', 20, 'a'), c('m1', 30, 'b'), c('g1', 35, 'b'), c('g2', 40, 'g1'), c('g3', 45, 'g2'), c('h1', 47, 'b')];
+  const g = layout({
+    commits: cs, branches: [{ name: 'main', sha: 'm1' }, { name: 'other', sha: 'g3' }, { name: 'zlow', sha: 'h1' }], defaultBranch: 'main',
+    forkPrs: [{ ...pr, from: 'm1', headTime: 50 }], forkLabelWidth: () => 120, labelWidth: () => 100,
+  });
+  const low = g.lines.find((l) => l.name === 'zlow');
+  const [f] = g.forkLines;
+  assert.ok(low.tip.y > 0 && low.tip.y < f.tip.y, 'zlow is between main and the fork row');
+  const [l] = prLinks({ lines: g.lines, forkLines: g.forkLines, defaultBranch: 'main' });
+  assert.deepEqual(l.from, f.tip, 'it runs on from the end-dot instead');
+  assert.ok(l.to.x > f.tip.x + LABEL_DX + f.labelWidth);
 });

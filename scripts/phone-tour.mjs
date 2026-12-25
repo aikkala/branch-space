@@ -280,7 +280,7 @@ const pinNote = js(`(() => {
 
 /** Opens the sample PR's (#7) review window: the PRs list, then "Review" on that PR (the list has two). */
 function prReview() {
-  return [more, tap('2 PRs'), js(`(() => { const li = [...document.querySelectorAll('li.gh-item')].find((e) => e.innerText.includes('#7')); const b = li && [...li.querySelectorAll('button')].find((x) => x.innerText.trim().toLowerCase().startsWith('review')); if (!b) throw new Error('No Review button on PR #7'); b.click(); })()`)];
+  return [more, tap(TOUR_PR_COUNT), js(`(() => { const li = [...document.querySelectorAll('li.gh-item')].find((e) => e.innerText.includes('#7')); const b = li && [...li.querySelectorAll('button')].find((x) => x.innerText.trim().toLowerCase().startsWith('review')); if (!b) throw new Error('No Review button on PR #7'); b.click(); })()`)];
 }
 
 /** The demo branch Claude is still building (see seedWorkingJob), made in the demo by addWorkingBranch. */
@@ -288,6 +288,19 @@ export const WORKING_BRANCH = 'feature/time-of-day';
 
 /** The demo branch whose job the person stopped, with a failed task that can be continued (see addStoppedBranch). */
 export const STOPPED_BRANCH = 'feature/shout';
+
+/**
+ * More made-up PRs from the demo's own branches, so the picture shows both shapes of a PR line on both sides of main:
+ * feature/shout's newest commit is newer than main's, so its line curves off that commit onto main a column later;
+ * main went on past feature/formal (above main) and feature/farewell (below), so theirs run past the name and curve
+ * into main's end (see prRoute in web/src/layout.js).
+ */
+export const TOUR_MORE_PRS = [
+  { number: 9, branch: STOPPED_BRANCH, title: 'Add shout()' },
+  { number: 10, branch: 'feature/formal', title: 'Use a formal greeting' },
+];
+/** What the top bar says about the GitHub PRs: the one from someone else's copy, PR #6 and TOUR_MORE_PRS. */
+export const TOUR_PR_COUNT = `${2 + TOUR_MORE_PRS.length} PRs`;
 
 // Where people type: the text box and its send or save button, for the shots with the on-screen keyboard open.
 const CHAT_BOX = { input: 'css:.chat-input textarea', button: 'css:.chat-send' };
@@ -332,7 +345,7 @@ export const SCREENS = [
   { name: 'launcher-end', page: 'launcher', situation: 'The person scrolled down the start screen looking for other ways to start: download a project or make a new one.', steps: [scrollEnd], shows: ['css:.choice-new'] },
   { name: 'main', page: 'project', situation: 'The person opened their project and wants to see at a glance how its branches stand and what Claude is doing.', steps: [], shows: ['css:svg.graph'] },
   // The "More ▾" menu of the top bar (on a desktop everything fits in the bar itself).
-  { name: 'more', page: 'project', situation: "On a phone, the person opened the top bar's extra menu to find something that doesn't fit in the bar.", steps: [more], shows: ['Check GitHub now', 'GitHub: 2 PRs', 'Job queue: 1 queued', 'Explore the code'], only: 'phone' },
+  { name: 'more', page: 'project', situation: "On a phone, the person opened the top bar's extra menu to find something that doesn't fit in the bar.", steps: [more], shows: ['Check GitHub now', `GitHub: ${TOUR_PR_COUNT}`, 'Job queue: 1 queued', 'Explore the code'], only: 'phone' },
   { name: 'project-menu', page: 'project', situation: "The person tapped the project's name to switch projects or change something about this project.", steps: [click('demo')], shows: ['Open another project', 'Open another project in a new tab'] },
   // On "notes": the demo itself has a (stand-in) GitHub address now, so it no longer offers this.
   { name: 'project-put-on-github', page: 'notes', situation: 'The person wants to put this project on GitHub for the first time, so it is backed up and can be shared.', steps: [click('notes'), tap('Put it on GitHub')], shows: ['Put the project “notes” on GitHub', 'Sign in to GitHub'] },
@@ -368,7 +381,7 @@ export const SCREENS = [
   { name: 'review', page: 'project', situation: 'Claude finished a branch and the person wants to go through what it changed, step by step, before merging it.', steps: [branch('feature/farewell'), tap('Review this work')], wait: 2500, shows: ['What was asked'] },
   { name: 'review-end', page: 'project', situation: "The person reached the end of a branch's review and wants to decide whether it is good to merge.", steps: [branch('feature/farewell'), tap('Review this work'), scrollEnd], wait: 2500, shows: ['What next', 'Accept it through PR #6'] },
   // The sample PR (#7, from someone else's copy; its clash and Claude's review are made up for the tour, see githubStandIn).
-  { name: 'github-prs', page: 'project', situation: 'The person wants to see which proposed changes (PRs) on GitHub are waiting for them.', steps: [more, tap('GitHub: 2 PRs')], shows: ['Waiting on GitHub'] },
+  { name: 'github-prs', page: 'project', situation: 'The person wants to see which proposed changes (PRs) on GitHub are waiting for them.', steps: [more, tap(`GitHub: ${TOUR_PR_COUNT}`)], shows: ['Waiting on GitHub'] },
   // The second sample PR (#6) from the demo's own branch: its dashed line, badge and Claude mark in the picture.
   { name: 'pr-line-picture', page: 'project', situation: 'The person looks at the picture and wants to tell which branch has an open PR on GitHub.', steps: [], wait: 1500, shows: ['css:svg g.pr-link'] },
   { name: 'pr-line-badge', page: 'project', situation: 'The person selected a branch that has an open PR on GitHub and wants to see how that PR stands.', steps: [branch('feature/farewell')], wait: 1500, shows: ['css:svg g.pr-link', 'feature/farewell'] },
@@ -725,7 +738,7 @@ function githubStandIn({ demoPath, root, binDir, env }) {
   fs.appendFileSync(path.join(work, 'README.md'), '\nGreets people in Finnish, Swedish and English.\n');
   fs.writeFileSync(path.join(work, 'languages.js'), "export const languages = { fi: 'Hei', sv: 'Hej', en: 'Hello' };\n");
   git(work, 'add', '-A');
-  git(work, 'commit', '-q', '-m', 'Greet in more languages');
+  execFileSync('git', ['commit', '-q', '-m', 'Greet in more languages'], { cwd: work, env: commitTime(env, 'fork'), stdio: 'ignore' });
   const sha = git(work, 'rev-parse', 'HEAD');
   git(work, 'push', '-q', bare, `HEAD:refs/pull/${TOUR_PR.number}/head`);
   fs.rmSync(work, { recursive: true, force: true });
@@ -753,7 +766,11 @@ function githubStandIn({ demoPath, root, binDir, env }) {
     createdAt: when(3), updatedAt: when(1), additions: 3, deletions: 0, changedFiles: 1, labels: [],
     statusCheckRollup: [{ conclusion: 'SUCCESS', status: 'COMPLETED' }], comments: [], reviews: [],
   };
-  fs.writeFileSync(path.join(binDir, 'gh-data', 'pr-list.json'), JSON.stringify([pr, own]));
+  const extra = TOUR_MORE_PRS.map((p) => ({
+    ...own, number: p.number, title: p.title, url: `https://github.com/${TOUR_PR.github}/pull/${p.number}`, body: '',
+    headRefName: p.branch, headRefOid: git(demoPath, 'rev-parse', p.branch), createdAt: when(2), updatedAt: when(2),
+  }));
+  fs.writeFileSync(path.join(binDir, 'gh-data', 'pr-list.json'), JSON.stringify([pr, own, ...extra]));
   fs.writeFileSync(path.join(binDir, 'gh-data', 'pr-view.json'), JSON.stringify(pr));
   fs.writeFileSync(path.join(binDir, 'gh-data', `pr-view-${TOUR_OWN_PR.number}.json`), JSON.stringify(own));
   return sha;
@@ -794,7 +811,26 @@ function seedOwnPr(dataDir, headSha) {
   fs.writeFileSync(path.join(dataDir, 'prs.json'), JSON.stringify({ [TOUR_OWN_PR.branch]: record }, null, 2));
 }
 
-/** Make WORKING_BRANCH in the demo project: main plus the first step Claude committed there. */
+/**
+ * The demo's commits are all made within a second or so, and git lists commits with the same time either way round,
+ * so which branch's newest commit is drawn right of main's end would change from run to run. The tour pins the time
+ * of the commits it makes (and of main's last one) a few seconds apart, in this order, so the picture always shows
+ * both shapes of PR line (see TOUR_MORE_PRS): main's end after feature/formal and feature/farewell, then
+ * feature/shout and WORKING_BRANCH, then the PR from someone else's copy.
+ */
+const TOUR_T0 = Math.floor(Date.now() / 1000);
+const TOUR_TIMES = { main: 2, shout: 4, working: 5, fork: 6 };
+const commitTime = (env, which) => {
+  const at = `${TOUR_T0 + TOUR_TIMES[which]} +0000`;
+  return { ...env, GIT_AUTHOR_DATE: at, GIT_COMMITTER_DATE: at };
+};
+
+/** Gives main's last commit in the demo its pinned time (see TOUR_TIMES), after the branches made from main. */
+function pinMainTime(demoPath, env) {
+  execFileSync('git', ['commit', '-q', '--amend', '--no-edit', '--reset-author'], { cwd: demoPath, env: commitTime(env, 'main'), stdio: 'ignore' });
+}
+
+/** Make WORKING_BRANCH in the demo project: main plus the first step Claude committed there (`env` may pin its time, see TOUR_TIMES). */
 function addWorkingBranch(demoPath, env) {
   const git = (...args) => execFileSync('git', args, { cwd: demoPath, env, stdio: 'ignore' });
   git('switch', '-q', '-c', WORKING_BRANCH, 'main');
@@ -1169,8 +1205,9 @@ async function startTestCopy({ log, appDir = ownAppDir }) {
     BRANCH_SPACE_SAMPLE_JOBS: '1',
   });
   execFileSync('bash', [path.join(ownAppDir, 'scripts', 'make-demo-repo.sh'), demoPath], { env, stdio: 'ignore' });
-  addWorkingBranch(demoPath, env);
-  addStoppedBranch(demoPath, env);
+  pinMainTime(demoPath, env);
+  addWorkingBranch(demoPath, commitTime(env, 'working'));
+  addStoppedBranch(demoPath, commitTime(env, 'shout'));
   const prSha = githubStandIn({ demoPath, root, binDir, env });
   seedProject(path.join(home, tourProjectId(demoPath)));
   // The last folder something was copied to in the demo ("Copy to…" starts there, see server/copyTo.js).

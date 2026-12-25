@@ -162,7 +162,8 @@ test("a long name's label takes the room of its shortened name, so an open PR's 
   assert.equal(labelWidth(name, false, state, { nameRow: true }), textWidth('suggestion/let-finished-branches…', 13.5));
   assert.ok(labelWidth(name, false, state) < textWidth(name, 13.5));
 
-  const cs = [c('a'), c('b', 'a'), c('m1', 'b'), c('f1', 'b'), c('f2', 'f1'), c('f3', 'f2')];
+  // main ends just past the branch's newest commit, so the dashed line runs on past the name first (see prRoute).
+  const cs = [c('a'), c('b', 'a'), c('f1', 'b'), c('f2', 'f1'), c('f3', 'f2'), c('m1', 'b')];
   const prs = { [name]: { number: 3, base: 'main', state: 'open' } };
   const draw = (width) => {
     const g = layout({ commits: cs, branches: state.branches, defaultBranch: 'main', labelWidth: width, pullRequests: openPrList({ prs }) });
