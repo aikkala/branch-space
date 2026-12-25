@@ -304,8 +304,8 @@
   --c-gh-ready: #4ade80;
   --c-gh-review: #8fb4ff;
   --c-gh-changes: #fbbf24;
-  --c-gh-failing: #f87171;
-  --c-gh-conflict: #e879f9;
+  --c-gh-failing: #fb923c;
+  --c-gh-conflict: var(--c-conflict);
   --c-gh-draft: #6b7393;
   --c-gh-unassigned: #fbbf24;
   --c-gh-assigned: #8fb4ff;
@@ -3903,9 +3903,9 @@ button.cs-review-button { margin-top: 6px; }
   --c-suggested-bg: rgba(13, 107, 99, 0.07);
   --c-gh-ready: #167034;
   --c-gh-review: #1d4ed8;
-  --c-gh-changes: #a04a08;
-  --c-gh-failing: #b91c1c;
-  --c-gh-conflict: #a21caf;
+  --c-gh-changes: #8f6100;
+  --c-gh-failing: #b34600;
+  --c-gh-conflict: var(--c-conflict);
   --c-gh-draft: var(--c-grey-soft);
   --c-gh-unassigned: #a04a08;
   --c-gh-assigned: #1d4ed8;
