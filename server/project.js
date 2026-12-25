@@ -333,7 +333,7 @@ export async function openProject(repoArg, opts = {}) {
   // A model whose own usage limit is used up right now (by the account's last report, see limits()) is skipped too.
   // How well each task's work held up, per model pick (see modelOutcomes.js): shown in Settings → Claude models, on
   // the task model chip and the branch panel, and, while both its switches are on, told to the planner.
-  const outcomes = new ModelOutcomes(repo, dataDir);
+  const outcomes = new ModelOutcomes(repo, dataDir, { prOf: (branch) => prs.get(branch) });
   const tasks = new Tasks(repo, dataDir, { planModels: () => withUsedUp(readPlanModels(), limits()), modelStats: () => outcomes.plannerLines() });
   // Tasks Claude was building when the app stopped didn't finish: say so once (Settings → Notifications).
   const taskTitle = (branch) => tasks.tasks.find((t) => t.branch === branch)?.title ?? titleFor(originalTask(jobs.jobs.get(branch) ?? {}) ?? branch);
@@ -3543,7 +3543,10 @@ export async function openProject(repoArg, opts = {}) {
     });
     return checkingPrs;
   }
-  prs.on('pr', () => broadcast({ type: 'graph' }));
+  prs.on('pr', (pr) => {
+    broadcast({ type: 'graph' });
+    if (pr?.state === 'closed') outcomes.soon(); // closed unmerged on GitHub: its work counts as discarded
+  });
 
   // Main lines (PR bases) that should catch up with GitHub because a PR into them was accepted. Catching up only
   // happens when it can't lose anything: the main line is simply behind and has no unsaved changes, and Claude

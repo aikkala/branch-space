@@ -8,7 +8,7 @@
 //   gets none of them.
 //
 // The four signals (see outcomeStats.js for how they are added up):
-// 1. rework: the branch was discarded without being merged, the model was switched partway (not when a usage limit or
+// 1. rework: the branch was discarded without being merged (its PR closed on GitHub unmerged, or the branch removed), the model was switched partway (not when a usage limit or
 //    a sign-out forced it), or the task was started over / built again;
 // 2. follow-up fixes: later work on the same branch, or a task started within a week of the merge that changed the
 //    same functions (found from git alone with codemap.js, no Claude);
@@ -93,11 +93,12 @@ export function countOwnLines(porcelain, own) {
 
 export class ModelOutcomes extends EventEmitter {
   /**
-   * `repo`: the project's Repo; `dataDir`: its Branch Space folder. `mainBranch()`: the main line's name (Repo's
+   * `repo`: the project's Repo; `dataDir`: its Branch Space folder. `prOf(branch)`: the PR followed for a branch. `mainBranch()`: the main line's name (Repo's
    * defaultBranch by default). `now()`: the clock (tests).
    */
-  constructor(repo, dataDir, { mainBranch = null, now = () => Date.now() } = {}) {
+  constructor(repo, dataDir, { mainBranch = null, now = () => Date.now(), prOf = () => null } = {}) {
     super();
+    this.prOf = prOf; // a branch's PR record as followed on GitHub (see prs.js), or null
     this.repo = repo;
     this.file = dataDir ? path.join(dataDir, FILE) : null;
     this.now = now;
@@ -414,7 +415,7 @@ export class ModelOutcomes extends EventEmitter {
 
   /**
    * Has the work landed? Merged when its tip (or the combined step it went in as) is on the main line; discarded when
-   * its branch is gone and no branch holds its work. A discarded record comes back when its branch does (undo).
+   * its PR was closed on GitHub without merging, or its branch is gone and no branch holds its work. A discarded record comes back when its branch does (undo).
    */
   async outcomeOf(rec, main, mainSha) {
     const repo = this.repo;
@@ -422,6 +423,9 @@ export class ModelOutcomes extends EventEmitter {
     for (const s of repo.squashes?.matching(rec.branch, rec.tipSha) ?? []) {
       if (await repo.isAncestor(s.commit, mainSha)) return { outcome: 'merged', squashCommit: s.commit };
     }
+    // A PR closed on GitHub without merging (for this very work) is discarded at once, the branch still there or not.
+    const pr = this.prOf(rec.branch);
+    if (pr?.state === 'closed' && (!pr.headSha || pr.headSha === rec.tipSha)) return { outcome: 'discarded' };
     if (await repo.branchExists(rec.branch)) return { outcome: null };
     const holders = await repo.run(['branch', '-a', '--contains', rec.tipSha, '--format=%(refname:short)'], { allowFail: true });
     if (holders.code === 0 && holders.stdout.trim()) return { outcome: null };

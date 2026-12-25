@@ -1,0 +1,11 @@
+done:
+  - A PR closed unmerged on GitHub (state already followed in prs.json) marks its record discarded even while the branch exists
+  - A closed PR for older changes, an open PR or a merged PR does not
+  - The background round runs soon after a PR closes
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: Closed-unmerged PRs count as discarded work for model-pick tracking right away
+    done: [1, 2, 3]
+    files: [server/modelOutcomes.js, server/project.js, server/modelOutcomes.test.js, .branch-space/code/server/modelOutcomes.js.yaml]
+    evidence:
+      - { kind: test, what: Closed/open/merged PR cases, test: server/modelOutcomes.test.js }
