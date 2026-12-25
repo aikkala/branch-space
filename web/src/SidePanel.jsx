@@ -285,7 +285,7 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
   );
 
   // The chat about the work: beside Stop while Claude works (a separate read-only Claude answers, the build goes on),
-  // with Try it and Review once it is done.
+  // with Try it once it is done (on a branch, in the row with Code Space).
   const chatButton = (
     <button
       onClick={() => onChat(branch)}
@@ -332,13 +332,14 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
   );
 
   // Looking at the branch's code: in "Check the work" (on the main line, with its recent commits). It only views code.
-  const codeSpaceRow = onCodeSpace && (
-    <div className="card-row">
-      <button className="codespace-button" onClick={() => onCodeSpace(branch)} title={CODE_SPACE_TITLE}>
-        ✦ View in Code Space
-      </button>
-    </div>
+  const codeSpaceButton = onCodeSpace && (
+    <button className="codespace-button" onClick={() => onCodeSpace(branch)} title={CODE_SPACE_TITLE}>
+      ✦ View in Code Space
+    </button>
   );
+  // The chat, once Claude is done: beside Try it on the main line, beside Code Space on a branch (see "Check the work").
+  const chatDone = job && !running && chatButton;
+  const codeSpaceRow = codeSpaceButton && <div className="card-row">{codeSpaceButton}</div>;
 
   // The panel's parts, in the order branchPanelOrder() puts them (see branchPanelOrder.js).
   const parts = {
@@ -488,22 +489,30 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
       </section>
     ),
 
-    // Checking the work: what changed (the commits since the main line, with a way to the diff), then trying it,
-    // reviewing it and asking Claude about it, then looking at its code in Code Space.
+    // Checking the work: what changed (the commits since the main line), then trying it, then "Review this work" (a
+    // split button: from the top, or straight to the diff), then Code Space and the chat about it.
     // (A card with nothing in it, as on the main line when it can't be tried here, is hidden: see .hide-empty in styles.css.)
     check: (
       <section className="side-card side-check hide-empty">
         <h3>{isDefault ? 'Try it' : 'Check the work'}</h3>
         {!isDefault && details?.branch === branch && (
-          <ChangesList key={`changes-${branch}`} details={details} fold heading
-                       onDiff={onReviewBranch ? () => onReviewBranch(branch, 'diffs') : null} />
+          <ChangesList key={`changes-${branch}`} details={details} fold heading />
         )}
         <div className="card-row" data-tour-stack>
           <TryButton branch={branch} state={state} running={running} onTry={onTry} />
-          {!isDefault && <ReviewButton branch={branch} details={details} running={running} onReviewBranch={onReviewBranch} />}
-          {job && !running && chatButton}
+          {isDefault && chatDone}
         </div>
-        {!isDefault && codeSpaceRow}
+        {!isDefault && (
+          <div className="card-row" data-tour-stack>
+            <ReviewButton branch={branch} details={details} running={running} onReviewBranch={onReviewBranch} />
+          </div>
+        )}
+        {!isDefault && (codeSpaceButton || chatDone) && (
+          <div className="card-row" data-tour-stack>
+            {codeSpaceButton}
+            {chatDone}
+          </div>
+        )}
       </section>
     ),
 
@@ -1011,30 +1020,34 @@ function ForkPrPanel({ pr, state, onClose, onReview }) {
 }
 
 /**
- * "Review this work". Greyed out, with the reason under it, when the branch is already in the main line but no merge
- * shows what it brought in (`details.unreviewable`, from GET /api/details), so the view would be empty; or while
- * Claude works on the branch (`running`), as the work is still changing.
+ * "Review this work ▾": a full-width split button (see SplitButton.jsx). The main part opens the review from the top;
+ * the menu's "Go straight to the diff" opens it at its last step, every changed file with its changed lines. (The
+ * review view loads in one piece, so the diff does not show sooner than the rest: that is why it is a menu entry and
+ * not a plain shortcut.) The whole button is greyed out, with the reason beside it, when the branch is already in the
+ * main line but no merge shows what it brought in (`details.unreviewable`, from GET /api/details), so the view would be
+ * empty; or while Claude works on the branch (`running`), as the work is still changing.
  */
 function ReviewButton({ branch, details, running = false, onReviewBranch }) {
   const why = (details?.branch === branch ? details.unreviewable : null) || (running ? REVIEW_WAIT : null);
+  const since = (details?.branch === branch && details.comparedTo) || 'the main line';
   return (
     <WaitGroup reason={why} className="review-unavailable">
-      <button className="wide review-button" onClick={() => onReviewBranch(branch)} disabled={!!why}
-              title={why || "Go through this branch's work step by step: what was asked, which parts of the project it changes, where to look closely, and the changed lines"}>
-        ◇ Review this work
-      </button>
+      <SplitButton wide primary={false} disabled={!!why} label="◇ Review this work" onClick={() => onReviewBranch(branch)}
+                   title={why || "Go through this branch's work step by step: what was asked, which parts of the project it changes, where to look closely, and the changed lines"}
+                   menuLabel="Other ways to review"
+                   items={[{ key: 'diffs', label: 'Go straight to the diff', title: `Every file this branch changed since ${since}, each opening its changed lines`,
+                             onClick: () => onReviewBranch(branch, 'diffs') }]} />
     </WaitGroup>
   );
 }
 
 /**
- * What changed: the branch's commits since the main line (on the main line itself, its recent ones), and "± See the
- * diff" (`onDiff`), which opens the review view at its last step, the changes line by line (the changed files are
- * listed there rather than here). With `fold`, only the first few show (see foldCommits) and "Show N more" unfolds the
- * rest; `heading`: a small heading of its own, as inside "Check the work". No diff when the branch is in the main line
- * already with no merge that shows what it brought in (`details.unreviewable`), as the review would be empty.
+ * What changed: the branch's commits since the main line (on the main line itself, its recent ones); the changed files
+ * are in the review view (the "Review this work" button's "Go straight to the diff"), not listed here. With `fold`,
+ * only the first few show (see foldCommits) and "Show N more" unfolds the rest; `heading`: a small heading of its own,
+ * as inside "Check the work".
  */
-export function ChangesList({ details, onDiff = null, fold = false, heading = false }) {
+export function ChangesList({ details, fold = false, heading = false }) {
   const [all, setAll] = useState(false);
   const { first, rest } = fold ? foldCommits(details.commits) : { first: details.commits, rest: [] };
   const shown = all ? details.commits : first;
@@ -1051,14 +1064,6 @@ export function ChangesList({ details, onDiff = null, fold = false, heading = fa
         <button type="button" className="link small commits-more" aria-expanded={all} onClick={() => setAll((a) => !a)}>
           {all ? 'Show fewer' : `Show ${rest.length} more commits`}
         </button>
-      )}
-      {onDiff && details.commits.length > 0 && !details.unreviewable && (
-        <div className="card-row">
-          <button className="diff-button" onClick={onDiff}
-                  title={`Every file this branch changed since ${details.comparedTo ?? 'the main line'}, each opening its changed lines (the last step of the review)`}>
-            ± See the diff
-          </button>
-        </div>
       )}
     </div>
   );
