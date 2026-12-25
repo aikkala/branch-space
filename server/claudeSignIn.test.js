@@ -195,6 +195,8 @@ test('a sign-in that did not work is said plainly', async () => {
   assert.equal(readLoginUrl('visit:\nhttps://claude.ai/x?a=1'), null, 'not before the whole line is there');
   assert.match(claudeLoginFailure({ code: 'ENOENT' }), /isn’t installed/);
   assert.match(claudeLoginFailure({ timedOut: true }), /in time/);
+  assert.equal(claudeLoginFailure({ output: "Couldn't log in: getaddrinfo EAI_AGAIN platform.claude.com" }),
+    'Branch Space’s computer couldn’t reach Claude to finish the sign-in. Check its internet connection, then try again. (getaddrinfo EAI_AGAIN platform.claude.com)');
   assert.equal(claudeLoginFailure({ output: 'Opening browser to sign in…\nPaste code here if prompted > ' }), 'The sign-in didn’t finish.');
   const missing = new ClaudeLogin({ bin: () => '/nowhere/claude', who: () => null });
   assert.match((await missing.start(work)).error, /isn’t installed/);

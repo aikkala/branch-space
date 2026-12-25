@@ -28,6 +28,10 @@ export function claudeLoginFailure({ code = 1, output = '', timedOut = false } =
   const text = stripColours(output).replace(/https:\/\/\S+/g, '').trim();
   const said = text.match(/couldn['’]t log in:\s*([^\n]+)/i)?.[1]
     ?? text.split('\n').map((l) => l.replace(/^.*Paste code here[^>]*>\s*/i, '').trim()).filter((l) => l && !/^(opening browser|if the browser)/i.test(l)).pop();
+  // (Node's own words for no network or DNS, as "getaddrinfo EAI_AGAIN platform.claude.com", say little by themselves.)
+  if (/\b(EAI_AGAIN|ENOTFOUND|ENETUNREACH|EHOSTUNREACH|ENETDOWN|ECONNREFUSED|ECONNRESET|ETIMEDOUT)\b/.test(said ?? '')) {
+    return `Branch Space’s computer couldn’t reach Claude to finish the sign-in. Check its internet connection, then try again. (${said})`;
+  }
   return `The sign-in didn’t finish${said ? `: ${said}` : '.'}`;
 }
 

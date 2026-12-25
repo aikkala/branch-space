@@ -10,7 +10,7 @@ symbols:
     fingerprint: 82c976da
   claudeLoginFailure:
     description: Why a sign-in didn't work, in plain words.
-    fingerprint: a4cf913e
+    fingerprint: 13e29e84
   claudeLoginRouter:
     description: The app-wide routes under /api/claude-login for starting, following and cancelling a sign-in and passing on a pasted code.
     fingerprint: 3ae46c7d
