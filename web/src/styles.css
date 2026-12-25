@@ -1252,6 +1252,9 @@ button.link:hover { background: none; }
   transition: transform 0.25s, opacity 0.25s;
 }
 .chat.closed { transform: translateX(-30px); opacity: 0; pointer-events: none; }
+/* Fully out of reach once faded (no focus, no size for the tour): the contents stay in the page. */
+.chat.closed { visibility: hidden; transition: transform 0.25s, opacity 0.25s, visibility 0s 0.25s; }
+.chat.closed.floating, .chat.closed.full { transition: opacity 0.25s, visibility 0s 0.25s; }
 /* Closed after being moved or made full screen, it keeps that place (see chatFrame in chatPlacement.js) and only fades:
    the slide to the left suits only the built-in place at the left edge. */
 .chat.closed.floating, .chat.closed.full { transform: none; }

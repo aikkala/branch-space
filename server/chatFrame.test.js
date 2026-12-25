@@ -57,3 +57,11 @@ test('a closing chat keeps its last contents for the fade, then lets them go', (
   assert.match(chat, /setTimeout\(\(\) => setFading\(false\), FADE_MS\)/, 'and stops after the fade');
   assert.match(chat, /\$\{open \? '' : ' closed'\}/, 'the full chat takes the closed class');
 });
+
+test('a closed chat is hidden and inert once faded, keeping its contents', () => {
+  const css = readFileSync(new URL('../web/src/styles.css', import.meta.url), 'utf8');
+  const jsx = readFileSync(new URL('../web/src/ChatPanel.jsx', import.meta.url), 'utf8');
+  assert.match(css, /\.chat\.closed \{ visibility: hidden; transition: [^}]*visibility 0s 0\.25s/);
+  assert.match(css, /\.chat\.closed\.floating, \.chat\.closed\.full \{ transition: [^}]*visibility 0s 0\.25s/);
+  assert.match(jsx, /inert=\{open \? undefined : ''\}/);
+});

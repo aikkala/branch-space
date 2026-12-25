@@ -1,0 +1,9 @@
+done:
+  - A closed chat panel is not visible, has no size on the page and cannot be focused, but keeps its contents
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: A closed chat gets visibility hidden after its fade and the inert attribute, so its buttons are out of reach
+    done: [1]
+    files: [web/src/styles.css, web/src/ChatPanel.jsx, server/chatFrame.test.js]
+    evidence:
+      - { kind: test, what: Closed chat CSS and inert checks, test: server/chatFrame.test.js }
