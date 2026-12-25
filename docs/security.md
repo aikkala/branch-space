@@ -22,9 +22,21 @@ folder), and made the first time Branch Space starts.
 
 - **The page.** The address `branch-space` prints ends in `?token=…`. Opening it stores the token in an `HttpOnly`,
   `SameSite=Strict` cookie (`Secure` too over https) and goes on to the same address without it. A browser without the
-  cookie (another browser, a phone) gets a login page that explains why and offers two ways in: open the printed address, or paste the token (`cat ~/.branch-space/token`, with a copy button) or that whole address.
+  cookie (another browser, a phone) gets a login page that explains why and offers three ways in: open the printed
+  address, paste the token (`cat ~/.branch-space/token`, with a copy button) or that whole address, or scan the QR code
+  from Settings → App → Log in another device on a browser that is logged in already.
 - **The browser the command opens** gets a one-time code (`?once=…`) instead of the token. Every account can see the
   command line a browser is started with, and the code works only once, within a minute.
+- **Log in another device.** A logged-in page can ask for a one-time code of its own (`POST /api/login/device`, which
+  needs the token like any other request, so nobody without it can get one). Settings shows `<address>/?once=<code>` as
+  a QR code and as a link to copy or share. Such a code is random, never the token, logs in one browser once, and is
+  good for 5 minutes (scanning takes longer than the command's hand-off); a new code from the same page replaces the
+  one shown before. Codes live only in the server's memory, so restarting Branch Space drops them. Whoever opens the
+  link first within those minutes is logged in, so send it only to yourself.
+- **The cookie is renewed as it's used.** When a logged-in browser loads a page, the server sets the cookie again with
+  a fresh `Max-Age` of 400 days (the most browsers keep a cookie, RFC 6265bis), at most once a day per browser (a small
+  `branch_space_fresh_<port>` cookie that lasts a day marks it). A browser used at least once every 400 days stays
+  logged in.
 - **Programs** send `Authorization: Bearer <token>`. The `branch-space` command, `--background` and `--stop` read it
   from the file. Before sending it to a port, the command checks that the server there knows the token: it sends a
   random challenge and checks the answer, which is tied to the port. A program another account runs on 3001 (when
@@ -59,8 +71,12 @@ The server only listens on `127.0.0.1`, so a phone needs a tunnel or reverse pro
 that proxy can run commands on your computer, so only use one that is private to you, such as a Tailscale tailnet or an
 SSH tunnel.
 
-The phone logs in once: open the login page and paste the token, or the whole address `branch-space` printed (a
-password manager can keep it). The cookie lasts 400 days.
+The phone logs in once. The easiest way: on a browser that is logged in already, open Settings → App → Log in
+another device, type the address the phone uses (for example `https://<machine>.<tailnet>.ts.net`; the page's own
+address is used when it isn't `localhost`), and scan the QR code with the phone. It holds a one-time code, not the
+token, good for one login within 5 minutes. Or open the login page and paste the token, or the whole address
+`branch-space` printed (a password manager can keep it). The cookie lasts 400 days and is renewed whenever the phone
+opens the page (at most once a day), so a phone in use stays logged in.
 
 These work without any setup:
 
