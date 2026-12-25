@@ -1,0 +1,19 @@
+done:
+  - Waiting task window has one primary split button "Build it now" with "✦ Plan and build" in its ▾ menu (plain button when planning isn't available)
+  - Footer is one row on desktop; on phones Cancel, Edit and the split button wrap as one group with Remove task alone on the left
+  - Failed, skipped, stopped and resuming cases keep their buttons
+claims:
+  - claim: The waiting task's footer uses a shared split button and wraps as a unit on narrow screens
+    done: [1, 2, 3]
+    files: [web/src/Dialogs.jsx, web/src/styles.css, .branch-space/code/web/src/Dialogs.jsx.yaml]
+    evidence:
+      - { kind: test, what: Task window footer markup, test: server/taskListScreens.test.js }
+      - { kind: picture, what: Phone (360x740) task window, file: tour/task-open-360x740.png }
+      - { kind: picture, what: Phone with the ▾ menu open, file: tour/task-open-menu-360x740.png }
+      - { kind: picture, what: Desktop, one row, file: tour-desktop/task-open-1280x800.png }
+  - claim: The phone tour has a screen for the open Build menu
+    done: [1]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: command, what: Tour screen runs and passes, command: "npm run phone-tour -- --out /tmp/pt --only task-open-menu --phone-only", expect: "Phone tour passed" }
+tests: { run: "node --test {files}", setup: "npm ci" }

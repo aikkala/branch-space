@@ -1371,6 +1371,7 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
           {busy === 'remove' ? 'Removing…' : 'Remove task'}
         </button>
         <span className="spacer" />
+        <span className="task-actions-main">
         <button onClick={onCancel} title="Close this window; nothing changes">Cancel</button>
         {canEdit && (
           <button onClick={() => setEditing(true)} disabled={!!busy} title="Change what the task asks for, or the branch it starts from">Edit</button>
@@ -1390,14 +1391,14 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
                               onPickModel={onContinue ? () => setPickingModel(true) : null} canLater={!!onContinueLater} />
         ) : (
           <>
-            {planBuild && (
-              <button onClick={run('plan', onPlanBuild)} disabled={!!busy} title={PLAN_BUILD_TITLE}>
-                {busy === 'plan' ? 'Claude is picking a model…' : '✦ Plan and build'}
-              </button>
-            )}
-            <button className="primary" onClick={run('build', onBuild)} disabled={!!busy} title={held ? 'Autopilot carries on now instead of waiting (if the limit hasn\'t reset yet, it pauses again)' : 'Build it right now with the model shown above, without Claude picking a model first'}>{busy === 'build' ? 'Starting…' : held ? 'Carry on now' : 'Build it now'}</button>
+            <SplitButton primary disabled={!!busy} menuLabel="Other ways to build"
+                         label={busy === 'build' ? 'Starting…' : held ? 'Carry on now' : 'Build it now'}
+                         title={held ? 'Autopilot carries on now instead of waiting (if the limit hasn\'t reset yet, it pauses again)' : 'Build it right now with the model shown above, without Claude picking a model first'}
+                         onClick={run('build', onBuild)}
+                         items={planBuild ? [{ key: 'plan', label: busy === 'plan' ? 'Claude is picking a model…' : '✦ Plan and build', title: PLAN_BUILD_TITLE, onClick: run('plan', onPlanBuild) }] : []} />
           </>
         )}
+        </span>
       </div>
     </Modal>
   );
