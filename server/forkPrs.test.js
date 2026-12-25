@@ -176,3 +176,18 @@ test("a fork row reaching past main's end curves off just before its end-dot, li
   assert.ok(l2.to.x > one.tip.x + LABEL_DX + one.labelWidth && l2.to.x > l1.to.x);
   assert.ok(g.width >= l1.to.x && g.width >= l2.to.x);
 });
+
+test("a fork row's line doesn't curve up through the label of a branch row between it and main", () => {
+  // `zlow` sits on the row below main, and its label is right where the fork row's curve would rise past it.
+  const cs = [c('a', 10), c('b', 20, 'a'), c('m1', 30, 'b'), c('g1', 35, 'b'), c('g2', 40, 'g1'), c('g3', 45, 'g2'), c('h1', 47, 'b')];
+  const g = layout({
+    commits: cs, branches: [{ name: 'main', sha: 'm1' }, { name: 'other', sha: 'g3' }, { name: 'zlow', sha: 'h1' }], defaultBranch: 'main',
+    forkPrs: [{ ...pr, from: 'm1', headTime: 50 }], forkLabelWidth: () => 120, labelWidth: () => 100,
+  });
+  const low = g.lines.find((l) => l.name === 'zlow');
+  const [f] = g.forkLines;
+  assert.ok(low.tip.y > 0 && low.tip.y < f.tip.y, 'zlow is between main and the fork row');
+  const [l] = prLinks({ lines: g.lines, forkLines: g.forkLines, defaultBranch: 'main' });
+  assert.deepEqual(l.from, f.tip, 'it runs on from the end-dot instead');
+  assert.ok(l.to.x > f.tip.x + LABEL_DX + f.labelWidth);
+});

@@ -283,6 +283,7 @@ export function layout({ commits, branches, remoteBranches = [], remoteVsLocal =
   const forkLines = placeForkRows({
     forkPrs, commits, idx, from, nodes, lines, placed: [...order.map((ch) => ch.lane)], defaultBranch, remote,
     labelWidth: forkLabelWidth ?? ((pr) => defaultLabelWidth(pr?.title ?? '')),
+    lineLabelWidth: (l) => labelWidth(l.name, { remote: !!l.remote }),
   });
   for (const f of forkLines) prReach = Math.max(prReach, f.reach / DX + from);
 
@@ -393,7 +394,7 @@ export function layout({ commits, branches, remoteBranches = [], remoteVsLocal =
 /** How far right of the line of the row above a fork row's dashed PR line lands at least (px). */
 const FORK_NEST = 24;
 
-function placeForkRows({ forkPrs, commits, idx, from, nodes, lines, placed, defaultBranch, remote, labelWidth }) {
+function placeForkRows({ forkPrs, commits, idx, from, nodes, lines, placed, defaultBranch, remote, labelWidth, lineLabelWidth = () => 0 }) {
   if (!forkPrs?.length) return [];
   const main = lines.find((l) => l.name === defaultBranch && !l.remote && l.tip);
   if (!main) return [];
@@ -433,8 +434,14 @@ function placeForkRows({ forkPrs, commits, idx, from, nodes, lines, placed, defa
     // Where the row's newest commit would be: a little before its end-dot, as on a branch's line (only where the row
     // already runs straight there). Its PR line may curve off there (see prRoute), but only when that curve stays
     // clear of the rows above's labels and lines; otherwise it runs on past its label and nests round theirs.
+    // (The branches' rows it would rise past count too: their labels sit right of their end-dots.)
     const headX = tip.x - TIP * DX;
-    const head = headX >= start.x + (cut ? 0 : DX) && headX >= outer ? { x: headX, y } : null;
+    const crossed = lines.filter((l) => l.name && l.tip && l.tip.y > Math.min(dst.tip.y, y) && l.tip.y < Math.max(dst.tip.y, y));
+    const clear = crossed.every((l) => {
+      const x0 = l.tip.x + LABEL_DX;
+      return x0 + lineLabelWidth(l) < headX || x0 > headX + DX;
+    });
+    const head = clear && headX >= start.x + (cut ? 0 : DX) && headX >= outer ? { x: headX, y } : null;
     const route = prRoute({ head, tip, nameEnd: tip.x + LABEL_DX + width + PR_TURN_GAP, dstTip: dst.tip });
     const reach = route.curvesOff ? route.to.x : Math.max(route.to.x, outer + FORK_NEST);
     outer = Math.max(outer, reach, tip.x + LABEL_DX + width);
