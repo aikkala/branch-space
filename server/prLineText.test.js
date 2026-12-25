@@ -117,6 +117,56 @@ test('prRouteClear: curves off when clear, else runs past the name and lands pas
   // Text that can't be got past within reach: it curves off as before rather than wander off.
   const wall = { x0: 0, x1: 1e6, y0: -50, y1: -30 };
   assert.equal(prRouteClear({ head, tip, nameEnd, dstTip, boxes: [wall] }).curvesOff, true);
-  // A line that runs on past its name anyway is left alone.
-  assert.equal(prRouteClear({ head: { x: 100, y: -78 }, tip: { x: 135, y: -78 }, nameEnd: 200, dstTip: { x: 300, y: 0 }, boxes: [box] }).detour, undefined);
+  // A line that runs on past its name anyway is left alone when nothing is in the way of its bend...
+  const runOn = { head: { x: 100, y: -78 }, tip: { x: 135, y: -78 }, nameEnd: 200, dstTip: { x: 300, y: 0 } };
+  assert.equal(prRouteClear({ ...runOn, boxes: [{ x0: 130, x1: 220, y0: -31, y1: -9 }] }).detour, undefined);
+  // ...and moved past text its bend would cross (the straight stretch is its own row, so only the bend counts).
+  const crossed = prRouteClear({ ...runOn, boxes: [box] });
+  assert.equal(crossed.detour, true);
+  assert.ok(crossed.to.x > runOn.dstTip.x && crossed.landing.x === crossed.to.x, 'it lands on a ring past the target\'s end-dot');
+  assert.ok(!behind(prLinePath(runOn.tip, crossed.to).points.filter((p) => p.x >= crossed.to.x - DX), [box]));
+});
+
+test('a PR line that runs on past its name and bends into its target stays off the notes of a row in between', () => {
+  // Hand-placed rows: main (row 0), mid one row up with a status line under its short name, feature two rows up whose
+  // line (its newest commit is not past main's end) runs on past its name and bends into main's end-dot: that bend
+  // comes down through mid's status line.
+  const main = { name: 'main', lane: 0, head: { x: 400, y: 0 }, tip: { x: 435.2, y: 0 } };
+  const mid = { name: 'mid', lane: 1, head: { x: 250, y: -78 }, tip: { x: 285.2, y: -78 } };
+  const feature = { name: 'feature', lane: 3, head: { x: 100, y: -156 }, tip: { x: 100, y: -156 } };
+  const lines = [main, mid, feature];
+  const labelWidth = (n, { nameRow } = {}) => (n === 'mid' ? (nameRow ? 25 : 300) : 30);
+  const subWidth = (n) => (n === 'mid' ? 300 : 0);
+  const text = labelTextBoxes(lines, { labelWidth, subWidth, own: feature });
+  const before = prLinks({ lines, prs, labelWidth: (n) => (n === 'mid' ? 25 : 30) })[0];
+  assert.equal(before.landing, null, 'without the status line it bends into main\'s end-dot');
+  assert.ok(behind(before.points, text), 'that bend would run behind the status line');
+  const [l] = prLinks({ lines, prs, labelWidth, subWidth });
+  assert.ok(!behind(l.points, text), 'nothing of it runs behind text on the rows it crosses');
+  assert.ok(l.to.x > main.tip.x, 'it lands on a ring past main\'s end-dot');
+  assert.deepEqual(l.landing, l.to);
+  assert.deepEqual(l.from, feature.tip);
+});
+
+test('layout lets a run-on PR line land past the text of a row in between, and shows it', () => {
+  // main (row 0), mid (row 1) with a long status line under its name, feature (row 3) whose line runs on past its name
+  // and would bend into main's end-dot through mid's status line (rows pinned with `lanes`).
+  const commits = [c('a'), c('b', 'a'), c('p1', 'b'), c('f1', 'b'), c('p2', 'p1'), c('p3', 'p2'), c('m1', 'b'), c('m2', 'm1'), c('m3', 'm2')];
+  const branches = [{ name: 'main', sha: 'm3' }, { name: 'mid', sha: 'p3' }, { name: 'feature', sha: 'f1' }];
+  const input = { commits, branches, defaultBranch: 'main', lanes: { 'b:mid': 1, 'b:feature': 3 }, pullRequests: openPrList({ prs }) };
+  const labelWidth = (n, { nameRow } = {}) => (n === 'mid' ? (nameRow ? 25 : 400) : 30);
+  const subWidth = (n) => (n === 'mid' ? 400 : 0);
+  // Without the status line it bends into main's end-dot.
+  const plainWidth = (n) => (n === 'mid' ? 25 : 30);
+  const plain = layout({ ...input, labelWidth: plainWidth });
+  const p = prLinks({ lines: plain.lines, prs, labelWidth: plainWidth })[0];
+  assert.equal(p.landing, null);
+  const g = layout({ ...input, labelWidth, subWidth });
+  const [l] = prLinks({ lines: g.lines, prs, labelWidth, subWidth });
+  const feature = g.lines.find((x) => x.name === 'feature');
+  const text = labelTextBoxes(g.lines.filter((x) => x.name), { labelWidth, subWidth, own: feature });
+  assert.ok(behind(prLinks({ lines: g.lines, prs, labelWidth: plainWidth })[0].points, text), 'the plain bend would cross mid\'s status line');
+  assert.ok(!behind(l.points, text), 'the line as drawn is clear of every row\'s text');
+  assert.ok(l.landing && l.landing.x > p.to.x, 'it lands on a ring past main\'s end-dot');
+  assert.ok(g.width >= l.to.x, 'the picture is wide enough to show where it lands');
 });
