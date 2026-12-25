@@ -1,0 +1,18 @@
+done:
+  - Only more than 3 wake-ups after the first result, or a timer tool, flag a job and write the warning
+  - More than 20 background commands alone writes one info line (with the wake-up count) and no flag
+  - Only really backgrounded commands count; subagent and foreground task events do not
+  - Idle tracking is unchanged
+  - The warning says what triggered it and quotes no command limit
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: Background-command count no longer flags a job; wake-ups or a timer do, and a very high count only logs info once
+    done: [1, 2, 5]
+    files: [server/backgroundWaits.js, server/jobs.js, .branch-space/code/server/backgroundWaits.js.yaml, .branch-space/code/server/jobs.js.yaml]
+    evidence:
+      - { kind: test, what: 6 commands silent, 4 wake-ups warn once, timer flags, 21+ commands one info line, test: server/backgroundWaits.test.js }
+  - claim: Only really backgrounded, non-subagent commands are counted, and idle tracking behaves as before
+    done: [3, 4]
+    files: [server/backgroundWaits.js, server/backgroundWaits.test.js]
+    evidence:
+      - { kind: test, what: Subagent/foreground events not counted; existing idle tests and job idle tests pass, test: [server/backgroundWaits.test.js, server/jobIdle.test.js] }

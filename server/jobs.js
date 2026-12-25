@@ -32,7 +32,7 @@ import { pathsNote } from './pathDeps.js';
 import { mainPaths, mainPathsNote } from './mainPaths.js';
 import { usageLimitOf, limitResetsAt } from './usageLimit.js';
 import { signedOutOf } from './signedOut.js';
-import { BackgroundWaits, tooManyWaits, waitsFlag, waitsWarning } from './backgroundWaits.js';
+import { BackgroundWaits, tooManyWaits, waitsFlag, waitsWarning, manyTasks, manyTasksInfo } from './backgroundWaits.js';
 import { appendLog } from './appLog.js';
 import { homeFrom, isTestCopy } from './home.js';
 import { HAND_OVER_RULES, HAND_OVER_TIMEOUT_MS, MAX_HAND_OVERS, RUN_AFTER_MARK, handOverMessage, endedText, runAfterCommand, runCommand, took } from './handOver.js';
@@ -1653,14 +1653,19 @@ export class Jobs extends EventEmitter {
 
   /**
    * Count the background commands Claude starts and how often it is woken after its first result (see
-   * backgroundWaits.js). Past the limits, the app log gets one warning and the job a flag (`backgroundWaits`: the
+   * backgroundWaits.js). On a pile-up (many wake-ups, or a timer), the app log gets one warning and the job a flag (`backgroundWaits`: the
    * counts and any timer Claude set, named in the unfinished reason if it is ended idle, see unfinishedByBranchSpace);
-   * the flag's counts keep up while it goes on.
+   * the flag's counts keep up while it goes on. A very high number of commands alone only gets one info line.
    */
   noteWaits(job, ev) {
     let waits = this.waitCounters.get(job);
     if (!waits) this.waitCounters.set(job, (waits = new BackgroundWaits()));
-    if (!waits.event(ev) || !tooManyWaits(waits.counts())) return;
+    if (!waits.event(ev)) return;
+    if (!waits.manyLogged && manyTasks(waits.counts())) {
+      waits.manyLogged = true;
+      appendLog({ source: 'jobs', level: 'info', text: manyTasksInfo(job.branch, waits.counts()) });
+    }
+    if (!tooManyWaits(waits.counts())) return;
     const flag = waitsFlag(waits.counts());
     const first = !job.backgroundWaits;
     // (Not on every event of a runaway run: the flag moves on every 10th command or wake-up, and the first time.)

@@ -65,8 +65,8 @@ symbols:
     description: Reads Claude's plan again when its checklist changed and keeps it on the job, so the branch's progress bar follows each step ticked off (see server/plan.js).
     fingerprint: 8a275ca5
   Jobs.noteWaits:
-    description: While Claude runs, counts the background commands it starts, the wake-ups after its first result and any timer it sets to wake itself; past the limits (or at once for a timer), writes one warning to the app log and puts a flag with the counts and timers on the job (not shown in the branch panel).
-    fingerprint: 5bb6b8b3
+    description: While Claude runs, counts the background commands it starts, the wake-ups after its first result and any timer it sets to wake itself; on a pile-up (many wake-ups, or at once for a timer), writes one warning to the app log and puts a flag with the counts and timers on the job (not shown in the branch panel); a very high command count alone only gets one info line.
+    fingerprint: cff83145
   Jobs.closeWaits:
     description: When Claude's process ends, brings the flag's counts up to the exact numbers of the run.
     fingerprint: 8e47a7b0
