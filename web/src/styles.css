@@ -4233,25 +4233,25 @@ button.cs-review-button { margin-top: 6px; }
 .settings .setting-note { margin: 6px 0 10px; font-size: 12.5px; }
 :root, [data-theme] { --c-disk-bar: var(--c-progress); --c-disk-track: var(--c-progress-track); }
 :root, [data-theme] { --c-qr-dark: #000; --c-qr-light: #fff; }
-/* Settings → App → Log in another device (DeviceLogin.jsx): the address box, then the QR code (always dark modules on
-   white, in every theme, so phones read it) beside its link, Copy and Share; stacked on a phone. */
-.settings .device-address { margin-top: 10px; }
-.settings .device-address input { width: 260px; flex: none; margin: 0; box-sizing: border-box; }
-.settings .device-local { font-size: 12.5px; cursor: help; }
-.settings .device-address .error { font-size: 12.5px; }
-.device-code { display: flex; gap: 16px; align-items: center; margin-top: 12px; }
-.device-qr { flex: none; width: 196px; height: 196px; border-radius: 6px; }
+/* Settings → App → Log in another device (DeviceLogin.jsx): the one button, then the QR code (always dark modules on
+   white, in every theme, so phones read it) centred with the time left and its buttons under it; the address is a quiet
+   line below, and its field opens only on Change (or by itself when there is no address a phone could use). */
+.settings .device-start { display: flex; }
+.device-code { display: flex; flex-direction: column; align-items: center; gap: 10px; margin: 4px 0 6px; min-width: 0; }
+.device-qr { flex: none; width: 240px; max-width: 100%; height: auto; aspect-ratio: 1; border-radius: 6px; }
 .device-qr-light { fill: var(--c-qr-light); }
 .device-qr-dark { fill: var(--c-qr-dark); }
-.device-link { display: flex; flex-direction: column; gap: 8px; min-width: 0; flex: 1; }
-.device-link-text { font-size: 12px; word-break: break-all; }
-.device-link-buttons { display: flex; gap: 8px; flex-wrap: wrap; }
-.settings .device-link p { margin: 0; }
-@media (max-width: 520px) {
-  .settings .device-address input { width: 100%; }
-  .device-code { flex-direction: column; align-items: stretch; }
-  .device-qr { align-self: center; width: 220px; height: 220px; }
-}
+.settings .device-left { margin: 0; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.device-buttons { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.device-link-text { max-width: 100%; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.settings .device-opens { margin: 8px 0 0; overflow-wrap: anywhere; }
+.settings .device-opens strong { font-weight: 500; }
+.settings .device-address { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.settings .device-address label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.settings .device-address input { width: 100%; margin: 0; box-sizing: border-box; }
+.settings .device-address p { margin: 0; }
+.settings .device-address .device-buttons { justify-content: flex-start; }
+.settings .device-local { cursor: help; }
 /* Settings → Project → Disk use (DiskUse.jsx): the total, a row with a bar per group, and Clean up's question. */
 .disk-use-total { font-size: 15px; margin-bottom: 6px; }
 .disk-use-groups { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 4px; }

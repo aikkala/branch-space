@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { PUBLIC_URL_FILE, readPublicUrl } from './publicUrl.js';
 
 // Who Branch Space answers. It runs commands, Claude and git on this computer for whoever reaches it, with no login,
 // so it only answers its own page (see docs/security.md):
@@ -15,8 +16,8 @@ import path from 'node:path';
 //   that aren't browsers, such as the `branch-space` command, send neither and are let through.
 //
 // A phone reaching Branch Space through a tunnel or proxy keeps working when the proxy passes on an address of this
-// computer (ssh -L, nginx's default), an IP address, or a Tailscale name (`tailscale serve`); any other name goes in
-// <home>/allowed-hosts.
+// computer (ssh -L, nginx's default), an IP address, or a Tailscale name (`tailscale serve`); any other name is the
+// public address (<home>/public-url, see publicUrl.js) or goes in <home>/allowed-hosts.
 
 /** The file listing further names Branch Space answers to, one per line ('#' starts a comment; '.example.com' also allows its subdomains). */
 export const ALLOWED_HOSTS_FILE = 'allowed-hosts';
@@ -119,7 +120,7 @@ export function refusal(req, { extra = [], hostname, file = ALLOWED_HOSTS_FILE }
   const host = req.headers?.host;
   if (!allowedHost(host, { extra, hostname })) {
     const name = hostName(host) ?? String(host ?? '');
-    return `Branch Space doesn't answer requests sent to "${name}", so that another web site can't reach it by pointing that name at this computer. If you reach Branch Space through a proxy or tunnel at this address, add the line ${name} to ${file} and reload the page.`;
+    return `Branch Space doesn't answer requests sent to "${name}", so that another web site can't reach it by pointing that name at this computer. If you reach Branch Space through a proxy or tunnel at this address, set it as the public address (Settings → App → Log in another device → Change), or add the line ${name} to ${file}, and reload the page.`;
   }
   if (!READS.has(String(req.method ?? 'GET').toUpperCase()) && !sameOrigin(req.headers)) {
     // (A page at an address Branch Space answers to, sent on by a proxy that didn't say that address: set up the proxy.)
@@ -131,30 +132,38 @@ export function refusal(req, { extra = [], hostname, file = ALLOWED_HOSTS_FILE }
 }
 
 /**
- * The names listed in `<home>/allowed-hosts` (see readAllowedHosts), read again whenever the file changes, so a name
- * added there works at once.
+ * The names Branch Space answers to besides its built-in ones, for `home`: those listed in `<home>/allowed-hosts` (see
+ * readAllowedHosts) and the host of the public address in `<home>/public-url` (see publicUrl.js), as if it were listed.
+ * Both files are read again whenever they change, so a name added to either works at once.
  */
 export function allowedHostsFrom(home) {
   const file = path.join(home, ALLOWED_HOSTS_FILE);
+  const publicFile = path.join(home, PUBLIC_URL_FILE);
+  const stampOf = (f) => {
+    try {
+      const st = fs.statSync(f);
+      return `${st.mtimeMs}:${st.size}:${st.ino}`;
+    } catch {
+      return null; // (no file)
+    }
+  };
   let seen = null;
   let names = [];
   return {
     file,
     names() {
-      let stamp = null;
-      try {
-        const st = fs.statSync(file);
-        stamp = `${st.mtimeMs}:${st.size}`;
-      } catch {
-        /* no file: only the built-in names */
-      }
+      const stamp = `${stampOf(file)}|${stampOf(publicFile)}`;
       if (stamp !== seen) {
         seen = stamp;
+        let listed = [];
         try {
-          names = stamp ? readAllowedHosts(fs.readFileSync(file, 'utf8')) : [];
+          listed = stampOf(file) ? readAllowedHosts(fs.readFileSync(file, 'utf8')) : [];
         } catch {
-          names = [];
+          listed = [];
         }
+        const url = readPublicUrl(home);
+        const pub = url ? hostName(new URL(url).host) : null;
+        names = pub ? [...listed, pub] : listed;
       }
       return names;
     },

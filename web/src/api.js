@@ -14,7 +14,7 @@ const currentProject = typeof window === 'undefined' ? null : projectIdFromPath(
 export const projectPage = (id) => (id ? `/p/${encodeURIComponent(id)}/` : '/');
 
 // Requests that are about the whole app, not one project.
-const APP_WIDE = /^\/api\/(hello|launcher|projects|update|report|models|chat-settings|notifications|leftover|accounts|log|login|login-start|github-login)(\/|\?|$)/;
+const APP_WIDE = /^\/api\/(hello|launcher|projects|update|report|models|chat-settings|notifications|leftover|accounts|log|login|login-start|public-url|github-login)(\/|\?|$)/;
 // Already addressed to one project (/api/p/<id>/…): left as it is.
 const PROJECT_SCOPED = /^\/api\/p\/[^/?]+(\/|\?|$)/;
 

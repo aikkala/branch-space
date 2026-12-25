@@ -1,0 +1,6 @@
+description: >-
+  The routes behind Settings → App → Log in another device's address field, kept apart from publicUrl.js because the `branch-space` command reads that file before its packages are installed.
+symbols:
+  publicUrlRouter:
+    description: "The routes /api/public-url behind the Settings field: GET gives the public address, POST saves (normalised) or clears it, refusing a bad one with the reason."
+    fingerprint: 6db15e05

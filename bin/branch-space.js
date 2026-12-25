@@ -26,6 +26,7 @@ import { homeOption, isTestCopy, runningHome, sameHome, TEST_COPY_NOTE } from '.
 import { askInTerminal, startApart, startedText, stopHint, stopRunning } from '../server/background.js';
 import { alreadyRunning, findRunning, hello, noteRunning, PORT_SPAN, STARTING_NOTE, tokenHeaders, urlFor } from '../server/running.js';
 import { ensureToken, withToken } from '../server/loginToken.js';
+import { PUBLIC_LABEL, readPublicUrl } from '../server/publicUrl.js';
 import { isRemoteUrl } from '../server/remote.js';
 import {
   TRYING_UPDATE_NOTE,
@@ -250,6 +251,12 @@ const pageFor = (port, id) => (id ? `${urlFor(port)}/p/${encodeURIComponent(id)}
 // The page's address with the login token (see server/loginToken.js), as printed for the person. (Made here when it is
 // the first start, so it can be printed before the server is up; the server then uses the same one.)
 const loginUrl = (url) => withToken(url, ensureToken(STATE_DIR));
+// With a public address (see server/publicUrl.js), the login link on it as well, to print under the one on this computer
+// (null when there is none).
+const publicLogin = () => {
+  const url = readPublicUrl(STATE_DIR);
+  return url ? `  ${PUBLIC_LABEL} ${withToken(`${url}/`, ensureToken(STATE_DIR))}` : null;
+};
 
 function portIsFree(port) {
   return new Promise((resolve) => {
@@ -565,10 +572,12 @@ try {
   }
   if (running) {
     const howToStop = () => background && console.log(`To stop it, run: ${stopHint({ home: STATE_DIR, testCopy })}`);
+    const alsoPublic = () => running.login && publicLogin() && console.log(publicLogin());
     // (A copy too old to need the login token doesn't say `login`.)
     const page = running.login ? loginUrl(`${url}/`) : url;
     if (!target) {
       console.log(`Branch Space is already running at ${page}${openBrowser ? '; opening its start screen' : ''}.`);
+      alsoPublic();
       console.log('To open a project there, run: branch-space <folder>  (branch-space . for the folder you are in)');
       howToStop();
       await openPage(port, pageFor(port, null), { plain: !running.login });
@@ -577,6 +586,7 @@ try {
     if (!isRemoteUrl(target)) rememberProject(target);
     const opened = await openThere(port, target);
     console.log(`Branch Space is already running at ${page}; opened ${opened.name} there.`);
+    alsoPublic();
     howToStop();
     await openPage(port, pageFor(port, opened.id), { plain: !running.login });
     process.exit(0);
@@ -591,6 +601,7 @@ try {
   process.on('exit', noteRunning({ port }));
   serving = true;
   console.log(`Branch Space ${version}: ${loginUrl(`${url}/`)}`);
+  if (publicLogin()) console.log(publicLogin());
   const exit = serve(target, port);
   waitUntilUp(port, !!target).then(async ({ up, id }) => {
     if (!up) return;

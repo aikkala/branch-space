@@ -27,7 +27,9 @@ import { isRemoteUrl } from './remote.js';
 import { openProject, projectId, projectPath } from './project.js';
 import { routeUpgrade } from './pty.js';
 import { allowedHost, allowedHostsFrom, guardRequests } from './requestGuard.js';
-import { proofFor, requireToken, tokenFrom, upgradeLoggedIn, withToken } from './loginToken.js';
+import { proofFor, requireToken, tokenFrom, upgradeLoggedIn } from './loginToken.js';
+import { loginLines, loginLinks, publicUrlFrom } from './publicUrl.js';
+import { publicUrlRouter } from './publicUrlRoutes.js';
 import { launcherRouter } from './launcher.js';
 import { readRecent, rememberProject, STATE_DIR } from './projects.js';
 import { isTestCopy, keepPrivate, TEST_COPY_NOTE } from './home.js';
@@ -667,6 +669,8 @@ app.use(guardRequests(STATE_DIR, { hosts }));
 // reach 127.0.0.1 too. (Made now, so the address printed below has it.)
 const tokens = tokenFrom(STATE_DIR);
 tokens.current();
+// The address other devices reach this at, if the person set one (see publicUrl.js): its host is answered to too, see allowedHostsFrom.
+const publicUrl = publicUrlFrom(STATE_DIR);
 app.use(requireToken(tokens, { port: PORT }));
 // (Room for a long list of ticked files, see the Console's "Also delete files".)
 app.use(express.json({ limit: '1mb' }));
@@ -950,6 +954,9 @@ app.post('/api/stop', (req, res) => {
   if (stop && !stopping) setTimeout(() => stopApp().catch((err) => (console.error('branch-space: while stopping:', err), process.exit(0))), 100);
 });
 
+// Settings → App → Log in another device → the address the other device uses: the public address (see publicUrl.js).
+app.use('/api/public-url', publicUrlRouter(STATE_DIR, publicUrl));
+
 // Settings → App → "Start Branch Space when I log in" (see loginStart.js): the next login starts it the way this copy
 // was started.
 app.use('/api/login-start', loginStartRouter(new LoginStart({
@@ -1029,5 +1036,8 @@ server.listen(PORT, '127.0.0.1', () => {
     process.on('exit', noteRunning({ home: STATE_DIR, port: PORT, way: 'server' }));
   }
   // (With the login token: the page keeps it once opened. The `branch-space` command prints its own address too.)
-  console.log(`branch-space: ${withToken(`http://127.0.0.1:${PORT}/`, tokens.current())}${home || alsoOpen.length ? '' : ' (start screen: choose a project in the browser)'}`);
+  // (And, when there is a public address, the login link on it too, for the phone or other device.)
+  const links = loginLinks({ local: `http://127.0.0.1:${PORT}/`, publicUrl: publicUrl.current(), token: tokens.current() });
+  const lines = loginLines({ links, first: 'branch-space: ', rest: 'branch-space: ' });
+  console.log(lines.map((l, i) => (i === 0 && !(home || alsoOpen.length) ? `${l} (start screen: choose a project in the browser)` : l)).join('\n'));
 });
