@@ -91,7 +91,7 @@ symbols:
   prRouteClear:
     description: >
       Keeps a PR line from running behind text. When a line that would curve off its newest commit passes the notes after another branch's name on a row it crosses (main's "· 5 commits" above main, a status line under a branch in between, the name of the branch it lands on), it runs on from its end-dot past its own name instead and bends only once past that text. A line that already runs on and bends into its target's end-dot gets the same: if that last bend crosses such text, its landing is moved right a quarter column at a time (onto a ring past the target's end-dot) until the bend is clear. It checks the line as drawn in the theme's shape; when nothing within 16 columns is clear the route is left as it was.
-    fingerprint: a9e4588e
+    fingerprint: fec82fc3
   labelTextBoxes:
     description: >
       Gives the boxes of the text written by branches' end-dots, as the picture draws them: the name row with the notes after it (above the main line, on the line for the others) and the small text under it. For the branch a PR line starts from only the small text counts, since its line runs along its own name row on purpose.
