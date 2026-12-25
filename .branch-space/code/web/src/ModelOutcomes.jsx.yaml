@@ -1,0 +1,15 @@
+description: >
+  How the work built with each model pick held up in this project, on the page: the shared numbers (loaded once and again when the server says they changed), the card under Settings → Claude models with the project's two switches, the table and "Clear collected data", and the line in a finished branch's panel.
+symbols:
+  useModelOutcomes:
+    description: The project's outcome numbers, shared by every part of the page that shows them, loaded again when they change.
+    fingerprint: 1a36b284
+  OutcomesCard:
+    description: The card under the model picks in Settings - "Track how model picks hold up" and "Use in model suggestions" (greyed out while tracking is off), a table with one row per pick (opening to who picked it and the task shapes with enough tasks) and "Clear collected data" after a confirming click. Explanations are in hover text; on a phone each pick's numbers sit on a line under its name.
+    fingerprint: d789a8c1
+  BranchOutcome:
+    description: The finished branch's own line on how its work held up, hidden while tracking is off or nothing is known yet.
+    fingerprint: 7521aa38
+  Row:
+    description: One row of the table - its label (a toggle for a pick's row) and its five cells with their hover text.
+    fingerprint: 02b72d9d

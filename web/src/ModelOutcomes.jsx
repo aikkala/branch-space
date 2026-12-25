@@ -44,7 +44,7 @@ const COLUMNS = [
   { id: 'n', label: 'Tasks', title: 'Tasks built with this pick (model + reasoning level) in this project' },
   { id: 'rework', label: 'Rework', title: 'Needed rework: the branch was discarded without merging, the model was switched partway (not because a usage limit ran out), or the task was started over. Out of the tasks whose branch was merged or discarded.' },
   { id: 'followUps', label: 'Follow-ups', title: 'Needed follow-up fixes: later work on the same branch, or a task started within a week of the merge that changed the same functions. Out of the tasks merged at least a week ago.' },
-  { id: 'kept', label: `Kept ${SURVIVAL_DAYS[0]} d`, title: `Lines kept: of the lines the branches added or changed, how many git blame still gives to them on the main line ${SURVIVAL_DAYS[0]} days after the merge (the rest were rewritten later). Measured in the background.` },
+  { id: 'kept', label: `Kept ${SURVIVAL_DAYS[0]}\u00a0d`, title: `Lines kept: of the lines the branches added or changed, how many git blame still gives to them on the main line ${SURVIVAL_DAYS[0]} days after the merge (the rest were rewritten later). Measured in the background.` },
   { id: 'rounds', label: 'Rounds', title: 'Effort during the job: continue rounds and answers to Claude\'s questions per task. Hover over a cell for failed test runs, failures in Branch Space\'s check and review fix rounds.' },
 ];
 

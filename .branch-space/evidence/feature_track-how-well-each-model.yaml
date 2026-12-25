@@ -1,0 +1,52 @@
+done:
+  - Each task/branch gets an outcome record with its pick (model + effort) and who picked it (planner / person / chat / Settings)
+  - All four signals are detected - rework, follow-up fixes, line survival (background, cached, never on page load), effort during the job
+  - Outcomes are added up per model + effort, split by who picked, sliced by task shape, never a percentage below 5 tasks
+  - Shown in Settings → Claude models (table + switches), in the task model chip's hover text and in the finished branch panel
+  - The planner's model rules get a short data-driven summary, only for buckets with enough samples
+  - Two per-project switches - tracking off collects/schedules/shows nothing (data kept until cleared); suggestions off leaves the prompts unchanged
+  - Tests, docs, Code Space descriptions and a phone tour screen with sample data
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: A finished job makes or updates its task's record (pick, who picked it, rounds, failed test runs, model switches, shape and changed functions from git) and later work on a branch counts as a follow-up or review fix round
+    done: [1, 2]
+    files: [server/modelOutcomes.js, server/buildTime.js, server/modelOutcomes.test.js]
+    evidence:
+      - { kind: test, what: Record, rework, follow-ups and effort counters on temporary git repos, test: server/modelOutcomes.test.js }
+  - claim: Merged and discarded work is found in the background, and line survival is measured 14 and 30 days after the merge with git blame against the main line as it was then, cached per record
+    done: [2]
+    files: [server/modelOutcomes.js, server/modelOutcomes.test.js]
+    evidence:
+      - { kind: test, what: Survival with lines a later merged branch rewrote (7 of 9 kept at 14 days, 6 of 9 at 30), and no blame on the next round, test: server/modelOutcomes.test.js }
+      - { kind: command, what: Outcome tests pass, command: "node --test server/modelOutcomes.test.js", expect: "pass 8" }
+  - claim: Outcomes are added up per pick with the small-sample rule, the split by who picked it, shape slices, each branch's own line, the chip hint and the planner lines
+    done: [3, 5]
+    files: [server/outcomeStats.js, server/outcomeStats.test.js]
+    evidence:
+      - { kind: test, what: Aggregation, small-sample rule and planner lines, test: server/outcomeStats.test.js }
+      - { kind: command, what: Aggregation tests pass, command: "node --test server/outcomeStats.test.js", expect: "pass 7" }
+  - claim: The project wires it in - job ends, "Build again" and "Start over" mark rework, Branch Space's check adds failures, routes for the numbers, the switches and clearing, background rounds after merges and every half hour, and the planner gets the lines through modelRules
+    done: [1, 2, 5, 6]
+    files: [server/project.js, server/tasks.js]
+    evidence:
+      - { kind: test, what: Planner prompt with and without the lines, Tasks plumbing, test: [server/modelOutcomes.test.js, server/outcomeStats.test.js] }
+      - { kind: text, what: Full test suite, text: "npm test - 2778 tests: 2771 pass, 6 skipped (toolchains not installed); one unrelated pairLogin test failed once (its made-up wrong id equals the real one when that ends in x) and passes on rerun" }
+  - claim: Settings → Claude models shows the project's table with its two switches and "Clear collected data", the task chip's hover text gives the pick's rates, and a finished branch's panel has its own line
+    done: [4, 6]
+    files: [web/src/ModelOutcomes.jsx, web/src/Settings.jsx, web/src/SidePanel.jsx, web/src/TasksPanel.jsx, web/src/Dialogs.jsx, web/src/taskModel.js, web/src/api.js, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: The table on a phone (each pick's numbers under its name), file: outcomes-table-phone.png }
+      - { kind: picture, what: The table on a computer, file: outcomes-table-desktop.png }
+      - { kind: picture, what: The finished branch's line, file: branch-outcome-line-phone.png }
+      - { kind: text, what: Lint and build, text: "npm run lint and npx vite build pass" }
+  - claim: Tracking off collects, measures and schedules nothing and hides everything while keeping the data; suggestions off keeps the numbers but leaves the prompts unchanged
+    done: [6]
+    files: [server/modelOutcomes.js, server/modelOutcomes.test.js]
+    evidence:
+      - { kind: test, what: Both switches, test: server/modelOutcomes.test.js }
+  - claim: Docs say what each signal means, its limits and what the switches do; Code Space descriptions cover the new files; the phone tour has screens for the table and the branch line with sample data
+    done: [7]
+    files: [docs/running.md, .branch-space/, scripts/phone-tour.mjs]
+    evidence:
+      - { kind: file, what: Docs section "How model picks hold up", file: docs/running.md }
+      - { kind: text, what: Phone tour of the touched screens, text: "settings-claude, settings-claude-outcomes, settings-claude-end, branch-done(-end/-steps/-time) and branch-done-outcome at 390x844 and 360x740 pass (only the tasks bar's pre-existing ellipsis); settings-claude-outcomes and branch-done-outcome pass at desktop sizes" }

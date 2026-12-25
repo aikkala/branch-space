@@ -5048,6 +5048,19 @@ button.ask-chip { color: var(--c-link); cursor: pointer; font: inherit; font-siz
 .outcomes-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 /* The finished branch's own signals, under the task's details line (BranchOutcome). */
 .panel .branch-outcome { margin: 2px 0 0; }
+/* On a phone the table is too wide for its six columns: each pick's name gets a line of its own, its five numbers
+   under it (the "Pick" heading is left out). */
+@media (max-width: 640px), (pointer: coarse) and (max-height: 500px), (pointer: coarse) and (hover: none) and (max-width: 900px) {
+  .outcomes-table, .outcomes-table thead, .outcomes-table tbody { display: block; }
+  .outcomes-table tr { display: grid; grid-template-columns: 0.6fr 1fr 1fr 1.25fr 1fr; border-bottom: 1px solid var(--border); }
+  .outcomes-table tr:last-child { border-bottom: 0; }
+  .outcomes-table th, .outcomes-table td { border-bottom: 0; padding: 2px 2px; }
+  .outcomes-table thead th { white-space: normal; }
+  .outcomes-table td { font-size: 12px; }
+  .outcomes-table thead th:first-child { display: none; }
+  .outcomes-table tbody th[scope=row] { grid-column: 1 / -1; padding: 5px 0 0; }
+  .outcomes-table .outcomes-sub th[scope=row] { padding-left: 16px; }
+}
 
 /* The app log window (Settings → App → App log, AppLog.jsx): newest at the bottom, problems in colour. */
 .app-log { display: flex; flex-direction: column; min-height: 0; }
