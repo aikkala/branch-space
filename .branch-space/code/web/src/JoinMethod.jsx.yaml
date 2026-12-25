@@ -4,3 +4,4 @@ symbols:
   JoinButton:
     description: >
       Wraps SplitButton for the merge dialogs and the PR accept buttons: hover text explains the current way, the ▾ has one item to switch to the other way for this merge only. Without a choice it is a plain button; supports the danger and warning looks and the busy/disabled states.
+    fingerprint: e42db161

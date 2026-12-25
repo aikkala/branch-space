@@ -6,11 +6,13 @@ symbols:
     fingerprint: f5a6e2c0
   joinButtonText:
     description: The merge button's words, saying what will happen ("Merge into main" or "Squash into main", perhaps "anyway").
-    fingerprint: 2852517d
+    fingerprint: b6b90339
   otherJoinLabel:
     description: The ▾ menu item's words for the other way to join, for this merge only.
+    fingerprint: 659df56f
   otherJoinTitle:
     description: The hover text of that item, ending with where the usual way is set.
+    fingerprint: 984b2689
   roundBranches:
     description: The autopilot rounds, from the task list; kept in step with the server's.
     fingerprint: 9a1bb2c5
