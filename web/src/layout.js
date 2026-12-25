@@ -1033,6 +1033,7 @@ export function prLinks({ lines, forkLines = [], prs = {}, githubPrs = [], going
   const onGithub = new Map();
   for (const pr of githubPrs ?? []) if (pr?.branch && pr.base && !pr.fromFork) onGithub.set(pr.branch, pr);
   const links = [];
+  const nameEnds = new Map();
   for (const { branch, ...pr } of openPrList({ prs, githubPrs, goingIn })) {
     const src = prSource(branch, (n) => byName.get(n), remoteVsLocal, remote);
     // Drawn from GitHub's copy although there is a branch here, which is only behind it: the app's own check of the
@@ -1067,7 +1068,9 @@ export function prLinks({ lines, forkLines = [], prs = {}, githubPrs = [], going
       defaultBranch,
       tipSha: src.headSha,
     });
-    links.push({ key: branch, branch, line: src.name, target: dst.name, base: pr.base, number: pr.number, title: pr.title, from, to, d, points, mid: prMid(from, to, bendX, nameEnd), landing, behindHere: !!behindHere, goingIn: !!pr.goingIn, ...clash });
+    const link = { key: branch, branch, line: src.name, target: dst.name, base: pr.base, number: pr.number, title: pr.title, from, to, d, points, mid: prMid(from, to, bendX, nameEnd), landing, behindHere: !!behindHere, goingIn: !!pr.goingIn, ...clash };
+    nameEnds.set(link, nameEnd);
+    links.push(link);
   }
   // PRs from someone else's copy (layout's forkLines): from the end-dot of their own row, drawn the same way. Whether
   // they clash only GitHub can say (the app has no check of its own for them).
@@ -1086,7 +1089,40 @@ export function prLinks({ lines, forkLines = [], prs = {}, githubPrs = [], going
       from, to, d, points, mid: prMid(from, to, bendX, f.tip.x + LABEL_DX + f.labelWidth), landing, behindHere: false, goingIn: false, ...clash,
     });
   }
+  mergeNearLandings(links, nameEnds, shape);
   return links;
+}
+
+/** Landing rings on one branch closer than this (px) read as a double ring, so they are drawn as one. */
+export const LANDING_MERGE_PX = 12;
+
+/**
+ * PRs landing on the same branch a few pixels apart would draw rings that nearly touch. Those closer than
+ * LANDING_MERGE_PX (chained) all land on the farthest one's x, so their rings coincide and the lines are redrawn to
+ * end there (moved only right, so a line that was clear of text stays clear). Changes `links` in place.
+ */
+function mergeNearLandings(links, nameEnds, shape) {
+  const byTarget = new Map();
+  for (const l of links) {
+    if (!l.landing || !l.target) continue;
+    if (!byTarget.has(l.target)) byTarget.set(l.target, []);
+    byTarget.get(l.target).push(l);
+  }
+  for (const group of byTarget.values()) {
+    group.sort((a, b) => a.landing.x - b.landing.x);
+    let start = 0;
+    for (let i = 1; i <= group.length; i++) {
+      if (i < group.length && group[i].landing.x - group[i - 1].landing.x < LANDING_MERGE_PX) continue;
+      const x = group[i - 1].landing.x;
+      for (const l of group.slice(start, i)) {
+        if (l.landing.x === x) continue;
+        const to = { x, y: l.to.y };
+        const { d, points, bendX } = prLinePath(l.from, to, shape);
+        Object.assign(l, { to, landing: to, d, points, mid: prMid(l.from, to, bendX, nameEnds.get(l) ?? l.from.x) });
+      }
+      start = i;
+    }
+  }
 }
 
 /**

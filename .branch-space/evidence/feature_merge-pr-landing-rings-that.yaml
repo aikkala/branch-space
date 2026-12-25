@@ -1,0 +1,10 @@
+done:
+  - PR lines landing on the same branch less than 12px apart end on one shared ring
+  - Rings further apart are unchanged
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: Landing points of PRs into one branch closer than 12px are snapped together, giving one ring and one stub
+    done: [1, 2]
+    files: [web/src/layout.js, server/landingMerge.test.js]
+    evidence:
+      - { kind: test, what: Near landings merge, far ones stay, test: server/landingMerge.test.js }
