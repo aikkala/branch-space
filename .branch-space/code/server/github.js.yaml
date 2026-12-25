@@ -14,7 +14,7 @@ symbols:
       - Read the issues and PRs a chat message mentions, and list the open ones, for Claude in the chat (see issueNote)
     notes: >
       While GitHub hasn't yet worked out whether one of this copy's PRs clashes ('UNKNOWN'), the list is remembered only briefly, so the next check asks again.
-    fingerprint: b4aac8e1
+    fingerprint: 6ed46d4c
   newIssueTask:
     description: The task for an issue just made from Branch Space, linked to that issue like a task made from an existing one, so the issue closes by itself once the work is merged.
     fingerprint: "2724e459"
@@ -24,6 +24,12 @@ symbols:
   sendNewIssue:
     description: "Posts a new issue on the chosen open project's GitHub page and, when asked, puts a task linked to it on that project's list. If the task can't be added, the issue still counts as sent and the reason is passed back, so it isn't posted twice."
     fingerprint: 0123f8b9
+  keptOverview:
+    description: What the overview keeps when asking GitHub failed - the lists GitHub last gave for the same repository, with when it gave them and when it didn't answer - so a failed refresh never empties the list of open PRs.
+    fingerprint: e2672423
+  GithubOverview.view:
+    description: The project's open PRs and issues on GitHub, asked again only once the last answer is old; after a failed try it still has GitHub's last good lists, with the time they were read and the error.
+    fingerprint: 1c874a94
   hasUnknownPr:
     description: Whether a PR from this copy is still waiting for GitHub to work out if it clashes.
     fingerprint: "86789360"

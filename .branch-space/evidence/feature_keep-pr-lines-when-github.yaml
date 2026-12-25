@@ -1,0 +1,32 @@
+done:
+  - Open PRs known only from GitHub stay drawn (lines, badges, counts) while a refresh of GitHub's data fails; a PR drops out only when GitHub answers without it
+  - The server keeps its last good GitHub lists on a failed refresh and sends them with the error, when they were read and when GitHub didn't answer
+  - A stale list is said quietly in hover text on PR lines, badges, the PRs button and the PRs view, coloured from CSS variables, with no banner
+  - Places that act on a PR being gone (forgetting hidden PR lines) never act on a failed refresh
+  - The keep-last-good logic is a tested pure helper, with a prLinks test for a GitHub-only PR after a failed refresh; Code Space descriptions updated
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The page keeps GitHub's last good PR and issue lists while refreshes fail, and treats the list as unknown (not empty) only when GitHub never answered
+    done: [1, 4, 5]
+    files: [web/src/githubKeep.js, web/src/GithubPanel.jsx, web/src/App.jsx, server/githubKeep.test.js, server/prLinks.test.js]
+    evidence:
+      - { kind: test, what: Keep-last-good helper tests, test: server/githubKeep.test.js, result: 7 tests pass }
+      - { kind: test, what: GitHub-only PR still drawn after a failed refresh, gone once GitHub answers without it, test: server/prLinks.test.js }
+      - { kind: command, what: Full test suite, command: "npm test", result: "2733 tests, 2727 pass, 0 fail, 6 skipped" }
+  - claim: The server keeps its last good GitHub lists on failure with goodAt (when read) and failedAt (when GitHub didn't answer), never carrying another repository's list
+    done: [2]
+    files: [server/github.js]
+    evidence:
+      - { kind: test, what: GithubOverview keeps its PRs after a failing gh, test: server/githubKeep.test.js }
+  - claim: When the shown list is stale, hover text on PR lines, PR badges, the GitHub PRs button and the PRs view says "GitHub didn't answer at <time>; showing what it said at <time>", the PRs view's note coloured with --c-github-stale
+    done: [3]
+    files: [web/src/App.jsx, web/src/GithubPanel.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Stale note text, test: server/githubKeep.test.js }
+      - { kind: command, what: Lint and build, command: "npm run lint && npx vite build", result: both pass }
+      - { kind: text, what: Not seen in a browser, text: "No screenshot: the sealed-off test copy has no way to make GitHub fail on cue, so the hover text was checked by tests only." }
+  - claim: Code Space descriptions describe the new helper and the changed functions
+    done: [5]
+    files: [.branch-space/code/, .branch-space/system.yaml, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Descriptions confirmed, command: "node bin/branch-space.js map status", result: "no entries for the changed files left out of date" }

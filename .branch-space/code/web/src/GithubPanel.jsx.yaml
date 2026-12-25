@@ -3,8 +3,8 @@ description: >
 symbols:
   useGithubOverview:
     description: >
-      Keeps the page's copy of what is open on GitHub, asking every couple of minutes, and a few times sooner while GitHub hasn't yet worked out whether a PR clashes. It can also be given an answer the server sent some other way, so an issue just made shows at once.
-    fingerprint: 651db032
+      Keeps the page's copy of what is open on GitHub, asking every couple of minutes, and a few times sooner while GitHub hasn't yet worked out whether a PR clashes. It can also be given an answer the server sent some other way, so an issue just made shows at once. When a refresh fails it keeps the last lists GitHub really gave (see githubKeep.js), so open PRs don't vanish from the picture over one bad answer.
+    fingerprint: "0687e584"
   ClaudeMark:
     description: >
       Claude's own review of a PR as one short word ("Claude: 3", "Claude: fixed"), dashed and in Claude's colour so it isn't taken for a person's verdict, faded when it was of an older version of the PR, with the pulsing dot while Claude reviews or fixes. Clicking it opens Claude's review.
