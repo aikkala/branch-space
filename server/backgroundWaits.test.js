@@ -5,13 +5,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  BackgroundWaits, countWaits, tooManyWaits, waitsFlag, waitsWarning, MAX_BACKGROUND_TASKS, MAX_WAKE_UPS,
+  BackgroundWaits, countWaits, tooManyWaits, waitsFlag, waitsWarning, manyTasks, MANY_BACKGROUND_TASKS, MAX_WAKE_UPS,
 } from './backgroundWaits.js';
 import { Jobs, systemPrompt, HAND_OVER_RULES } from './jobs.js';
 import { readLog } from './appLog.js';
 
 // The shapes Claude Code's stream really has (see a job's log): started, listed, updated, notified, and a result per wake-up.
-const started = (id) => ({ type: 'system', subtype: 'task_started', task_id: id, task_type: 'local_bash' });
+const started = (id, is_backgrounded = true) => ({ type: 'system', subtype: 'task_started', task_id: id, task_type: 'local_bash', is_backgrounded });
 const listed = (...ids) => ({ type: 'system', subtype: 'background_tasks_changed', tasks: ids.map((task_id) => ({ task_id, task_type: 'local_bash' })) });
 const updated = (id) => ({ type: 'system', subtype: 'task_updated', task_id: id, patch: { status: 'completed' } });
 const notified = (id) => ({ type: 'system', subtype: 'task_notification', task_id: id, status: 'completed' });
@@ -57,17 +57,36 @@ test('a pile-up of 150 watchers is counted and flagged, with no note for the pan
   assert.equal(flag.tasks, 150);
   assert.equal(flag.wakeUps, 150);
   assert.equal(flag.note, undefined);
-  assert.match(waitsWarning('feature/x', counts), /feature\/x.*150 background commands.*woken 150 times/);
+  assert.match(waitsWarning('feature/x', counts), /feature\/x.*woken 150 times/);
 });
 
-test('the limits: up to a handful is fine, one more is not', () => {
-  const ok = { tasks: MAX_BACKGROUND_TASKS, wakeUps: MAX_WAKE_UPS };
-  assert.equal(tooManyWaits(ok), false);
-  assert.equal(tooManyWaits({ ...ok, tasks: MAX_BACKGROUND_TASKS + 1 }), true);
-  assert.equal(tooManyWaits({ ...ok, wakeUps: MAX_WAKE_UPS + 1 }), true);
+test('the limits: only wake-ups past the limit or a timer flag; the command count alone never does', () => {
+  assert.equal(tooManyWaits({ tasks: 99, wakeUps: MAX_WAKE_UPS }), false);
+  assert.equal(tooManyWaits({ tasks: 0, wakeUps: MAX_WAKE_UPS + 1 }), true);
   assert.equal(tooManyWaits({ tasks: 3, wakeUps: 9 }, { maxWakeUps: 10 }), false);
-  // Only wake-ups past the limit: flagged too.
+  assert.equal(waitsFlag({ tasks: 99, wakeUps: 0 }), null);
   assert.deepEqual(waitsFlag({ tasks: 1, wakeUps: 7 }), { tasks: 1, wakeUps: 7 });
+  assert.equal(manyTasks({ tasks: MANY_BACKGROUND_TASKS }), false);
+  assert.equal(manyTasks({ tasks: MANY_BACKGROUND_TASKS + 1 }), true);
+});
+
+test('only real background commands count: subagents and foreground commands do not', () => {
+  const agent = { type: 'system', subtype: 'task_started', task_id: 'ag', task_type: 'local_agent', is_backgrounded: true };
+  const agentListed = { type: 'system', subtype: 'background_tasks_changed', tasks: [{ task_id: 'ag', task_type: 'local_agent' }, { task_id: 'ag2', task_type: 'local_agent' }] };
+  const agentUpdated = { type: 'system', subtype: 'task_updated', task_id: 'ag', patch: { is_backgrounded: true } };
+  assert.equal(countWaits([agent, agentListed, agentUpdated, updated('ag')]).tasks, 0, 'subagents');
+  assert.equal(countWaits([started('fg', false), updated('fg'), notified('fg')]).tasks, 0, 'foreground');
+  assert.equal(countWaits([{ type: 'system', subtype: 'task_started', task_id: 'bare' }]).tasks, 0, 'fields missing');
+  // A foreground command moved to the background later counts once; so does one that is only listed.
+  const moved = { type: 'system', subtype: 'task_updated', task_id: 'fg', patch: { is_backgrounded: true } };
+  assert.equal(countWaits([started('fg', false), moved, listed('fg'), listed('x')]).tasks, 2);
+});
+
+test('the warning says what triggered it', () => {
+  assert.match(waitsWarning('b', { tasks: 0, wakeUps: 4 }), /woken 4 times/);
+  assert.doesNotMatch(waitsWarning('b', { tasks: 30, wakeUps: 4 }), /background commands|timer/);
+  assert.match(waitsWarning('b', { tasks: 0, wakeUps: 0, timers: ['CronCreate'] }), /timer.*CronCreate/);
+  assert.match(waitsWarning('b', { tasks: 0, wakeUps: 5, timers: ['CronCreate'] }), /woken 5 times.*timer.*CronCreate/);
 });
 
 test('Jobs flags a run that piles up, logs one warning, and leaves a normal run alone', () => {
@@ -86,13 +105,40 @@ test('Jobs flags a run that piles up, logs one warning, and leaves a normal run 
     assert.equal(calm.backgroundWaits, undefined);
     assert.deepEqual(readLog({ file: logFile }) ?? [], []);
 
+    const six = { id: 'six', branch: 'feature/six' };
+    feed(six, [result, ...Array.from({ length: 6 }, (_, i) => [started(`b${i}`), updated(`b${i}`), notified(`b${i}`)]).flat()]);
+    jobs.closeWaits(six);
+    assert.equal(six.backgroundWaits, undefined, '6 background commands, no wake-ups: no flag');
+    assert.deepEqual(readLog({ file: logFile }) ?? [], [], 'and nothing logged');
+
+    const four = { id: 'four', branch: 'feature/four' };
+    feed(four, [result, result, result, result]);
+    assert.equal(four.backgroundWaits, undefined, '3 wake-ups are fine');
+    feed(four, [result]);
+    assert.equal(four.backgroundWaits.wakeUps, 4, '4 wake-ups flag it');
+    assert.equal(readLog({ file: logFile }).filter((e) => e.level === 'warn').length, 1);
+    jobs.closeWaits(four);
+    assert.equal(readLog({ file: logFile }).filter((e) => e.level === 'warn').length, 1, 'warned once');
+    fs.rmSync(logFile, { force: true });
+
+    const lots = { id: 'lots', branch: 'feature/lots' };
+    feed(lots, Array.from({ length: MANY_BACKGROUND_TASKS + 1 }, (_, i) => started(`l${i}`)));
+    feed(lots, Array.from({ length: MANY_BACKGROUND_TASKS + 5 }, (_, i) => started(`m${i}`)));
+    jobs.closeWaits(lots);
+    assert.equal(lots.backgroundWaits, undefined, 'no flag for many commands alone');
+    const log = readLog({ file: logFile });
+    assert.equal(log.length, 1, 'one line per job');
+    assert.equal(log[0].level, 'info');
+    assert.match(log[0].text, /feature\/lots.*woken 0 times/);
+    fs.rmSync(logFile, { force: true });
+
     const busy = { id: 'busy', branch: 'feature/busy' };
     feed(busy, pileUp(150));
     jobs.closeWaits(busy);
     assert.equal(busy.backgroundWaits.tasks, 150);
     assert.equal(busy.backgroundWaits.wakeUps, 150);
     assert.equal(busy.backgroundWaits.note, undefined, 'no note for the branch panel');
-    assert.match(readLog({ file: logFile })[0].text, /piled up background waits on feature\/busy/, 'the app log says it');
+    assert.match(readLog({ file: logFile }).find((e) => e.level === 'warn').text, /piled up background waits on feature\/busy/, 'the app log says it');
     const warns = readLog({ file: logFile }).filter((e) => e.level === 'warn');
     assert.equal(warns.length, 1, 'one warning per run, not one per command');
     assert.match(warns[0].text, /feature\/busy/);
@@ -115,7 +161,7 @@ test('the job setup prompt tells Claude to hand long commands over instead of wa
 
 // What a job's stream looked like when Claude set a ScheduleWakeup timer while the phone tour ran (from a real log).
 const timer = (name = 'ScheduleWakeup') => ({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'x', name, input: { delaySeconds: 1500 } }] } });
-const startedBg = (id) => ({ ...started(id), is_backgrounded: true });
+const startedBg = (id) => started(id, true);
 
 test('a run is idle only once its turn ended and no background command it started still runs', () => {
   const w = new BackgroundWaits();
@@ -162,8 +208,8 @@ test('a timer Claude sets to wake itself is named, even with the counts within t
   assert.match(waitsWarning('feature/x', counts), /^Claude set a timer to wake itself later on feature\/x \(ScheduleWakeup and CronCreate\)/);
   assert.doesNotMatch(waitsWarning('feature/x', counts), /piled up/);
   // With a pile-up too, both are said.
-  const both = { tasks: 9, wakeUps: 0, timers: ['ScheduleWakeup'] };
-  assert.deepEqual(waitsFlag(both), { tasks: 9, wakeUps: 0, timers: ['ScheduleWakeup'] });
+  const both = { tasks: 9, wakeUps: 5, timers: ['ScheduleWakeup'] };
+  assert.deepEqual(waitsFlag(both), { tasks: 9, wakeUps: 5, timers: ['ScheduleWakeup'] });
   assert.match(waitsWarning('feature/x', both), /piled up.*ScheduleWakeup/);
   // Other tools are no timers.
   assert.deepEqual(countWaits([timer('CronList'), timer('Bash')]), { tasks: 0, wakeUps: 0 });

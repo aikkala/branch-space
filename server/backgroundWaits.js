@@ -10,8 +10,8 @@
 // job left open after its result with nothing running (or whose last command ended without waking it) can be ended
 // (see Jobs.noteIdle). Long commands are handed over to Branch Space instead (RUN-AFTER, see jobs.js).
 
-/** More background commands than this in one run is a pile-up (a few are normal: a build, a tour, a test run). */
-export const MAX_BACKGROUND_TASKS = 5;
+/** More background commands than this in one run gets an info line in the app log (never a flag or a warning). */
+export const MANY_BACKGROUND_TASKS = 20;
 /** More wake-ups than this after the first result is a pile-up (the work is done; each one costs a turn). */
 export const MAX_WAKE_UPS = 3;
 
@@ -33,9 +33,11 @@ const MAX_IDS = 5000;
  */
 export class BackgroundWaits {
   constructor() {
-    this.ids = new Set();
+    this.ids = new Set(); // background commands only (see event)
+    this.agents = new Set(); // subagent tasks: never counted as commands
     this.extra = 0; // started after the id list was full
     this.results = 0;
+    this.manyLogged = false; // Jobs logged the very-high-count info line already
     this.timers = []; // the timer tools Claude used (each name once), see TIMER_TOOLS
     this.running = new Set(); // background commands started and not yet reported ended
     this.background = new Set(); // of those, the ones Claude Code lists as running in the background
@@ -85,10 +87,24 @@ export class BackgroundWaits {
     if (ev?.type === 'assistant') return this.timerTools(ev);
     if (ev?.type !== 'system') return false;
     this.track(ev);
-    if (ev.subtype === 'task_started' || ev.subtype === 'task_updated') return this.add(ev.task_id);
+    return this.countBackground(ev);
+  }
+
+  /**
+   * Counts the commands that are really in the background: a task_started with is_backgrounded, a task_updated that
+   * turns it on (a foreground command moved to the background), or one listed in background_tasks_changed. Subagents
+   * (task_type local_agent) and commands that stay in the foreground aren't counted. True when the count changed.
+   */
+  countBackground(ev) {
+    const isAgent = (t) => t?.task_type === 'local_agent' || (typeof t?.task_id === 'string' && this.agents.has(t.task_id));
+    if (ev.subtype === 'task_started') {
+      if (ev.task_type === 'local_agent' && typeof ev.task_id === 'string') this.agents.add(ev.task_id);
+      return ev.is_backgrounded === true && !isAgent(ev) ? this.add(ev.task_id) : false;
+    }
+    if (ev.subtype === 'task_updated') return ev.patch?.is_backgrounded === true && !isAgent(ev) ? this.add(ev.task_id) : false;
     if (ev.subtype === 'background_tasks_changed') {
       let changed = false;
-      for (const t of Array.isArray(ev.tasks) ? ev.tasks : []) if (this.add(t?.task_id)) changed = true;
+      for (const t of Array.isArray(ev.tasks) ? ev.tasks : []) if (!isAgent(t) && this.add(t?.task_id)) changed = true;
       return changed;
     }
     return false;
@@ -130,9 +146,17 @@ export class BackgroundWaits {
   }
 }
 
-/** Whether `counts` ({ tasks, wakeUps, timers }) is past the limits; any timer Claude set to wake itself is. */
-export function tooManyWaits(counts, { maxTasks = MAX_BACKGROUND_TASKS, maxWakeUps = MAX_WAKE_UPS } = {}) {
-  return (counts?.tasks ?? 0) > maxTasks || (counts?.wakeUps ?? 0) > maxWakeUps || (counts?.timers?.length ?? 0) > 0;
+/**
+ * Whether `counts` ({ tasks, wakeUps, timers }) is a pile-up: more than MAX_WAKE_UPS wake-ups after the first result, or
+ * any timer Claude set to wake itself. The number of background commands alone is not.
+ */
+export function tooManyWaits(counts, { maxWakeUps = MAX_WAKE_UPS } = {}) {
+  return (counts?.wakeUps ?? 0) > maxWakeUps || (counts?.timers?.length ?? 0) > 0;
+}
+
+/** Whether the run started a very high number of background commands (an info line, not a pile-up). */
+export function manyTasks(counts, { many = MANY_BACKGROUND_TASKS } = {}) {
+  return (counts?.tasks ?? 0) > many;
 }
 
 const timerNames = (timers) => timers.join(' and ');
@@ -155,11 +179,17 @@ export function waitsFlag(counts) {
   return { tasks, wakeUps, ...(timers.length ? { timers: [...timers] } : {}) };
 }
 
-/** The line for the app log. */
+/** The warning line for the app log: says what triggered it (wake-ups, a timer, or both). */
 export function waitsWarning(branch, counts) {
   const timers = counts.timers ?? [];
-  const timer = timers.length ? `Claude set a timer to wake itself later on ${branch} (${timerNames(timers)}); a pending timer keeps its process open after its work is done.` : '';
-  if (timer && !tooManyWaits({ ...counts, timers: [] })) return timer;
-  const piled = `Claude piled up background waits on ${branch}: ${counts.tasks} background commands started (more than ${MAX_BACKGROUND_TASKS} is unusual) and woken ${counts.wakeUps} times after its first result (more than ${MAX_WAKE_UPS} is unusual).`;
-  return [piled, timer].filter(Boolean).join(' ');
+  const wakes = `Claude was woken ${counts.wakeUps} times after its first result (more than ${MAX_WAKE_UPS} is unusual)`;
+  const wakeUps = tooManyWaits({ ...counts, timers: [] });
+  if (!timers.length) return `Claude piled up background waits on ${branch}: ${wakes}.`;
+  if (!wakeUps) return `Claude set a timer to wake itself later on ${branch} (${timerNames(timers)}); a pending timer keeps its process open after its work is done.`;
+  return `Claude piled up background waits on ${branch}: ${wakes}, and set a timer to wake itself later (${timerNames(timers)}).`;
+}
+
+/** The info line for the app log when a run started a very high number of background commands. */
+export function manyTasksInfo(branch, counts) {
+  return `Claude started ${counts.tasks} background commands on ${branch} (more than ${MANY_BACKGROUND_TASKS} is a lot) and was woken ${counts.wakeUps} times after its first result.`;
 }
