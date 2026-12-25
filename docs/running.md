@@ -36,7 +36,8 @@ Each account in **Claude accounts…** has its own, so `claude auth login` in a 
 Branch Space only answers requests that carry the random token in `~/.branch-space/token` (only you can read it), so
 other accounts on the computer can't use it. The address `branch-space` prints ends in `?token=…`, and the browser keeps
 the token in a cookie once that address is opened. `--background` prints the same kind of address. A browser that
-doesn't have the token yet shows a login page where you paste it. For `curl` and scripts, send
+doesn't have the token yet shows a login page where you paste it, or log it in from Settings → App → Log in another
+device on a browser that has it (a QR code with a one-time code, see [On a phone](#on-a-phone)). For `curl` and scripts, send
 `Authorization: Bearer $(cat ~/.branch-space/token)`. See [Security](security.md#the-login-token).
 
 ## In the background and at login
@@ -83,14 +84,28 @@ their own are left alone. Nothing is pushed until you create a PR or press a **S
 
 ## On a phone
 
-The server only listens on `127.0.0.1`, so a phone needs a private tunnel or proxy to your computer. The phone's page
-asks for the login token once: paste the token from `~/.branch-space/token`, or the whole address `branch-space`
-printed. Whoever has the token and can reach the proxy can run commands on your computer. Once the page opens on your
-phone, **Add to Home Screen** gives it an icon. On Android it opens full-screen only over `https://`.
+The server only listens on `127.0.0.1`, so a phone needs a tunnel or proxy to your computer: `tailscale serve`,
+`ssh -L`, or a reverse proxy such as nginx or Caddy. Tell Branch Space the address the phone uses (the **public
+address**, for example `https://bs.example.org` or `https://machine.tailnet.ts.net`): in Settings → App →
+**Log in another device** → **Change** (it is saved in `~/.branch-space/public-url`, one line, for every browser). That
+address is then answered to, used for the login link, and printed next to the `127.0.0.1` link when Branch Space starts
+(also with `--background`). It is optional: without it the page's own address is used, unless that is `localhost`
+(then the page asks for the address before it shows a QR code).
+
+The phone's page asks you to log in once. The easiest way is from a browser that is logged in already: Settings → App →
+**Log in another device** → **Show a login code**, then scan the QR code with the phone (or copy or share the link). The
+code logs in one browser, once, within 5 minutes. Or paste the token from `~/.branch-space/token`, or the whole address
+`branch-space` printed. The phone then stays logged in as long as you use it at least once every 400 days. Once the page
+opens on your phone, **Add to Home Screen** gives it an icon. On Android it opens full-screen only over `https://`.
 
 `tailscale serve`, `ssh -L` and a proxy reached by IP address work as they are. If the phone's page says Branch Space
-doesn't answer requests sent to a name, add that name to `~/.branch-space/allowed-hosts` (one per line) and reload.
-See [Security](security.md#phones-and-proxies).
+doesn't answer requests sent to a name, set that name as the public address (or add it to `~/.branch-space/allowed-hosts`,
+one per line) and reload.
+
+**A proxy that anyone on the internet can reach** leaves the login token as the only thing stopping strangers from running
+commands on your computer. Add basic auth or SSO at the proxy, an IP allowlist, or use a VPN such as Tailscale or WireGuard
+instead; always use HTTPS, and have the proxy set `X-Forwarded-Proto` so the login cookie is `Secure`. Examples for nginx and
+Caddy with basic auth are in [Security](security.md#a-proxy-reachable-from-the-internet).
 
 ## Project environments
 

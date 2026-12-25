@@ -11,7 +11,7 @@ it can do what you can. This page says who that is, what stops everyone else, an
 | Programs you run, such as the `branch-space` command, or `curl` with the token | Yes |
 | Other user accounts on the same computer | No: they can't read the login token (see [The login token](#the-login-token)) |
 | Other computers on the network | No: the server only listens on `127.0.0.1` |
-| A phone, through a tunnel or proxy you set up, once logged in with the token | Yes (see [Phones and proxies](#phones-and-proxies)) |
+| A phone, through a tunnel or proxy you set up, once logged in with the token | Yes (see [Phones and proxies](#phones-and-proxies); a proxy open to the internet needs more than the token) |
 | Another web site open in your browser | No (see below) |
 
 ## The login token
@@ -22,9 +22,21 @@ folder), and made the first time Branch Space starts.
 
 - **The page.** The address `branch-space` prints ends in `?token=…`. Opening it stores the token in an `HttpOnly`,
   `SameSite=Strict` cookie (`Secure` too over https) and goes on to the same address without it. A browser without the
-  cookie (another browser, a phone) gets a login page that explains why and offers two ways in: open the printed address, or paste the token (`cat ~/.branch-space/token`, with a copy button) or that whole address.
+  cookie (another browser, a phone) gets a login page that explains why and lists the ways in, any one of which will
+  do: scan the QR code from Settings → App → Log in another device on a browser that is logged in already, open the
+  printed address, or paste the token (`cat ~/.branch-space/token`, with a copy button) or that whole address.
 - **The browser the command opens** gets a one-time code (`?once=…`) instead of the token. Every account can see the
   command line a browser is started with, and the code works only once, within a minute.
+- **Log in another device.** A logged-in page can ask for a one-time code of its own (`POST /api/login/device`, which
+  needs the token like any other request, so nobody without it can get one). Settings shows `<public address>/?once=<code>`
+  (see [Phones and proxies](#phones-and-proxies)) as a QR code and as a link to copy or share. Such a code is random, never the token, logs in one browser once, and is
+  good for 5 minutes (scanning takes longer than the command's hand-off); a new code from the same page replaces the
+  one shown before. Codes live only in the server's memory, so restarting Branch Space drops them. Whoever opens the
+  link first within those minutes is logged in, so send it only to yourself.
+- **The cookie is renewed as it's used.** When a logged-in browser loads a page, the server sets the cookie again with
+  a fresh `Max-Age` of 400 days (the most browsers keep a cookie, RFC 6265bis), at most once a day per browser (a small
+  `branch_space_fresh_<port>` cookie that lasts a day marks it). A browser used at least once every 400 days stays
+  logged in.
 - **Programs** send `Authorization: Bearer <token>`. The `branch-space` command, `--background` and `--stop` read it
   from the file. Before sending it to a port, the command checks that the server there knows the token: it sends a
   random challenge and checks the answer, which is tied to the port. A program another account runs on 3001 (when
@@ -56,11 +68,24 @@ request and WebSocket before anything else runs:
 ## Phones and proxies
 
 The server only listens on `127.0.0.1`, so a phone needs a tunnel or reverse proxy on your computer. Whoever can reach
-that proxy can run commands on your computer, so only use one that is private to you, such as a Tailscale tailnet or an
-SSH tunnel.
+that proxy can reach Branch Space's login page, and whoever has the token can run commands on your computer.
 
-The phone logs in once: open the login page and paste the token, or the whole address `branch-space` printed (a
-password manager can keep it). The cookie lasts 400 days.
+**The public address.** Tell Branch Space the address other devices reach it at, for example `https://bs.example.org` or
+`https://machine.tailnet.ts.net`. It is one line in `~/.branch-space/public-url` (an `http(s)` address and nothing after
+it: no path, query or user name; read again when it changes, and not set by default). Set it in Settings → App →
+Log in another device → **Change**, or write the file yourself. It does three things:
+
+- Its host is answered to as if it were listed in `allowed-hosts` (see below), so the proxy needs no further setup here.
+- **Log in another device** makes its link on it (without one, on the address of the page you are looking at, unless
+  that is `localhost`: then the page asks for it first).
+- Starting (`branch-space`, `--background`, the server's own first line) prints the login link on it, labelled, next to
+  the one on `127.0.0.1`.
+
+The phone logs in once. The easiest way: on a browser that is logged in already, open Settings → App → Log in
+another device → **Show a login code** and scan the QR code with the phone. It holds a one-time code, not the
+token, good for one login within 5 minutes. Or open the login page and paste the token, or the whole address
+`branch-space` printed (a password manager can keep it). The cookie lasts 400 days and is renewed whenever the phone
+opens the page (at most once a day), so a phone in use stays logged in.
 
 These work without any setup:
 
@@ -69,8 +94,65 @@ These work without any setup:
 - a proxy reached by IP address
 - a proxy that sends `Host: 127.0.0.1` (nginx's default) and sets `X-Forwarded-Host`
 
-For any other name, such as your own domain, add it to `~/.branch-space/allowed-hosts`, one per line. A line starting
-with a dot (`.example.org`) also allows its subdomains. Changes apply at once; reload the page.
+For any other name, such as your own domain, set the public address, or add the name to `~/.branch-space/allowed-hosts`,
+one per line (for several names). A line starting with a dot
+(`.example.org`) also allows its subdomains. Changes apply at once; reload the page.
+
+### A proxy reachable from the internet
+
+If the proxy answers anyone on the public internet (a domain with a certificate, a port forwarded on your router, a
+tunnel service), **the login token is the only thing between strangers and a shell on your computer.** It is 256 random
+bits, but it is a single shared secret that every device holds, that sits in the address of a link, and that anyone who
+gets one of those links can use. Put something else in front of it:
+
+- **Basic auth or single sign-on** (the proxy's own, or an identity-aware proxy) so only you reach Branch Space at all.
+- **An IP allowlist** at the proxy or the firewall, if you always come from known addresses.
+- **Or no public exposure at all:** a VPN such as Tailscale or WireGuard, or `tailscale serve` (not `funnel`), so only
+  your own devices can connect.
+
+Always use **HTTPS**, never plain `http://` over the internet. Have the proxy set `X-Forwarded-Proto: https`: Branch Space
+then marks its login cookie `Secure`, so the browser never sends it over plain http. Also pass on the host the browser used
+(`Host`, or `X-Forwarded-Host`), and the WebSocket (`Upgrade`) for live updates. The proxy's basic-auth login is a separate
+thing from Branch Space's token; the browser sends both. (Branch Space only reads `Authorization: Bearer`, so a `Basic`
+header from the proxy's login is ignored.)
+
+nginx, with basic auth (`htpasswd -c /etc/nginx/branch-space.htpasswd you`) in front of Branch Space on port 3001:
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name bs.example.org;
+    ssl_certificate     /etc/letsencrypt/live/bs.example.org/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/bs.example.org/privkey.pem;
+
+    auth_basic           "Branch Space";
+    auth_basic_user_file /etc/nginx/branch-space.htpasswd;
+
+    location / {
+        proxy_pass http://127.0.0.1:3001;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+    }
+}
+```
+
+Caddy (it gets the certificate itself and sets `X-Forwarded-Proto`, `X-Forwarded-Host` and the WebSocket upgrade; the
+password is a hash from `caddy hash-password`):
+
+```caddyfile
+bs.example.org {
+    basic_auth {
+        you $2a$14$replace-with-the-hash-caddy-hash-password-printed
+    }
+    reverse_proxy 127.0.0.1:3001
+}
+```
+
+In both, set the public address to `https://bs.example.org`.
 
 ## Claude and untrusted text
 

@@ -11,8 +11,8 @@ symbols:
     description: Starts a program that runs Branch Space apart from the terminal and waits until it answers; when it ends or never answers, says what went wrong and leaves nothing running.
     fingerprint: 475794ac
   startedText:
-    description: "What is printed once Branch Space runs in the background: its address with the login token, and how to stop it."
-    fingerprint: e15b4bfd
+    description: "What is printed once Branch Space runs in the background: its address with the login token (and, when a public address is set, the link on it too, said apart), and how to stop it."
+    fingerprint: 7b2f3fda
   askInTerminal:
     description: Asks a yes-or-no question in the terminal; anything but yes is no.
     fingerprint: 7c9663e9

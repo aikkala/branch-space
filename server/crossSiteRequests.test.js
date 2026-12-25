@@ -180,6 +180,38 @@ test('Branch Space\'s own page, the branch-space command and a phone through a p
   assert.equal(await openSocket({ host: name, origin: `https://${name}` }), 101);
 });
 
+test('the public address, set from the page, is answered to at once (also its live updates) and clearing it closes it again', async () => {
+  const own = `127.0.0.1:${port}`;
+  const name = 'pub.example.org';
+  const asOwnPage = (value) => ({ method: 'POST', headers: { origin: `http://${own}`, ...json(value) }, body: JSON.stringify(value) });
+  assert.equal((await request('/api/hello', { host: name })).status, 403);
+  assert.deepEqual((await request('/api/public-url')).body, { url: null });
+  // Nothing but its own page can set it, and a bad address is refused.
+  const body = { url: `https://${name}` };
+  assert.equal((await request('/api/public-url', { method: 'POST', headers: { origin: 'https://evil.example', ...json(body) }, body: JSON.stringify(body) })).status, 403);
+  assert.equal((await request('/api/public-url', asOwnPage({ url: `https://${name}/path` }))).status, 400);
+  assert.equal((await request('/api/hello', { host: name })).status, 403);
+  // Set: the name is answered to, for a page through a proxy that says where it was reached, and for its live updates.
+  const saved = await request('/api/public-url', asOwnPage({ url: ` https://${name.toUpperCase()}/ ` }));
+  assert.deepEqual(saved.body, { url: `https://${name}` });
+  assert.equal(fs.readFileSync(path.join(home, 'public-url'), 'utf8'), `https://${name}\n`);
+  assert.equal((await request('/api/hello', { host: name })).status, 200);
+  const reopen = { id: projectId };
+  const through = await request('/api/projects/reopen', { method: 'POST', host: name, headers: { origin: `https://${name}`, ...json(reopen) }, body: JSON.stringify(reopen) });
+  assert.equal(through.status, 200);
+  assert.equal(await openSocket({ host: name, origin: `https://${name}` }), 101);
+  // Still asked for the login token, like any other address.
+  assert.equal((await request('/api/projects', { host: name, token: false })).status, 401);
+  // Another name stays refused; editing the file by hand works too; clearing closes it.
+  assert.equal((await request('/api/hello', { host: 'other.example.org' })).status, 403);
+  fs.writeFileSync(path.join(home, 'public-url'), 'https://hand.example.org\n');
+  assert.equal((await request('/api/hello', { host: 'hand.example.org' })).status, 200);
+  assert.equal((await request('/api/hello', { host: name })).status, 403);
+  assert.deepEqual((await request('/api/public-url', asOwnPage({ url: '' }))).body, { url: null });
+  assert.equal((await request('/api/hello', { host: 'hand.example.org' })).status, 403);
+  assert.equal(fs.existsSync(path.join(home, 'public-url')), false);
+});
+
 test('another user account on this computer, without the login token, can neither read nor change anything', async () => {
   const own = `127.0.0.1:${port}`;
   const token = fs.readFileSync(path.join(home, 'token'), 'utf8').trim();

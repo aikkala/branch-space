@@ -84,7 +84,7 @@ export function pictureObstacles({ lines, nodes = new Map(), remoteMarks = [], r
 }
 
 /**
- * Points along a PR's dashed line, from its branch's end-dot to where it comes in: those prLinks gives (see prPath), or
+ * Points along a PR's dashed line, from its branch to where it comes in: those prLinks gives (see prLinePath), or
  * for a link without them an S-bend from `from` to `to`.
  */
 function alongLine({ from, to, points: given = null }) {

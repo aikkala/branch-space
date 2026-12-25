@@ -210,6 +210,25 @@ test('started in the background it keeps running, is not started twice, and is s
   assert.match(nothing.out, /so nothing was stopped/);
 });
 
+test('with a public address set, the start prints the login link on it next to the one on this computer', async () => {
+  const home = newHome('public');
+  const env = envFor(home);
+  const port = await freePorts();
+  fs.mkdirSync(path.join(home, '.branch-space'), { recursive: true });
+  fs.writeFileSync(path.join(home, '.branch-space', 'public-url'), 'https://bs.example.org\n');
+  const first = await command(['--background', '--port', String(port), repo], env);
+  assert.equal(first.code, 0, first.out);
+  assert.match(first.out, new RegExp(`is running in the background:\n {2}this computer: +${printedAt(port)}\n {2}public address, for other devices: https://bs\\.example\\.org/\\?token=[\\w-]+\n`));
+  // The server's own startup line too (it is in the app log), and the command when it finds it running already.
+  const log = logOf(home).map((e) => e.text);
+  assert.ok(log.some((t) => new RegExp(`^branch-space: this computer: +${printedAt(port)}$`).test(t)), log.join('\n'));
+  assert.ok(log.some((t) => /^branch-space: public address, for other devices: https:\/\/bs\.example\.org\/\?token=[\w-]+$/.test(t)));
+  const again = await command(['--background', '--port', String(port)], env);
+  assert.match(again.out, new RegExp(`already running at ${printedAt(port)}`));
+  assert.match(again.out, /\n {2}public address, for other devices: https:\/\/bs\.example\.org\/\?token=[\w-]+\n/);
+  assert.equal((await command(['--stop'], env)).code, 0);
+});
+
 test('a start that fails is reported with its reason, and leaves nothing running', async () => {
   const home = newHome('fails');
   const port = await freePorts();

@@ -1,0 +1,9 @@
+done:
+  - The branch-main tour screen reaches "New branch from here" at 360x740 and the tour passes for it
+claims:
+  - claim: The branch-main screen now scrolls the panel to the "New branch from here" button before the picture is taken
+    done: [1]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: command, what: Run that screen at phone sizes, command: "npm run phone-tour -- --out /tmp/pt-bm --only branch-main --phone-only", expect: "Phone tour passed", result: "failed before (no New branch from here on screen), passes now" }
+      - { kind: picture, what: branch-main at 360x740 after the fix, file: branch-main-360x740.png }

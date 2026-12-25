@@ -24,8 +24,10 @@ export const TOKEN_FILE = 'token';
 /** The name of the cookie holding the token for the server on `port`. (Cookies aren't kept apart by port, so a test copy on another port needs its own.) */
 export const cookieName = (port) => `branch_space_token_${Number(port) || 0}`;
 
-// (Chrome keeps a cookie for at most 400 days.)
+// (Browsers keep a cookie for at most 400 days, RFC 6265bis; the cookie is set again as it's used, see renewCookies.)
 const COOKIE_DAYS = 400;
+// How long the marker that the login cookie was set lately lasts: the cookie is renewed at most this often per browser.
+const RENEW_SECONDS = 86400;
 const VALID = /^[A-Za-z0-9_-]{20,200}$/;
 
 /** A new random token: 32 random bytes, URL-safe. */
@@ -136,6 +138,9 @@ export function parseCookies(header) {
   return out;
 }
 
+/** The name of the cookie saying the login cookie for the server on `port` was set within the last day (see renewCookies). */
+export const freshName = (port) => `branch_space_fresh_${Number(port) || 0}`;
+
 /** The token request headers `headers` carry, for the server on `port`: `Authorization: Bearer …`, or its cookie. */
 export function presentedToken(headers = {}, port) {
   const auth = /^Bearer\s+(\S+)\s*$/i.exec(String(headers.authorization ?? ''));
@@ -154,6 +159,14 @@ export function withToken(url, token) {
 /** The Set-Cookie value keeping `token` for the server on `port`; `secure` when the page was reached over https. */
 export function tokenCookie(token, port, { secure = false } = {}) {
   return `${cookieName(port)}=${token}; Path=/; Max-Age=${COOKIE_DAYS * 86400}; HttpOnly; SameSite=Strict${secure ? '; Secure' : ''}`;
+}
+
+/**
+ * The Set-Cookie values logging a browser in to the server on `port`: the token cookie (see tokenCookie) and a short-lived
+ * marker that it was just set, so a page load renews it again only once the marker is gone (at most once a day).
+ */
+export function loginCookies(token, port, { secure = false } = {}) {
+  return [tokenCookie(token, port, { secure }), `${freshName(port)}=1; Path=/; Max-Age=${RENEW_SECONDS}; HttpOnly; SameSite=Strict${secure ? '; Secure' : ''}`];
 }
 
 /** Whether request `req` reached the server over https (through a proxy, such as `tailscale serve`). */
@@ -175,6 +188,9 @@ export function withoutToken(originalUrl) {
 
 /** How long a one-time code for opening the browser stays good. */
 export const ONCE_MS = 60000;
+
+/** How long a one-time code from Settings → App → Log in another device stays good: scanning a QR code takes longer. */
+export const DEVICE_MS = 5 * 60000;
 
 /** The token in pasted text: a bare token, or an address with ?token=… in it. */
 export function tokenIn(text) {
@@ -214,12 +230,12 @@ export function loginPage({ file, wrong = false, used = false }) {
   main { max-width: 30rem; margin: 1.5rem; padding: 1.5rem; border-radius: 12px; background: rgba(255,255,255,0.05); }
   h1 { font-size: 1.2rem; margin: 0 0 0.75rem; }
   p { line-height: 1.45; margin: 0 0 0.75rem; }
-  ol { line-height: 1.45; margin: 0 0 1rem; padding-left: 1.4rem; }
+  ul { line-height: 1.45; margin: 0 0 1rem; padding-left: 1.4rem; }
   li { margin: 0 0 0.6rem; }
   code { font-size: 0.95em; word-break: break-all; }
   .cmd { display: flex; align-items: center; gap: 0.5rem; margin: 0.4rem 0; padding: 0.35rem 0.35rem 0.35rem 0.6rem; border-radius: 6px; background: rgba(255,255,255,0.07); }
   .cmd code { flex: 1 1 auto; min-width: 0; }
-  .cmd button { flex: none; padding: 0.2rem 0.6rem; font-size: 0.85rem; background: #3a4470; }
+  .cmd button { flex: none; padding: 0.45rem 0.8rem; font-size: 0.9rem; background: #3a4470; }
   form { display: flex; gap: 0.5rem; flex-wrap: wrap; }
   input { flex: 1 1 14rem; padding: 0.5rem; font: inherit; border-radius: 6px; border: 1px solid #4a5270; background: #121933; color: inherit; }
   button { padding: 0.5rem 1rem; font: inherit; border-radius: 6px; border: 0; background: #5b7cfa; color: #fff; cursor: pointer; }
@@ -238,14 +254,16 @@ export function loginPage({ file, wrong = false, used = false }) {
 <main>
   <h1>Log in to Branch Space</h1>
   <p>Only browsers that know this computer's Branch Space token can use it, so other programs and other accounts on the computer can't drive Claude through it.</p>
-  <ol>
+  <p>Any one of these:</p>
+  <ul>
+    <li>On a browser that's already logged in, open Settings → App → Log in another device and scan the QR code (or open its link here).</li>
     <li>Open the link the <code>branch-space</code> command printed in the terminal (it ends in <code>?token=…</code>).</li>
-    <li>Or paste the token. Run this on the computer Branch Space runs on, and paste what it prints:
+    <li>Paste the token below. Run this on the computer Branch Space runs on, and paste what it prints:
       <span class="cmd"><code id="cmd">${escapeHtml(`cat ${shownFile(file)}`)}</code><button type="button" id="copy" hidden>Copy</button></span>
     </li>
-  </ol>
+  </ul>
   <p class="wrong" id="wrong"${wrong ? '' : ' hidden'}>That isn't this Branch Space's token (it may have been changed). Try the address it printed last.</p>
-  <p class="wrong"${used ? '' : ' hidden'}>This link logs in only once, within a minute of being opened, and was used already or is too old.</p>
+  <p class="wrong"${used ? '' : ' hidden'}>This link logs in only once, and only for a short while (a minute from the command, 5 minutes from Settings → App → Log in another device). It was used already or is too old.</p>
   <form id="login">
     <input type="text" name="username" value="branch-space" autocomplete="username" hidden>
     <input id="token" type="password" name="token" autocomplete="current-password" placeholder="Token, or the whole address" aria-label="Login token" required autofocus>
@@ -288,13 +306,23 @@ const NEEDS_TOKEN = 'Log in to Branch Space: open the address the branch-space c
  * see tokenFrom, `port`: the port this server listens on (which cookie is its). A page address with ?token=… keeps the
  * token in the cookie and goes on to the same address without it; so does one with ?once=…, a one-time code. Sets
  * `req.loggedIn`. Also answers the login itself: GET /api/login (the login page), GET /api/login/check, POST /api/login
- * { token }, and POST /api/login/once (with the token): { code }, good for one login within ONCE_MS.
+ * { token }, POST /api/login/once (with the token): { code }, good for one login within ONCE_MS, and POST
+ * /api/login/device { replaces? } (with the token, as the page's cookie): { code, ms }, good for one login within
+ * DEVICE_MS, for Settings → App → Log in another device (`replaces`: the page's earlier code, which stops working). A logged-in
+ * browser's cookie is set again (with a fresh Max-Age) when it loads a page, at most once a day (see renewCookies).
  *
  * (The `branch-space` command opens the browser with a one-time code rather than the token: what a program is started
  * with, such as a browser and the address it opens, can be seen by every user account on the computer.)
  */
 export function requireToken(tokens, { port, now = Date.now }) {
   const codes = new Map(); // one-time code -> when it stops being good
+  const make = (ms) => {
+    for (const [c, until] of codes) if (until <= now()) codes.delete(c);
+    if (codes.size > 100) codes.clear();
+    const made = crypto.randomBytes(24).toString('base64url');
+    codes.set(made, now() + ms);
+    return made;
+  };
   return (req, res, next) => {
     const token = tokens.current();
     const method = String(req.method ?? 'GET').toUpperCase();
@@ -310,20 +338,27 @@ export function requireToken(tokens, { port, now = Date.now }) {
         return res.status(401).type('html').send(loginPage({ file: tokens.file, wrong: inAddress != null, used: inAddress == null }));
       }
       codes.delete(code);
-      res.append('Set-Cookie', tokenCookie(token, port, { secure: overHttps(req) }));
+      res.append('Set-Cookie', loginCookies(token, port, { secure: overHttps(req) }));
       return res.redirect(303, req.path === '/api/login' ? safeBack(query.get('back')) : withoutToken(req.originalUrl));
     }
     req.loggedIn = sameToken(presentedToken(req.headers, port), token);
-    if (req.path === '/api/login' || req.path === '/api/login/check' || req.path === '/api/login/once') {
+    if (req.path === '/api/login' || req.path === '/api/login/check' || req.path === '/api/login/once' || req.path === '/api/login/device') {
       res.set('Cache-Control', 'no-store');
       if (req.path === '/api/login/check') return reads ? res.json({ loggedIn: req.loggedIn }) : res.status(405).end();
       if (req.path === '/api/login/once') {
         if (method !== 'POST') return res.status(405).end();
         if (!req.loggedIn) return res.status(401).json({ error: NEEDS_TOKEN, login: true });
-        if (codes.size > 100) codes.clear();
-        const made = crypto.randomBytes(24).toString('base64url');
-        codes.set(made, now() + ONCE_MS);
-        return res.json({ code: made });
+        return res.json({ code: make(ONCE_MS) });
+      }
+      if (req.path === '/api/login/device') {
+        if (method !== 'POST') return res.status(405).end();
+        if (!req.loggedIn) return res.status(401).json({ error: NEEDS_TOKEN, login: true });
+        return readBody(req, (body) => {
+          // (Only a code that is still waiting: never the token, whatever is sent.)
+          const old = typeof body?.replaces === 'string' ? body.replaces : null;
+          if (old && codes.has(old)) codes.delete(old);
+          return res.json({ code: make(DEVICE_MS), ms: DEVICE_MS });
+        });
       }
       if (reads) {
         if (req.loggedIn) return res.redirect(303, safeBack(req.query?.back));
@@ -332,17 +367,36 @@ export function requireToken(tokens, { port, now = Date.now }) {
       if (method !== 'POST') return res.status(405).end();
       return readBody(req, (body) => {
         if (!sameToken(tokenIn(body?.token), token)) return res.status(401).json({ error: "That isn't this Branch Space's login token." });
-        res.append('Set-Cookie', tokenCookie(token, port, { secure: overHttps(req) }));
+        res.append('Set-Cookie', loginCookies(token, port, { secure: overHttps(req) }));
         return res.json({ loggedIn: true });
       });
     }
-    if (req.loggedIn || OPEN.some((re) => re.test(req.path))) return next();
+    if (req.loggedIn) {
+      renewCookies(req, res, token, port);
+      return next();
+    }
+    if (OPEN.some((re) => re.test(req.path))) return next();
     res.status(401);
     res.set('Cache-Control', 'no-store');
     if (String(req.path).startsWith('/api/')) return res.json({ error: NEEDS_TOKEN, login: true });
     if (reads && req.accepts(['html', 'text']) === 'html') return res.type('html').send(loginPage({ file: tokens.file }));
     return res.type('text/plain').send(NEEDS_TOKEN);
   };
+}
+
+/**
+ * Keep a logged-in browser logged in as it's used: when it loads a page (a GET asking for HTML, outside /api/) with the
+ * token in its cookie, set the cookie again with a fresh Max-Age, unless the marker cookie says that was done within the
+ * last day. (Programs with a Bearer header are left alone.)
+ */
+function renewCookies(req, res, token, port) {
+  const method = String(req.method ?? 'GET').toUpperCase();
+  if (method !== 'GET' || String(req.path).startsWith('/api/')) return;
+  if (!/\btext\/html\b/i.test(String(req.headers.accept ?? ''))) return;
+  if (/^Bearer\s/i.test(String(req.headers.authorization ?? ''))) return;
+  const cookies = parseCookies(req.headers.cookie);
+  if (!sameToken(cookies[cookieName(port)], token) || cookies[freshName(port)]) return;
+  res.append('Set-Cookie', loginCookies(token, port, { secure: overHttps(req) }));
 }
 
 /** The JSON body of a small request (the login form), or {} when there is none or it isn't JSON. */

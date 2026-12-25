@@ -1,0 +1,24 @@
+description: >-
+  The logic behind Settings → App → Log in another device, kept apart from the component so tests run it in Node: checking the address the other device uses, which address a link is made on, the one-time login link and its QR code.
+symbols:
+  isLocalAddress:
+    description: "Whether an address only this computer can open (localhost, 127.x, [::1]), so a phone can't use it."
+    fingerprint: da269935
+  checkAddress:
+    description: "The typed address as an origin (adding https:// for a name and http:// for an IP address or a port), nothing for empty text, or what is wrong with it (a path, query or user name, or no web address); the same rule as the server's public address."
+    fingerprint: 20cde01a
+  addressFor:
+    description: "The address a link is made on: the public address when set, else the page's own address unless only this computer can open that (then none, and one has to be given)."
+    fingerprint: bbd06647
+  deviceLink:
+    description: "The link that logs another browser in once: the address with ?once= and the code."
+    fingerprint: e34ed528
+  timeLeft:
+    description: "The time a code is still good for, as minutes and seconds."
+    fingerprint: 15f5f939
+  oldAddress:
+    description: "The address an earlier version kept in this browser, with a way to forget it, so it can move to the public address once."
+    fingerprint: d6ae0adf
+  qrPath:
+    description: "The QR code of a text (with qrcode-generator) as an SVG path of its dark modules, with a quiet zone of four modules around it, to draw dark on white."
+    fingerprint: 54b70841

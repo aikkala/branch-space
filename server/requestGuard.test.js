@@ -83,3 +83,55 @@ test('names added to the allowed-hosts file count at once, without a restart', (
     fs.rmSync(home, { recursive: true, force: true });
   }
 });
+
+test('the public address\'s host counts as allowed, as if it were in allowed-hosts, and changes apply at once', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'public-host-'));
+  try {
+    const hosts = allowedHostsFrom(home);
+    const publicFile = path.join(home, 'public-url');
+    assert.equal(allowedHost('bs.example.org', { extra: hosts.names(), hostname: 'my-laptop' }), false);
+    fs.writeFileSync(publicFile, 'https://bs.example.org\n');
+    assert.deepEqual(hosts.names(), ['bs.example.org']);
+    assert.equal(allowedHost('bs.example.org', { extra: hosts.names(), hostname: 'my-laptop' }), true);
+    assert.equal(allowedHost('bs.example.org:8443', { extra: hosts.names(), hostname: 'my-laptop' }), true, 'with a port in the Host header');
+    assert.equal(allowedHost('evil.example', { extra: hosts.names(), hostname: 'my-laptop' }), false, 'only that name');
+    assert.equal(allowedHost('sub.bs.example.org', { extra: hosts.names(), hostname: 'my-laptop' }), false, 'not its subdomains');
+    // A public address on another port: the name is what counts (as with an allowed-hosts line).
+    fs.writeFileSync(publicFile, 'https://other.example.org:8443\n');
+    assert.deepEqual(hosts.names(), ['other.example.org']);
+    // Next to the allowed-hosts file, which keeps working as before.
+    fs.writeFileSync(hosts.file, 'phone.example.org\n.corp.example\n');
+    assert.deepEqual(hosts.names(), ['phone.example.org', '.corp.example', 'other.example.org']);
+    assert.equal(allowedHost('printer.corp.example', { extra: hosts.names(), hostname: 'my-laptop' }), true);
+    assert.equal(allowedHost('phone.example.org', { extra: hosts.names(), hostname: 'my-laptop' }), true);
+    // A public address that is no valid address adds nothing.
+    fs.writeFileSync(publicFile, 'https://bs.example.org/with/a/path\n');
+    assert.deepEqual(hosts.names(), ['phone.example.org', '.corp.example']);
+    // Cleared: only the allowed-hosts file's names are left.
+    fs.rmSync(publicFile);
+    assert.deepEqual(hosts.names(), ['phone.example.org', '.corp.example']);
+    fs.rmSync(hosts.file);
+    assert.deepEqual(hosts.names(), []);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('a request to the public address is answered, other names are refused with both ways to allow one', () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'public-refusal-'));
+  try {
+    const hosts = allowedHostsFrom(home);
+    const ask = (host, extra = {}) => refusal({ method: 'GET', headers: { host, ...extra } }, { extra: hosts.names(), hostname: 'my-laptop', file: hosts.file });
+    const why = ask('bs.example.org');
+    assert.match(why, /doesn't answer requests sent to "bs\.example\.org"/);
+    assert.match(why, /public address/);
+    assert.ok(why.includes(hosts.file));
+    fs.writeFileSync(path.join(home, 'public-url'), 'https://bs.example.org\n');
+    assert.equal(ask('bs.example.org'), null);
+    // A change sent from the page at that address (through the proxy) is let through too.
+    assert.equal(refusal({ method: 'POST', headers: { host: 'bs.example.org', origin: 'https://bs.example.org' } }, { extra: hosts.names(), hostname: 'my-laptop' }), null);
+    assert.match(ask('evil.example'), /doesn't answer/);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});

@@ -304,8 +304,8 @@
   --c-gh-ready: #4ade80;
   --c-gh-review: #8fb4ff;
   --c-gh-changes: #fbbf24;
-  --c-gh-failing: #f87171;
-  --c-gh-conflict: #e879f9;
+  --c-gh-failing: #fb923c;
+  --c-gh-conflict: var(--c-conflict);
   --c-gh-draft: #6b7393;
   --c-gh-unassigned: #fbbf24;
   --c-gh-assigned: #8fb4ff;
@@ -756,9 +756,6 @@ p.dep-unsaved { margin: 4px 0 0; }
 @keyframes pr-flow { to { stroke-dashoffset: -34; } }
 .pr-link:hover .dash, .pr-link.hover .dash, .pr-link.selected .dash { stroke-width: 3.5; opacity: 1; }
 .pr-link .landing { fill: var(--c-pr-badge-bg); stroke: var(--c-pr-proposed); stroke-width: 2; opacity: 0.9; }
-/* the arrowhead at the end of the dashed line, pointing into where the PR would go in */
-.pr-link .arrow { fill: var(--c-pr-proposed); stroke: none; opacity: 0.85; pointer-events: none; }
-.pr-link:hover .arrow, .pr-link.hover .arrow, .pr-link.selected .arrow { opacity: 1; }
 .pr-link .badge rect { fill: var(--c-pr-badge-bg); stroke: var(--c-pr-proposed); stroke-width: 1.2; }
 .pr-link .badge text { fill: var(--c-pr-proposed); font-size: 10.5px; font-weight: 600; }
 .pr-link .badge:hover rect { stroke-width: 2.2; }
@@ -777,7 +774,6 @@ p.dep-unsaved { margin: 4px 0 0; }
    line flows a little faster toward the main line while it fades and gently pulses; then it goes away with the redraw. */
 .pr-link.going-in .dash { stroke: var(--c-pr-going-in); animation: pr-flow 0.9s linear infinite, pr-going-in 1.8s ease-in-out infinite; }
 .pr-link.going-in .badge, .pr-link.going-in .landing, .pr-link.going-in .claude-mark { opacity: 0.5; }
-.pr-link.going-in .arrow { fill: var(--c-pr-going-in); opacity: 0.5; }
 @keyframes pr-going-in { 0%, 100% { opacity: 0.2; } 50% { opacity: 0.7; } }
 
 /* The notes about it, at the bottom of the picture (only the note, no movement, with reduced motion). */
@@ -812,7 +808,6 @@ p.dep-unsaved { margin: 4px 0 0; }
 /* A PR that clashes with where it should go in: the line and its badge take the theme's conflict colour. */
 .pr-link.conflict .dash { stroke: var(--c-conflict); }
 .pr-link.conflict .badge rect, .pr-link.conflict .landing { stroke: var(--c-conflict); }
-.pr-link.conflict .arrow { fill: var(--c-conflict); }
 .pr-link.conflict .badge text { fill: var(--c-conflict); }
 
 .head .handle { fill: var(--c); stroke: var(--c-handle-ring); stroke-width: 2; cursor: grab; filter: url(#glow); }
@@ -3903,9 +3898,9 @@ button.cs-review-button { margin-top: 6px; }
   --c-suggested-bg: rgba(13, 107, 99, 0.07);
   --c-gh-ready: #167034;
   --c-gh-review: #1d4ed8;
-  --c-gh-changes: #a04a08;
-  --c-gh-failing: #b91c1c;
-  --c-gh-conflict: #a21caf;
+  --c-gh-changes: #8f6100;
+  --c-gh-failing: #b34600;
+  --c-gh-conflict: var(--c-conflict);
   --c-gh-draft: var(--c-grey-soft);
   --c-gh-unassigned: #a04a08;
   --c-gh-assigned: #1d4ed8;
@@ -4232,6 +4227,26 @@ button.cs-review-button { margin-top: 6px; }
 @media (max-width: 520px) { .settings .web-sites-edit { width: 100%; } }
 .settings .setting-note { margin: 6px 0 10px; font-size: 12.5px; }
 :root, [data-theme] { --c-disk-bar: var(--c-progress); --c-disk-track: var(--c-progress-track); }
+:root, [data-theme] { --c-qr-dark: #000; --c-qr-light: #fff; }
+/* Settings → App → Log in another device (DeviceLogin.jsx): the one button, then the QR code (always dark modules on
+   white, in every theme, so phones read it) centred with the time left and its buttons under it; the address is a quiet
+   line below, and its field opens only on Change (or by itself when there is no address a phone could use). */
+.settings .device-start { display: flex; }
+.device-code { display: flex; flex-direction: column; align-items: center; gap: 10px; margin: 4px 0 6px; min-width: 0; }
+.device-qr { flex: none; width: 240px; max-width: 100%; height: auto; aspect-ratio: 1; border-radius: 6px; }
+.device-qr-light { fill: var(--c-qr-light); }
+.device-qr-dark { fill: var(--c-qr-dark); }
+.settings .device-left { margin: 0; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.device-buttons { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.device-link-text { max-width: 100%; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.settings .device-opens { margin: 8px 0 0; overflow-wrap: anywhere; }
+.settings .device-opens strong { font-weight: 500; }
+.settings .device-address { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.settings .device-address label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.settings .device-address input { width: 100%; margin: 0; box-sizing: border-box; }
+.settings .device-address p { margin: 0; }
+.settings .device-address .device-buttons { justify-content: flex-start; }
+.settings .device-local { cursor: help; }
 /* Settings → Project → Disk use (DiskUse.jsx): the total, a row with a bar per group, and Clean up's question. */
 .disk-use-total { font-size: 15px; margin-bottom: 6px; }
 .disk-use-groups { list-style: none; margin: 0 0 10px; padding: 0; display: grid; gap: 4px; }
