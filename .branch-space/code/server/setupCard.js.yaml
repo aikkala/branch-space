@@ -1,0 +1,23 @@
+description: >-
+  Whether a project's page shows the "Set up this project" card: shown the first time a project is opened, until the person answers it, kept per project in setup.json in its data folder so it doesn't come back on another device or after a restart.
+notes:
+  - "A project already in use (tasks, Claude's or the Console's jobs, squashed branches, or a commit with a Release-note or Branch-Space-Tags line in its main line) counts as set up; that answer is written down the first time, as is a new project's \"not set up yet\"."
+symbols:
+  readSetup:
+    description: "What the project's setup file says (done, why, when), or nothing when it hasn't been written yet."
+    fingerprint: 65460ad0
+  hasHistory:
+    description: "Whether a project counts as in use already, from how many tasks, jobs and squashed branches it has and whether Branch Space work is in its main line."
+    fingerprint: 6ff06a8b
+  mainLineHasBranchSpaceWork:
+    description: "Whether the main line has a commit a Branch Space job made, found by its Release-note or Branch-Space-Tags line."
+    fingerprint: a3618a4a
+  SetupCard:
+    description: "The card's state for one project: works out once whether it shows, and remembers its dismissal."
+    fingerprint: 99cf2f40
+  SetupCard.show:
+    description: "Whether the card shows; the first time, asks the project's history once and writes the answer down."
+    fingerprint: 64756edb
+  SetupCard.dismiss:
+    description: "Records that the person answered the card (Looks good, × or Open Settings), so it never shows again for this project."
+    fingerprint: a44fdf87

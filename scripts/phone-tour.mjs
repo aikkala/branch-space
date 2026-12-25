@@ -309,7 +309,7 @@ const CHAT_BOX = { input: 'css:.chat-input textarea', button: 'css:.chat-send' }
 const DIALOG_BOX = { input: 'css:.backdrop textarea', button: 'css:.backdrop form button[type=submit]' };
 
 /**
- * Every screen the tour takes: { name, page: 'launcher' | 'project' | 'notes' | 'solo' | 'stuck' | 'autopilot' | 'login', situation, steps, wait, shows, typing, only }.
+ * Every screen the tour takes: { name, page: 'launcher' | 'project' | 'notes' | 'solo' | 'stuck' | 'autopilot' | 'fresh' | 'login', situation, steps, wait, shows, typing, only }.
  * `situation`: in plain words, where the person is and what they most want there; --sense asks Claude whether the
  * screen makes sense for it (screens without one are skipped by --sense).
  * `shows`: texts (or 'css:<selector>') that must be on the screen once the steps ran, else it is reported as not
@@ -345,6 +345,8 @@ const madeRows = "const rows = () => [...document.querySelectorAll('.console-tab
 export const SCREENS = [
   { name: 'launcher', page: 'launcher', situation: 'The person just opened Branch Space and wants to pick the project to work on, or start a new one.', steps: [], shows: ['Choose a project to work on', 'css:.launcher-computer', 'Status', 'Recent projects', 'Claude accounts…'] },
   { name: 'launcher-end', page: 'launcher', situation: 'The person scrolled down the start screen looking for other ways to start: download a project or make a new one.', steps: [scrollEnd], shows: ['css:.choice-new'] },
+  // A project opened for the first time: the "Set up this project" card over the picture (see SetupCard.jsx).
+  { name: 'setup-card', page: 'fresh', situation: 'The person just opened this project for the first time; they want to check the few choices that matter (which Claude model builds branches, autopilot) and get on with it, or skip that.', steps: [], wait: 1000, shows: ['Set up this project', 'Building branches', 'Autopilot carries on after a usage limit', 'Looks good', 'Open Settings'] },
   { name: 'main', page: 'project', situation: 'The person opened their project and wants to see at a glance how its branches stand and what Claude is doing.', steps: [], shows: ['css:svg.graph'] },
   // The "More ▾" menu of the top bar (on a desktop everything fits in the bar itself).
   { name: 'more', page: 'project', situation: "On a phone, the person opened the top bar's extra menu to find something that doesn't fit in the bar.", steps: [more], shows: ['Check GitHub now', `GitHub: ${TOUR_PR_COUNT}`, 'Job queue: 1 queued', 'Explore the code'], only: 'phone' },
@@ -937,6 +939,15 @@ function seedWorkingJob(dataDir, at) {
  * "Stop Claude" ask then. A project of its own so autopilot being on doesn't change the other screens. It doesn't
  * gather on a branch of its own (no `autopilot/…` branch to make) and has no other task to start.
  */
+/**
+ * A sample project counts as opened before (see server/setupCard.js), so its screens don't show the "Set up this
+ * project" card: only the "fresh" project's do.
+ */
+function markSetUp(dataDir) {
+  fs.mkdirSync(dataDir, { recursive: true });
+  fs.writeFileSync(path.join(dataDir, 'setup.json'), JSON.stringify({ done: true, why: 'history', at: Date.now() }));
+}
+
 function seedAutopilotProject(dataDir, repoPath, env) {
   addWorkingBranch(repoPath, env);
   fs.mkdirSync(dataDir, { recursive: true });
@@ -1382,6 +1393,7 @@ async function startTestCopy({ log, appDir = ownAppDir }) {
     execFileSync('bash', [path.join(ownAppDir, 'scripts', 'make-demo-repo.sh'), notesPath], { env, stdio: 'ignore' });
     // (Its chat: a job Claude suggested for slot 5, which isn't there.)
     seedJobChat(path.join(home, tourProjectId(notesPath)), { id: 'tour-notes-job', slotAsked: 5 });
+    markSetUp(path.join(home, tourProjectId(notesPath)));
     await api(base, '/api/projects/open', { target: notesPath });
     const opened = (await api(base, '/api/hello')).projects ?? [];
     const outside = opened.filter((o) => !String(o.path).startsWith(root));
@@ -1399,6 +1411,7 @@ async function startTestCopy({ log, appDir = ownAppDir }) {
     const soloPath = path.join(root, 'solo');
     execFileSync('bash', [path.join(ownAppDir, 'scripts', 'make-demo-repo.sh'), soloPath], { env, stdio: 'ignore' });
     seedJobChat(path.join(home, tourProjectId(soloPath)), { id: 'tour-solo-job' });
+    markSetUp(path.join(home, tourProjectId(soloPath)));
     // A Python project file (not saved to git), so its "How the code runs" window has a tool to recommend.
     fs.writeFileSync(path.join(soloPath, 'pyproject.toml'), '[project]\nname = "solo"\nversion = "0.1.0"\n\n[tool.uv]\ndev-dependencies = []\n');
     await api(base, '/api/projects/open', { target: soloPath });
@@ -1410,6 +1423,7 @@ async function startTestCopy({ log, appDir = ownAppDir }) {
     // running job doesn't change the running counts or slots on the other screens.
     const stuckPath = path.join(root, 'stuck');
     execFileSync('bash', [path.join(ownAppDir, 'scripts', 'make-demo-repo.sh'), stuckPath], { env, stdio: 'ignore' });
+    markSetUp(path.join(home, tourProjectId(stuckPath)));
     await api(base, '/api/projects/open', { target: stuckPath });
     const stuck = ((await api(base, '/api/hello')).projects ?? []).find((o) => o.path === stuckPath);
     if (!stuck) throw new Error('The "stuck" project did not open.');
@@ -1427,10 +1441,17 @@ async function startTestCopy({ log, appDir = ownAppDir }) {
     await api(base, '/api/projects/open', { target: autopilotPath });
     const building = ((await api(base, '/api/hello')).projects ?? []).find((o) => o.path === autopilotPath);
     if (!building) throw new Error('The "autopilot" project did not open.');
+    // A sixth project, "fresh", opened for the first time with nothing done in it yet: its page shows the "Set up this
+    // project" card (see server/setupCard.js; the other sample projects count as set up).
+    const freshPath = path.join(root, 'fresh');
+    execFileSync('bash', [path.join(ownAppDir, 'scripts', 'make-demo-repo.sh'), freshPath], { env, stdio: 'ignore' });
+    await api(base, '/api/projects/open', { target: freshPath });
+    const fresh = ((await api(base, '/api/hello')).projects ?? []).find((o) => o.path === freshPath);
+    if (!fresh) throw new Error('The "fresh" project did not open.');
     // (Each page's address with the login token: every screenshot is taken in a browser of its own, which keeps it as
     // a cookie and goes on to the address without it.)
     const page = (u) => withToken(u, tourToken);
-    return { url: page(`${base}/`), projectUrl: page(`${base}/p/${id}/`), notesUrl: page(`${base}/p/${opened[1]?.id}/`), soloUrl: page(`${base}/p/${solo.id}/`), stuckUrl: page(`${base}/p/${stuck.id}/`), autopilotUrl: page(`${base}/p/${building.id}/`), loginUrl: `${base}/api/login`, base, root, stop };
+    return { url: page(`${base}/`), projectUrl: page(`${base}/p/${id}/`), notesUrl: page(`${base}/p/${opened[1]?.id}/`), soloUrl: page(`${base}/p/${solo.id}/`), stuckUrl: page(`${base}/p/${stuck.id}/`), autopilotUrl: page(`${base}/p/${building.id}/`), freshUrl: page(`${base}/p/${fresh.id}/`), loginUrl: `${base}/api/login`, base, root, stop };
   } catch (err) {
     await stop();
     throw err;
@@ -1511,7 +1532,7 @@ async function main() {
           .map((s) => (s.eval ? { eval: `${steadyLive}; ${s.eval}` } : s));
         try {
           await screenshot({
-            url: screen.page === 'launcher' ? copy.url : screen.page === 'notes' ? copy.notesUrl : screen.page === 'solo' ? copy.soloUrl : screen.page === 'stuck' ? copy.stuckUrl : screen.page === 'autopilot' ? copy.autopilotUrl : screen.page === 'login' ? copy.loginUrl : copy.projectUrl, out: file, width: size.width, height, touch: size.touch,
+            url: screen.page === 'launcher' ? copy.url : screen.page === 'notes' ? copy.notesUrl : screen.page === 'solo' ? copy.soloUrl : screen.page === 'stuck' ? copy.stuckUrl : screen.page === 'autopilot' ? copy.autopilotUrl : screen.page === 'fresh' ? copy.freshUrl : screen.page === 'login' ? copy.loginUrl : copy.projectUrl, out: file, width: size.width, height, touch: size.touch,
             wait: screen.wait ?? 1200, timeout: 60000, steps, theme: opts.theme,
             // (With --sense, also the headings and buttons on screen, top to bottom, for Claude's judgement.)
             measure: `(() => { ${steady}; ${steadyLive}; const found = ${measureScript({ touch: size.touch, shows: screen.shows ?? [], typing: size.keyboard ? screen.typing : null, stackOk: STACK_OK, wrapOk: WRAP_OK })};${opts.sense && screen.situation && !size.keyboard ? ` found.outline = ${outlineScript()};` : ''}${opts.styles ? ` found.styles = ${stylesScript()};` : ''} return found; })()`,

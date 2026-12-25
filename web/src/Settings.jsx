@@ -105,10 +105,11 @@ export function SettingsDialog({ onClose, update, testCopy = null, checkingUpdat
     { id: 'app', label: 'App' },
   ];
   // `opensAt` 'account': from the branch panel's "Pick another account in Settings", on the Project tab at that section.
-  const [tab, setTab] = useState(opensAt === 'account' && hasProject ? 'project' : 'look');
+  // `opensAt` 'models': from the "Set up this project" card's "Open Settings", on the Claude tab at "Claude models".
+  const [tab, setTab] = useState(opensAt === 'account' && hasProject ? 'project' : opensAt === 'models' ? 'claude' : 'look');
   // The section to bring into view (its heading), once its tab shows: from `opensAt`, or a cross-link between tabs
   // ("Claude account" sits in Project, beside the project's other choices, while the models are in the Claude tab).
-  const [focus, setFocus] = useState(opensAt === 'account' ? 'Claude account' : null);
+  const [focus, setFocus] = useState(opensAt === 'account' ? 'Claude account' : opensAt === 'models' ? 'Claude models' : null);
   useEffect(() => {
     if (!focus) return;
     const h = [...document.querySelectorAll('.settings-section h3')].find((e) => e.textContent.trim() === focus);

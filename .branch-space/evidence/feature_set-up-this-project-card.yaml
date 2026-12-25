@@ -1,0 +1,35 @@
+done:
+  - The first time a project is opened, its page shows a dismissible "Set up this project" card that is not a modal and doesn't block the picture
+  - The card shows only existing settings (model and reasoning for building branches, whether Claude picks each task's model, autopilot after a usage limit), each changing the same setting as Settings, explained in hover text
+  - '"Looks good" and × dismiss it for good; "Open Settings" opens Settings (at the Claude models) and dismisses it'
+  - The flag is per project, kept server side, so it doesn't come back on another device or after a restart; projects with tasks, jobs or merged Branch Space work never show it
+  - It works on phones (stacked rows, reachable buttons) and follows the card style, with colours from styles.css variables
+  - Server tests, a phone tour screen, docs and Code Space descriptions
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The server keeps a per-project "set up" flag in the project's data folder, shows the card for a new project until it is dismissed, and treats projects with tasks, jobs, squashed branches or Branch Space commits in the main line as set up
+    done: [1, 4]
+    files: [server/setupCard.js, server/project.js, server/setupCard.test.js]
+    evidence:
+      - { kind: test, what: Flag, history and route tests (new project shows it, dismissed and reopened doesn't, existing projects don't), test: server/setupCard.test.js, result: 5 tests pass }
+      - { kind: command, what: The whole test suite, command: "npm test", result: "2757 pass, 0 fail, 6 skipped (one pairLogin test failed once and passed on its own and on the rerun: timing-dependent, unrelated)" }
+  - claim: The page shows the card floating in the picture's top-right corner (across the top on phones) with the build model and reasoning, "Claude picks each task's model" and the autopilot switch, saving straight to the shared settings, with Looks good, Open Settings and ×
+    done: [1, 2, 3, 5]
+    files: [web/src/SetupCard.jsx, web/src/App.jsx, web/src/Settings.jsx, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: The card on a phone (390 wide), file: setup-card-390x844.png }
+      - { kind: picture, what: The card on a small phone (360 wide), file: setup-card-360x740.png }
+      - { kind: picture, what: The card on a desktop, beside the picture, file: setup-card-1280x800.png }
+      - { kind: command, what: Lint (rules of hooks), command: "npm run lint" }
+      - { kind: command, what: The page builds, command: "npx vite build" }
+      - { kind: text, what: Not checked by clicking, text: "Clicking Looks good / Open Settings wasn't driven in a browser (it would dismiss the card for the tour's other screen sizes); the dismiss route itself is covered by server/setupCard.test.js." }
+  - claim: The phone tour has a "setup-card" screen on a new sample project "fresh", and the other sample projects count as set up so their screens are unchanged
+    done: [5, 6]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: command, what: The tour's setup-card and main screens, command: "npm run phone-tour -- --out /tmp/setup-tour --only setup-card,main", expect: "Phone tour passed", result: "setup-card ok at all four sizes; the demo's main screen shows no card" }
+  - claim: Docs and Code Space descriptions explain the card and the flag
+    done: [6]
+    files: [docs/running.md, .branch-space/system.yaml, .branch-space/code/**, .branch-space/evidence/feature_set-up-this-project-card.yaml]
+    evidence:
+      - { kind: file, what: The "Setting up a project" section, file: docs/running.md }
