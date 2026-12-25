@@ -1,0 +1,57 @@
+done:
+  - Settings → App has a "Log in another device" card whose button gets a fresh one-time code and shows a QR code of <address>/?once=<code>, the link with Copy (and Share where available), and the time left, offering a new code once it runs out
+  - The address defaults to the page's own; on localhost/127.0.0.1/[::1] the card says a phone can't reach it (hover text) and the person can type and keep (localStorage) the address the other device uses
+  - The server gives a logged-in page single-use device codes good for about 5 minutes, never the token and never to an unauthenticated request; the command's 60 s codes are unchanged
+  - A logged-in browser's cookie is set again with a fresh Max-Age when it loads a page, at most about once a day; COOKIE_DAYS stays 400
+  - The QR code is readable in every theme (dark modules on white, with a quiet zone)
+  - The login page offers a third way in (Settings → Log in another device and scan the QR code)
+  - Docs (security.md, running.md), the phone tour's SCREENS and the Code Space descriptions are updated
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: POST /api/login/device gives a request with the token (the page's cookie) a random one-time code good for one login within 5 minutes, replacing the page's earlier one; anything without the token gets 401, and the command's codes still last 60 s
+    done: [3]
+    files: [server/loginToken.js, server/loginToken.test.js]
+    workflow: tests
+    evidence:
+      - { kind: test, what: Device codes - only with the token, 5 minutes, once, replaceable; command codes still 60 s, test: server/loginToken.test.js }
+      - { kind: command, what: Login token tests pass, command: "node --test server/loginToken.test.js", expect: "a logged-in page gets a 5-minute code for another device" }
+  - claim: A logged-in browser loading a page gets its token cookie set again with a fresh 400-day Max-Age, plus a day-long marker cookie so this happens at most once a day; API requests, other files, Bearer requests and wrong cookies are left alone
+    done: [4]
+    files: [server/loginToken.js, server/loginToken.test.js]
+    evidence:
+      - { kind: test, what: Cookie renewal at most once a day, test: server/loginToken.test.js }
+  - claim: The login page lists a third way in - Settings → Log in another device on a logged-in browser and scan the QR code - and its "used or too old" message names both lifetimes
+    done: [6]
+    files: [server/loginToken.js, server/loginToken.test.js]
+    evidence:
+      - { kind: test, what: The login page tells of the third way in, test: server/loginToken.test.js }
+  - claim: Settings → App → "Log in another device" gets a code and shows its QR code (always black on white, 4-module quiet zone), the link with Copy link and Share…, and the time left, with a new code once it runs out; the address box warns about localhost and is remembered in this browser
+    done: [1, 2, 5]
+    files: [web/src/DeviceLogin.jsx, web/src/deviceLogin.js, web/src/Settings.jsx, web/src/styles.css, web/src/api.js, server/deviceLogin.test.js, package.json, package-lock.json]
+    evidence:
+      - { kind: test, what: Address handling, link, countdown, storage, QR finder patterns and quiet zone, test: server/deviceLogin.test.js }
+      - { kind: picture, what: Phone, light theme - the card on localhost with the warning, file: device-login-phone-localhost.png }
+      - { kind: picture, what: Phone, light theme - a code with QR, link, Copy link and time left, file: device-login-phone-code.png }
+      - { kind: picture, what: Desktop, dark space theme - the QR stays black on white, file: device-login-desktop-dark.png }
+      - kind: text
+        what: The QR codes in the tour's screenshots decode (jsQR, in a temporary folder outside the project) to exactly the link shown
+        text: |
+          settings-app-device-code-390x844.png (light) -> https://demo-box.tail1234.ts.net/?once=WEXoqMnl10sKV15Fsxu8zOX9U_v1HUit
+          settings-app-device-code-360x740.png (light) -> https://demo-box.tail1234.ts.net/?once=YSufKz1XxQemj7cWGefXSDsDgqtkSjb1
+          settings-app-device-code-1280x800.png (dark) -> https://demo-box.tail1234.ts.net/?once=Z4vrCMQ5_tZYwjBSkeO8DOQROqlWJjHE
+        result: All five screenshots with a code (light and dark, phone and desktop) decoded to the link printed beside the QR code.
+  - claim: The phone tour has two new screens, settings-app-device and settings-app-device-code, and both pass at phone sizes (and at 1280x800 in the dark theme)
+    done: [7]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - kind: command
+        what: Phone tour of the two new screens
+        command: "npm run phone-tour -- --out .branch-space-run/tour-device --only settings-app-device --phone-only"
+        expect: "Phone tour passed"
+        result: Passed; the only findings are the "Tasks · …" and "+ New task" ellipses in the background, seen on every Settings screen already.
+  - claim: docs/security.md (login token, phones and proxies) and docs/running.md (login token, On a phone) explain the device codes, their single use and 5-minute life, and the cookie renewal; Code Space descriptions and system.yaml cover the new files
+    done: [7]
+    files: [docs/security.md, docs/running.md, .branch-space/system.yaml, .branch-space/code/server/loginToken.js.yaml, .branch-space/code/web/src/Settings.jsx.yaml, .branch-space/code/web/src/DeviceLogin.jsx.yaml, .branch-space/code/web/src/deviceLogin.js.yaml, .branch-space/evidence/feature_log-another-device-qr-code.yaml]
+    workflow: describe-as-you-go
+    evidence:
+      - { kind: command, what: No Code Space entry for the touched files is stale, command: "node bin/branch-space.js map status | grep -E 'deviceLogin|DeviceLogin|loginToken' ; test $? -eq 1" }

@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import express from 'express';
 import {
-  cookieName, ensureToken, ONCE_MS, presentedToken, proofFor, readToken, requireToken, safeBack, sameToken, tokenFrom,
+  cookieName, DEVICE_MS, ensureToken, freshName, ONCE_MS, presentedToken, proofFor, readToken, requireToken, safeBack, sameToken, tokenFrom,
   tokenIn, withToken, withoutToken,
 } from './loginToken.js';
 import { findRunning, hello } from './running.js';
@@ -209,6 +209,88 @@ test('the browser is opened with a one-time code: good once, for a minute, and o
     clock += ONCE_MS + 1;
     assert.equal((await go(`/?once=${late}`)).status, 401);
   }, { now: () => clock });
+});
+
+test('a logged-in page gets a 5-minute code for another device: once, never the token, and never without the token', async () => {
+  let clock = 1000;
+  await withApp(async ({ go, token, port }) => {
+    const cookie = `${cookieName(port)}=${token}`;
+    const ask = (headers = {}, body = {}) => go('/api/login/device', { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+    // Nobody without the token gets one: no cookie, a wrong one, another port's, a wrong Bearer, a GET.
+    for (const headers of [{}, { cookie: `${cookieName(port)}=nope` }, { cookie: `${cookieName(port + 1)}=${token}` }, { authorization: 'Bearer nope' }]) {
+      const res = await ask(headers);
+      assert.equal(res.status, 401, JSON.stringify(headers));
+      assert.ok(!(await res.text()).includes(token));
+    }
+    assert.equal((await go('/api/login/device', { headers: { cookie } })).status, 405);
+    // (A body naming the token as the code to replace changes nothing.)
+    assert.equal((await ask({}, { replaces: token })).status, 401);
+    const made = await (await ask({ cookie })).json();
+    assert.equal(made.ms, DEVICE_MS);
+    assert.equal(DEVICE_MS, 5 * 60000);
+    assert.match(made.code, /^[A-Za-z0-9_-]{20,}$/);
+    assert.notEqual(made.code, token);
+    assert.ok(!token.includes(made.code) && !made.code.includes(token));
+    // Still good after the command's minute, up to 5 minutes; then used once only.
+    clock += ONCE_MS + 1000;
+    const first = await go(`/?once=${made.code}`);
+    assert.equal(first.status, 303);
+    assert.equal(first.headers.get('location'), '/');
+    assert.ok(first.headers.get('set-cookie').startsWith(`${cookieName(port)}=${token};`));
+    assert.equal((await go(`/?once=${made.code}`)).status, 401);
+    // Too old after 5 minutes.
+    const late = (await (await ask({ cookie })).json()).code;
+    clock += DEVICE_MS + 1;
+    const tooLate = await go(`/p/x/?once=${late}`);
+    assert.equal(tooLate.status, 401);
+    assert.equal(tooLate.headers.get('set-cookie'), null);
+    assert.match(await tooLate.text(), /5 minutes from Settings/);
+    // A new code from the page replaces its earlier one.
+    const a = (await (await ask({ cookie })).json()).code;
+    const b = (await (await ask({ cookie }, { replaces: a })).json()).code;
+    assert.notEqual(a, b);
+    assert.equal((await go(`/?once=${a}`)).status, 401);
+    assert.equal((await go(`/?once=${b}`)).status, 303);
+    // The command's codes are still good for a minute only.
+    const cmd = (await (await go('/api/login/once', { method: 'POST', headers: { authorization: `Bearer ${token}` } })).json()).code;
+    clock += ONCE_MS + 1;
+    assert.equal((await go(`/?once=${cmd}`)).status, 401);
+  }, { now: () => clock });
+});
+
+test("a logged-in browser's cookie is set again when it loads a page, at most once a day", async () => {
+  await withApp(async ({ go, token, port }) => {
+    const page = { accept: 'text/html,application/xhtml+xml,*/*;q=0.8' };
+    const cookie = `${cookieName(port)}=${token}`;
+    // A page load without the marker: the cookie again, with a fresh 400-day Max-Age, and the day-long marker.
+    const res = await go('/p/x/', { headers: { ...page, cookie } });
+    assert.equal(res.status, 200);
+    const set = res.headers.getSetCookie();
+    assert.equal(set.length, 2, set.join(' | '));
+    assert.match(set[0], new RegExp(`^${cookieName(port)}=${token}; Path=/; Max-Age=${400 * 86400}; HttpOnly; SameSite=Strict$`));
+    assert.match(set[1], new RegExp(`^${freshName(port)}=1; Path=/; Max-Age=86400; HttpOnly; SameSite=Strict$`));
+    // Over https it stays Secure.
+    assert.match((await go('/', { headers: { ...page, cookie, 'x-forwarded-proto': 'https' } })).headers.getSetCookie()[0], /; Secure$/);
+    // With the marker (renewed within the day): nothing.
+    assert.deepEqual((await go('/p/x/', { headers: { ...page, cookie: `${cookie}; ${freshName(port)}=1` } })).headers.getSetCookie(), []);
+    // Not for API requests, other files, programs with a Bearer header, or a wrong cookie.
+    assert.deepEqual((await go('/api/secret', { headers: { ...page, cookie } })).headers.getSetCookie(), []);
+    assert.deepEqual((await go('/assets/app.js', { headers: { accept: '*/*', cookie } })).headers.getSetCookie(), []);
+    assert.deepEqual((await go('/', { headers: { ...page, authorization: `Bearer ${token}` } })).headers.getSetCookie(), []);
+    const wrong = await go('/', { headers: { ...page, cookie: `${cookieName(port)}=nope` } });
+    assert.equal(wrong.status, 401);
+    assert.deepEqual(wrong.headers.getSetCookie(), []);
+    // Logging in sets the marker too, so the next page load doesn't renew at once.
+    const login = await go(`/?token=${token}`);
+    assert.ok(login.headers.getSetCookie().some((c) => c.startsWith(`${freshName(port)}=1;`)));
+  });
+});
+
+test('the login page tells of the third way in: Settings → Log in another device on a logged-in browser', async () => {
+  await withApp(async ({ go }) => {
+    const page = await (await go('/api/login')).text();
+    assert.match(page, /already logged in, open Settings → Log in another device and scan the QR code/);
+  });
 });
 
 // ---- the command only hands the token to a copy that proves it is ours ---------------------------------------------

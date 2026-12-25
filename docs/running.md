@@ -21,7 +21,8 @@ Space says when `gh` is missing, and signs it in for you when it isn't.
 Branch Space only answers requests that carry the random token in `~/.branch-space/token` (only you can read it), so
 other accounts on the computer can't use it. The address `branch-space` prints ends in `?token=…`, and the browser keeps
 the token in a cookie once that address is opened. `--background` prints the same kind of address. A browser that
-doesn't have the token yet shows a login page where you paste it. For `curl` and scripts, send
+doesn't have the token yet shows a login page where you paste it, or log it in from Settings → App → Log in another
+device on a browser that has it (a QR code with a one-time code, see [On a phone](#on-a-phone)). For `curl` and scripts, send
 `Authorization: Bearer $(cat ~/.branch-space/token)`. See [Security](security.md#the-login-token).
 
 ## In the background and at login
@@ -69,8 +70,13 @@ their own are left alone. Nothing is pushed until you create a PR or press a **S
 ## On a phone
 
 The server only listens on `127.0.0.1`, so a phone needs a private tunnel or proxy to your computer. The phone's page
-asks for the login token once: paste the token from `~/.branch-space/token`, or the whole address `branch-space`
-printed. Whoever has the token and can reach the proxy can run commands on your computer. Once the page opens on your
+asks you to log in once. The easiest way is from a browser that is logged in already: Settings → App → **Log in another
+device** → **Show a login code**, then scan the QR code with the phone (or copy or share the link to it). If that
+browser uses `localhost`, first type the address the phone reaches your computer at, such as
+`https://<machine>.<tailnet>.ts.net` from `tailscale serve`; it is remembered in that browser. The code logs in one
+browser, once, within 5 minutes. Or paste the token from `~/.branch-space/token`, or the whole address `branch-space`
+printed. The phone then stays logged in as long as you use it at least once every 400 days. Whoever has the token and
+can reach the proxy can run commands on your computer. Once the page opens on your
 phone, **Add to Home Screen** gives it an icon. On Android it opens full-screen only over `https://`.
 
 `tailscale serve`, `ssh -L` and a proxy reached by IP address work as they are. If the phone's page says Branch Space

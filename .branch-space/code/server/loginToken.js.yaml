@@ -1,5 +1,5 @@
 description: >-
-  The login token that keeps other user accounts on the computer out: a random token in the home folder's `token` file (readable only by the person) that every request and live-updates connection must carry, as an HttpOnly SameSite=Strict cookie from the page or a Bearer header from programs. Also the small login page for a browser without it, and the one-time codes the `branch-space` command opens the browser with.
+  The login token that keeps other user accounts on the computer out: a random token in the home folder's `token` file (readable only by the person) that every request and live-updates connection must carry, as an HttpOnly SameSite=Strict cookie from the page or a Bearer header from programs. Also the small login page for a browser without it, the one-time codes the `branch-space` command opens the browser with (good for a minute) and those a logged-in page gets for another device (good for 5 minutes), and renewing the login cookie as it's used.
 notes: See docs/security.md (The login token) for the threat model.
 symbols:
   ensureToken:
@@ -18,11 +18,11 @@ symbols:
     description: "The token a request carries: a Bearer header, or the cookie of the server on that port (cookies aren't kept apart by port, so each port has its own name)."
     fingerprint: 1d29f577
   requireToken:
-    description: "The server's check that lets only requests with the token through, answering the rest with 401 (pages with the login page). An address with ?token= or a one-time ?once= code stores the cookie and goes on to the same address without it; it also answers the login page's own requests."
-    notes: Without the token only /api/hello, the login, the icons and the home-screen manifest are answered.
-    fingerprint: 103895ac
+    description: "The server's check that lets only requests with the token through, answering the rest with 401 (pages with the login page). An address with ?token= or a one-time ?once= code stores the cookie and goes on to the same address without it; it also answers the login page's own requests, makes one-time codes for the command (a minute) and for Settings → Log in another device (5 minutes, a new one replacing the page's earlier one), only for requests with the token, and renews a logged-in browser's cookie when it loads a page."
+    notes: Without the token only /api/hello, the login, the icons and the home-screen manifest are answered. One-time codes are random, used once, kept only in memory, and never the token.
+    fingerprint: a7e057b1
   loginPage:
-    description: "The page a browser without the token gets: says why a token is needed and the two ways in (the printed address, or `cat` of the token file with a copy button), and takes the token or the whole printed address; it checks first whether the cookie already works, as after a link from another site."
+    description: "The page a browser without the token gets: says why a token is needed and the three ways in (the printed address, `cat` of the token file with a copy button, or the QR code from Settings → Log in another device on a logged-in browser), and takes the token or the whole printed address; it checks first whether the cookie already works, as after a link from another site."
     fingerprint: 1adb0dce
   withToken:
     description: "A page's address with the token in it, as the `branch-space` command prints it."
@@ -30,3 +30,6 @@ symbols:
   upgradeLoggedIn:
     description: "Whether a live-updates connection carries the token."
     fingerprint: "45346536"
+  loginCookies:
+    description: "The cookies that log a browser in: the 400-day token cookie and a day-long marker that it was just set, so page loads renew it at most once a day."
+    fingerprint: 8028c1c7
