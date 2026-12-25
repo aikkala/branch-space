@@ -203,6 +203,9 @@ export function labelWidth(name, remote, state, { nameRow = false, chips = 0 } =
   return Math.max(main, ...labelSubTexts(name, remote, state).map((t) => textWidth(t, 11.5)));
 }
 
+/** How wide the small text under a branch's name is (px; 0 when there is none), for keeping PR lines off it. */
+export const labelSubWidth = (name, remote, state) => Math.max(0, ...labelSubTexts(name, remote, state).map((t) => textWidth(t, 11.5)));
+
 /**
  * About what the small text under a branch's name says (or null), for keeping PR badges off it: the longest of the
  * lines drawn there.

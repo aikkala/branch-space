@@ -453,7 +453,8 @@ test('without a comparison the PR line stays on the branch here', () => {
 });
 
 test("the layout keeps the stretch after GitHub's newer copy clear for the dashed line, not after the branch here", () => {
-  const wide = () => 400;
+  // (main's own label short, so the line curving off GitHub's copy's newest commit stays clear of it.)
+  const wide = (name) => (name === 'main' ? 40 : 400);
   const lay = (remoteVsLocal) => layout({ commits: behindCommits, branches: [{ name: 'main', sha: 'm2' }, { name: 'pr', sha: 'p1' }], remoteBranches: behindRemote,
     remoteVsLocal, defaultBranch: 'main', pullRequests: [{ branch: 'pr', base: 'main' }], labelWidth: wide });
   // GitHub's copy ends a column further right than the branch here, so its dashed line reaches one column further.
