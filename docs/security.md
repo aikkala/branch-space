@@ -22,12 +22,37 @@ folder), and made the first time Branch Space starts.
 
 - **The page.** The address `branch-space` prints ends in `?token=…`. Opening it stores the token in an `HttpOnly`,
   `SameSite=Strict` cookie (`Secure` too over https) and goes on to the same address without it. A browser without the
-  cookie (another browser, a phone) gets a login page that explains why and lists the ways in, any one of which will
-  do: scan the QR code from Settings → App → Log in another device on a browser that is logged in already, open the
-  printed address, or paste the token (`cat ~/.branch-space/token`, with a copy button) or that whole address.
+  cookie (another browser, a phone) gets a login page that explains why and shows a pairing code first (see below);
+  under "Or:" it lists the other ways in: scan the QR code from Settings → App → Log in another device on a browser
+  that is logged in already, open the printed address, or paste the token (`cat ~/.branch-space/token`, with a copy
+  button) or that whole address. Without JavaScript only the token form is there, as before.
 - **The browser the command opens** gets a one-time code (`?once=…`) instead of the token. Every account can see the
   command line a browser is started with, and the code works only once, within a minute.
-- **Log in another device.** A logged-in page can ask for a one-time code of its own (`POST /api/login/device`, which
+- **Logging a device in by its code** (pairing, like a TV or `gh auth login`; `server/pairLogin.js`). The login page
+  starts a request (`POST /api/login/pair`, no token needed) and gets two things back: a secret **id** (192 random
+  bits) that only this browser ever holds, and a short **code** such as `K7QF-2MX` (7 characters from an alphabet
+  without 0/O/1/I/L) that it shows large. The person types the code into Settings → App → Log in another device on a
+  browser that is logged in, sees which browser asked ("Chrome on Android, from 100.64.0.5, 20 s ago": browser and
+  system roughly from its User-Agent, the address it came from), and approves or denies it (`POST
+  /api/login/pair/lookup`, `…/approve`, `…/deny`, which need the token). The waiting page asks every 2 s
+  (`GET /api/login/pair/<id>`); once approved, that answer sets the login cookie, once, and the request is gone.
+  - **Why the id and the code are separate.** The code is short enough to type, so it could be guessed; the id can't
+    be. The code only *finds* a request to approve, and approving one logs in the browser that showed it, the only one
+    with its id. So guessing a code gets nobody in, and someone who sees the code on your screen can't use it either.
+    Only the id claims the cookie; the code never does.
+  - **Limits.** A request lasts 5 minutes (the page gets a new code by itself while its tab is shown; one approved in
+    its last seconds can still be claimed for 30 s). At most 20 are kept, the oldest going first, and one address may
+    start 10 a minute. After 5 wrong codes within a minute, codes are refused for a minute. Requests live only in the
+    server's memory. Approvals, denials and the wrong-code lock are written to the app log.
+  - **The address shown** is the connection's own, or, when the connection comes from a proxy on this computer
+    (`127.0.0.1`), the last one in `X-Forwarded-For` (the one that proxy saw). That is a hint only: a proxy can be told
+    anything further back. The id is in the polling URL's path, so a proxy that logs URLs logs it; it is good once and
+    for minutes only.
+  - **What it protects against, and what it doesn't.** Approve only a code you see on your own device's screen: whoever
+    shows you a code (on a call, in a message) gets logged in if you approve it, which is why the confirmation shows the
+    browser and address first. The routes are behind the request guard like everything else (Host and Origin checks),
+    so another web site can't approve a code from your logged-in browser.
+- **Log in another device with a QR code.** A logged-in page can ask for a one-time code of its own (`POST /api/login/device`, which
   needs the token like any other request, so nobody without it can get one). Settings shows `<public address>/?once=<code>`
   (see [Phones and proxies](#phones-and-proxies)) as a QR code and as a link to copy or share. Such a code is random, never the token, logs in one browser once, and is
   good for 5 minutes (scanning takes longer than the command's hand-off); a new code from the same page replaces the
@@ -42,8 +67,8 @@ folder), and made the first time Branch Space starts.
   random challenge and checks the answer, which is tied to the port. A program another account runs on 3001 (when
   Branch Space isn't running there) therefore never gets the token.
 - **Without the token** the server answers only `/api/hello` (that Branch Space runs here and which folder it uses, but
-  not the projects), the icons and the home-screen manifest (without a project name), and the login page. Everything
-  else gets `401`.
+  not the projects), the icons and the home-screen manifest (without a project name), the login page, and starting and
+  polling a pairing request (`POST /api/login/pair`, `GET /api/login/pair/<id>`). Everything else gets `401`.
 
 To log every browser out, write a new token into the file (or delete it and restart Branch Space). The server reads the
 file again when it changes. A test copy (`--home`) has its own token in its own folder.
@@ -76,14 +101,16 @@ it: no path, query or user name; read again when it changes, and not set by defa
 Log in another device → **Change**, or write the file yourself. It does three things:
 
 - Its host is answered to as if it were listed in `allowed-hosts` (see below), so the proxy needs no further setup here.
-- **Log in another device** makes its link on it (without one, on the address of the page you are looking at, unless
-  that is `localhost`: then the page asks for it first).
+- **Log in another device → Or show a QR code** makes its link on it (without one, on the address of the page you are
+  looking at, unless that is `localhost`: then the page asks for it first). Logging in by a code doesn't need it: the
+  waiting page asks the address it is already on.
 - Starting (`branch-space`, `--background`, the server's own first line) prints the login link on it, labelled, next to
   the one on `127.0.0.1`.
 
-The phone logs in once. The easiest way: on a browser that is logged in already, open Settings → App → Log in
-another device → **Show a login code** and scan the QR code with the phone. It holds a one-time code, not the
-token, good for one login within 5 minutes. Or open the login page and paste the token, or the whole address
+The phone logs in once. The easiest way: the phone's login page shows a code; on a browser that is logged in already,
+open Settings → App → Log in another device, type the code in, check which browser asked, and **Approve**. Or, under it,
+**Or show a QR code** and scan it with the phone: it holds a one-time code, not the token, good for one login within 5
+minutes. Or open the login page and paste the token, or the whole address
 `branch-space` printed (a password manager can keep it). The cookie lasts 400 days and is renewed whenever the phone
 opens the page (at most once a day), so a phone in use stays logged in.
 

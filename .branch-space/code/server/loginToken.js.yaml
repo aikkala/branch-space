@@ -1,5 +1,5 @@
 description: >-
-  The login token that keeps other user accounts on the computer out: a random token in the home folder's `token` file (readable only by the person) that every request and live-updates connection must carry, as an HttpOnly SameSite=Strict cookie from the page or a Bearer header from programs. Also the small login page for a browser without it, the one-time codes the `branch-space` command opens the browser with (good for a minute) and those a logged-in page gets for another device (good for 5 minutes), and renewing the login cookie as it's used.
+  The login token that keeps other user accounts on the computer out: a random token in the home folder's `token` file (readable only by the person) that every request and live-updates connection must carry, as an HttpOnly SameSite=Strict cookie from the page or a Bearer header from programs. Also the small login page for a browser without it (which logs in by a pairing code first, see pairLogin.js), the routes for that pairing, the one-time codes the `branch-space` command opens the browser with (good for a minute) and those a logged-in page gets for another device (good for 5 minutes), and renewing the login cookie as it's used.
 notes: See docs/security.md (The login token) for the threat model.
 symbols:
   ensureToken:
@@ -18,11 +18,11 @@ symbols:
     description: "The token a request carries: a Bearer header, or the cookie of the server on that port (cookies aren't kept apart by port, so each port has its own name)."
     fingerprint: 1d29f577
   requireToken:
-    description: "The server's check that lets only requests with the token through, answering the rest with 401 (pages with the login page). An address with ?token= or a one-time ?once= code stores the cookie and goes on to the same address without it; it also answers the login page's own requests, makes one-time codes for the command (a minute) and for Settings → App → Log in another device (5 minutes, a new one replacing the page's earlier one; the page can ask whether such a code was used), only for requests with the token, and renews a logged-in browser's cookie when it loads a page."
-    notes: Without the token only /api/hello, the login, the icons and the home-screen manifest are answered. One-time codes are random, used once, kept only in memory, and never the token.
-    fingerprint: 77ddb992
+    description: "The server's check that lets only requests with the token through, answering the rest with 401 (pages with the login page). An address with ?token= or a one-time ?once= code stores the cookie and goes on to the same address without it; it also answers the login page's own requests, the pairing routes under /api/login/pair (starting and polling without the token, looking up, approving and denying with it), makes one-time codes for the command (a minute) and for Settings → App → Log in another device (5 minutes, a new one replacing the page's earlier one; the page can ask whether such a code was used), only for requests with the token, and renews a logged-in browser's cookie when it loads a page."
+    notes: Without the token only /api/hello, the login, starting and polling a pairing request, the icons and the home-screen manifest are answered. One-time codes are random, used once, kept only in memory, and never the token.
+    fingerprint: 5c298201
   loginPage:
-    description: "The page a browser without the token gets: says why a token is needed and lists \"Any one of these\" ways in (the QR code from Settings → App → Log in another device on a logged-in browser first, then the printed address, then `cat` of the token file with a copy button), and takes the token or the whole printed address; it checks first whether the cookie already works, as after a link from another site."
+    description: "The page a browser without the token gets: says why a token is needed, then shows a pairing code large (\"Log in with this code\", to enter in Settings → App → Log in another device on a logged-in browser), which it asks for, polls, renews when it runs out while the tab is shown, and leaves for the app once approved. Under \"Or:\" the other ways (the QR code, the printed address, `cat` of the token file with a copy button), and it takes the token or the whole printed address, also without JavaScript; it checks first whether the cookie already works, as after a link from another site."
     fingerprint: 1adb0dce
   withToken:
     description: "A page's address with the token in it, as the `branch-space` command prints it."
@@ -30,6 +30,9 @@ symbols:
   upgradeLoggedIn:
     description: "Whether a live-updates connection carries the token."
     fingerprint: "45346536"
+  pairRoute:
+    description: "The routes for logging a device in by its code: starting a request, the waiting browser's polling (which sets the login cookie once it was approved), and looking up, approving and denying a code for a logged-in browser. Everything under /api/login/pair ends here, so nothing past it is reached without the token."
+    fingerprint: 393ff420
   loginCookies:
     description: "The cookies that log a browser in: the 400-day token cookie and a day-long marker that it was just set, so page loads renew it at most once a day."
     fingerprint: 8028c1c7
