@@ -1,0 +1,25 @@
+description: >-
+  Branch Space's public address: the address other devices reach it at through a reverse proxy or tunnel, kept as one line in the home folder's public-url file (not set by default), checked, read again when it changes, set from Settings → App → Log in another device, and printed with the login link.
+notes: Its host is answered to as if it were in allowed-hosts (see requestGuard.js). See docs/security.md (Phones and proxies).
+symbols:
+  checkPublicUrl:
+    description: "A typed public address as an origin (http or https, a port kept, no path, query or user name), nothing for empty text, or what is wrong with it."
+    fingerprint: bdee0609
+  readPublicUrlText:
+    description: "The address in a public-url file's text: its first line that isn't blank or a comment, or nothing when it isn't a valid address."
+    fingerprint: 5c2c0634
+  readPublicUrl:
+    description: "The public address in a home folder's public-url file, or nothing."
+    fingerprint: "2499e124"
+  writePublicUrl:
+    description: "Keeps the public address in the home folder's file all at once, removing the file for an empty one."
+    fingerprint: 8ee662bc
+  publicUrlFrom:
+    description: "The server's reader of the public address: read again whenever the file changes, also giving its host."
+    fingerprint: 1b41e663
+  loginLinks:
+    description: "The login links to print, each with the token: the one on this computer and, when a public address is set, the one on it."
+    fingerprint: ea18ba51
+  loginLines:
+    description: "The lines saying where to log in: just the link when there is no public address, else both, each said to be which."
+    fingerprint: 92217a96

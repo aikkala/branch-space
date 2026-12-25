@@ -2,7 +2,7 @@
 // login link and its QR code.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { deviceLink, isLocalAddress, loadAddress, normalAddress, QUIET, qrPath, saveAddress, timeLeft } from '../web/src/deviceLogin.js';
+import { addressFor, checkAddress, deviceLink, isLocalAddress, oldAddress, QUIET, qrPath, timeLeft } from '../web/src/deviceLogin.js';
 import { apiUrl } from '../web/src/api.js';
 
 test('addresses only this computer can open are told apart from ones a phone can reach', () => {
@@ -15,15 +15,32 @@ test('addresses only this computer can open are told apart from ones a phone can
 });
 
 test('a typed address becomes an origin, with https:// for a name and http:// for an IP address or a port', () => {
-  assert.equal(normalAddress('https://box.tail1234.ts.net/'), 'https://box.tail1234.ts.net');
-  assert.equal(normalAddress('  box.tail1234.ts.net  '), 'https://box.tail1234.ts.net');
-  assert.equal(normalAddress('box.tail1234.ts.net/p/demo/?x=1'), 'https://box.tail1234.ts.net');
-  assert.equal(normalAddress('192.168.1.20:3001'), 'http://192.168.1.20:3001');
-  assert.equal(normalAddress('myhost:3001'), 'http://myhost:3001');
-  assert.equal(normalAddress('http://192.168.1.20:3001/anything'), 'http://192.168.1.20:3001');
-  for (const bad of ['', '   ', null, 'ftp://example.com', 'javascript:alert(1)', 'https://user:pw@example.com', 'http://']) {
-    assert.equal(normalAddress(bad), null, String(bad));
+  assert.deepEqual(checkAddress('https://box.tail1234.ts.net/'), { url: 'https://box.tail1234.ts.net' });
+  assert.deepEqual(checkAddress('  box.tail1234.ts.net  '), { url: 'https://box.tail1234.ts.net' });
+  assert.deepEqual(checkAddress('192.168.1.20:3001'), { url: 'http://192.168.1.20:3001' });
+  assert.deepEqual(checkAddress('myhost:3001'), { url: 'http://myhost:3001' });
+  assert.deepEqual(checkAddress('HTTPS://BS.Example.org'), { url: 'https://bs.example.org' });
+  // Empty means no address.
+  for (const none of ['', '   ', null, undefined]) assert.deepEqual(checkAddress(none), { url: null }, String(none));
+});
+
+test('an address with a path, query or login, or that is no web address, says what is wrong instead of being cut short', () => {
+  for (const bad of [
+    'box.tail1234.ts.net/p/demo/?x=1', 'http://192.168.1.20:3001/anything', 'https://example.org/?x=1', 'https://example.org#top',
+    'https://user:pw@example.com', 'https://example.org?x=1',
+  ]) {
+    assert.match(checkAddress(bad).error, /only the address/, bad);
   }
+  for (const bad of ['ftp://example.com', 'javascript:alert(1)']) assert.match(checkAddress(bad).error, /web address/, bad);
+  assert.ok(checkAddress('http://').error);
+});
+
+test('the address a link is made on: the public address, else the page\'s own unless that only opens on this computer', () => {
+  assert.equal(addressFor('https://bs.example.org', 'http://localhost:3001'), 'https://bs.example.org');
+  assert.equal(addressFor('https://bs.example.org', 'https://box.tail1234.ts.net'), 'https://bs.example.org');
+  assert.equal(addressFor(null, 'https://box.tail1234.ts.net'), 'https://box.tail1234.ts.net');
+  assert.equal(addressFor(null, 'http://192.168.1.20:3001'), 'http://192.168.1.20:3001');
+  for (const local of ['http://localhost:3001', 'http://127.0.0.1:3001', 'http://[::1]:3001']) assert.equal(addressFor(null, local), null, local);
 });
 
 test('the link is the address with the one-time code, and the time left counts down in minutes and seconds', () => {
@@ -35,18 +52,17 @@ test('the link is the address with the one-time code, and the time left counts d
   assert.equal(timeLeft(-5000), '0:00');
 });
 
-test('the typed address is kept in this browser, and an empty one forgotten', () => {
-  const kept = new Map();
+test('an address an earlier version kept in this browser is found once and then forgotten', () => {
+  const kept = new Map([['branch-space-device-address', 'https://box.tail1234.ts.net']]);
   const storage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: (k) => kept.delete(k) };
-  assert.equal(loadAddress(storage), '');
-  saveAddress('  https://box.tail1234.ts.net ', storage);
-  assert.equal(loadAddress(storage), 'https://box.tail1234.ts.net');
-  saveAddress('', storage);
-  assert.equal(loadAddress(storage), '');
+  const old = oldAddress(storage);
+  assert.equal(old.typed, 'https://box.tail1234.ts.net');
+  old.forget();
   assert.equal(kept.size, 0);
-  const broken = { getItem: () => { throw new Error('denied'); }, setItem: () => { throw new Error('denied'); } };
-  assert.equal(loadAddress(broken), '');
-  assert.doesNotThrow(() => saveAddress('x', broken));
+  assert.equal(oldAddress(storage).typed, '');
+  const broken = { getItem: () => { throw new Error('denied'); }, removeItem: () => { throw new Error('denied'); } };
+  assert.equal(oldAddress(broken).typed, '');
+  assert.doesNotThrow(() => oldAddress(broken).forget());
 });
 
 test('the QR code has its finder patterns and a quiet zone of 4 modules on every side', () => {
@@ -78,4 +94,8 @@ test('the QR code has its finder patterns and a quiet zone of 4 modules on every
 test("the page asks the app for a code, not its project's routes", () => {
   assert.equal(apiUrl('/api/login/device', 'demo'), '/api/login/device');
   assert.equal(apiUrl('/api/login-start', 'demo'), '/api/login-start');
+});
+
+test('the page asks the app for the public address, not its project\'s routes', () => {
+  assert.equal(apiUrl('/api/public-url', 'demo'), '/api/public-url');
 });

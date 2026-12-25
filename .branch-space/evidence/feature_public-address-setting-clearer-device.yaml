@@ -1,0 +1,53 @@
+done:
+  - An optional public address is kept as one line in <home>/public-url, read again when it changes, validated (http(s) origin only, normalised, empty = not set) and set from Settings → App → Log in another device (its only place in the UI)
+  - The startup line, --background and the branch-space command also print the login link on the public address, labelled, next to the 127.0.0.1 one
+  - The request guard answers the public address's host as if it were in allowed-hosts, and allowed-hosts still works
+  - Log in another device is redesigned (one primary button, QR code first with countdown, Copy link / Share…, quiet "Opens at … · Change" line, field opens by itself with a warning on localhost, per-browser address migrated once)
+  - The login page lists "Any one of these:" as bullets with the device option first, and the path "Settings → App → Log in another device" is right everywhere
+  - docs/security.md and docs/running.md document the public address, the device login, the internet-proxy warning and nginx and Caddy examples with basic auth
+  - The phone tour has the redesigned section and the login page; Code Space descriptions are updated; tests, lint and build pass
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The public address is validated (http(s) origin only, no path, query or credentials), saved normalised in <home>/public-url, read again when the file changes, and set or cleared through GET/POST /api/public-url
+    done: [1]
+    files: [server/publicUrl.js, server/publicUrlRoutes.js, server/index.js, web/src/api.js]
+    evidence:
+      - { kind: test, what: Validation, file read/write, re-reading and the routes, test: server/publicUrl.test.js }
+      - { kind: test, what: Set from the page on a real server, answered at once, and cleared again, test: server/crossSiteRequests.test.js }
+  - claim: The startup line, the --background message and the branch-space command print the public login link next to the 127.0.0.1 one, each said apart; nothing changes when no public address is set
+    done: [2]
+    files: [server/index.js, server/background.js, bin/branch-space.js, server/publicUrl.js]
+    evidence:
+      - { kind: test, what: Both links printed by a real --background start, the server's own line, and the already-running message, test: server/background.test.js }
+      - { kind: test, what: Link lines with and without a public address, test: server/publicUrl.test.js }
+  - claim: The public address's host is allowed by the request guard like an allowed-hosts line (also for the live-updates socket), and allowed-hosts keeps working
+    done: [3]
+    files: [server/requestGuard.js]
+    evidence:
+      - { kind: test, what: Guard unit tests for names, ports, subdomains, invalid file and both files together, test: server/requestGuard.test.js }
+      - { kind: test, what: A real server answers the name after it is set, refuses others, and closes again when cleared, test: server/crossSiteRequests.test.js }
+  - claim: Log in another device shows one primary button, then the QR code with the countdown and Copy link / Share…, a quiet address line with Change, and a field that opens by itself with a warning on localhost; the per-browser address moves to the public address once
+    done: [4]
+    files: [web/src/DeviceLogin.jsx, web/src/deviceLogin.js, web/src/styles.css, scripts/phone-tour.mjs]
+    evidence:
+      - { kind: test, what: Address checking, which address a link uses, migration of the old stored address, test: server/deviceLogin.test.js }
+      - { kind: picture, what: Localhost page - the address field opens by itself with a warning and the code waits, file: device-needs-address.png }
+      - { kind: picture, what: After saving an address and getting a code - QR, countdown, buttons, link, "Opens at … Change", file: device-code.png }
+      - { kind: command, what: Phone tour for these screens at phone sizes, command: "npm run phone-tour -- --out .branch-space-run/tour --only settings-app-device,settings-app-device-code,login-page --phone-only", expect: Phone tour passed }
+  - claim: The login page says "Any one of these:" with a bulleted list (device option first, then the printed link, then the pasted token), and the path Settings → App → Log in another device is right everywhere
+    done: [5]
+    files: [server/loginToken.js, server/loginToken.test.js, .branch-space/code/server/loginToken.js.yaml]
+    evidence:
+      - { kind: test, what: Wording, order and the used-code message, test: server/loginToken.test.js }
+      - { kind: picture, what: The login page on a phone, file: login-page.png }
+  - claim: The docs describe the public address, the device login and the risks of an internet-reachable proxy (token is the only protection; basic auth/SSO, IP allowlist, VPN; HTTPS and X-Forwarded-Proto), with nginx and Caddy examples
+    done: [6]
+    files: [docs/security.md, docs/running.md]
+    evidence:
+      - { kind: command, what: The sections exist, command: "grep -c 'X-Forwarded-Proto' docs/security.md docs/running.md", expect: docs/security.md }
+  - claim: Code Space descriptions and the system map match the code
+    done: [7]
+    files: [.branch-space/]
+    evidence:
+      - { kind: command, what: No description of the changed code is flagged, command: "node bin/branch-space.js map status | grep -c 'publicUrl\\|DeviceLogin\\|deviceLogin\\|requestGuard' || true" }
+      - { kind: text, what: Full suite, text: "npm test: 2710 tests, 2704 pass, 0 fail; npm run lint and npx vite build clean" }

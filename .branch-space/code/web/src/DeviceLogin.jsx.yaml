@@ -2,5 +2,5 @@ description: >-
   Settings → App → "Log in another device": a browser that is logged in already logs in a phone or another browser without the token being typed or shown, with a one-time code from the server shown as a QR code and a link.
 symbols:
   DeviceLoginSection:
-    description: "The card: a button that gets a fresh one-time code (5 minutes, one login; a new one replaces the last), the address the other device uses (the page's own unless typed, warning when it is localhost, remembered in this browser), and then the QR code, always dark on white, the link with Copy and Share, and the time left, offering a new code once it runs out."
-    fingerprint: ac1b727e
+    description: "The card: one button that gets a fresh one-time code (5 minutes, one login; a new one replaces the last), then a large QR code (always dark on white) with the time left and Copy link, Share… and New code; when it runs out the button is \"Get a new code\". A quiet line says which address the link opens at (the app-wide public address, else the page's own unless that is localhost) with Change, which opens the field for it; with no usable address the field opens by itself with a warning and the code waits. Moves an address an older version kept in this browser to the public address once."
+    fingerprint: f8f3d491

@@ -1,9 +1,11 @@
 import qrcode from 'qrcode-generator';
 
-// Settings → App → "Log in another device" (DeviceLogin.jsx): the address the other device uses for this computer, the
-// one-time login link (<address>/?once=<code>, see server/loginToken.js) and its QR code. Kept apart from the component
-// so the tests can run it in Node.
+// Settings → App → "Log in another device" (DeviceLogin.jsx): the address the other device uses for this computer (the
+// public address, see server/publicUrl.js, or else the one this page was opened at), the one-time login link
+// (<address>/?once=<code>, see server/loginToken.js) and its QR code. Kept apart from the component so the tests can run
+// it in Node.
 
+// Where an earlier version kept the typed address, in this browser only (see oldAddress).
 const KEY = 'branch-space-device-address';
 
 /** Whether `origin` is an address only this computer can open (localhost, 127.x.x.x, [::1], 0.0.0.0). */
@@ -18,25 +20,34 @@ export function isLocalAddress(origin) {
 }
 
 /**
- * The address the person typed for the other device, as an origin (scheme, host and port, no path), or null when it
- * isn't one. Without a scheme: http:// for an IP address, localhost or a given port, else https:// (as `tailscale
- * serve` gives).
+ * What the person typed for the public address, as an origin (scheme, host and port, nothing after it): `{ url }`, or
+ * `{ error }` saying what is wrong. Without a scheme: http:// for an IP address, localhost or a given port, else https://
+ * (as `tailscale serve` gives). An empty text is `{ url: null }` (no address). The same rule as the server's
+ * (server/publicUrl.js), which has the last word.
  */
-export function normalAddress(typed) {
+export function checkAddress(typed) {
   let s = String(typed ?? '').trim();
-  if (!s) return null;
+  if (!s) return { url: null };
   if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(s)) {
     const host = s.split(/[/?#]/)[0];
     const plain = /^(\d+\.\d+\.\d+\.\d+|localhost|\[[0-9a-f:]+\])(:\d+)?$/i.test(host) || /:\d+$/.test(host);
     s = `${plain ? 'http' : 'https'}://${s}`;
   }
+  if (!/^https?:\/\//i.test(s)) return { error: 'Use a web address: https://… or http://…' };
+  if (!/^https?:\/\/[^/?#@\s\\]+\/?$/i.test(s)) return { error: 'Give only the address, without a path, query or user name: for example https://bs.example.org.' };
   try {
     const u = new URL(s);
-    if ((u.protocol !== 'http:' && u.protocol !== 'https:') || !u.hostname || u.username || u.password) return null;
-    return u.origin;
+    if (!u.hostname) throw new Error('no host');
+    return { url: u.origin };
   } catch {
-    return null;
+    return { error: 'That isn’t a web address.' };
   }
+}
+
+/** The address the other device opens: the public address when one is set, else this page's own `here`, unless only this computer can open that (then null: an address has to be given). */
+export function addressFor(publicUrl, here) {
+  if (publicUrl) return publicUrl;
+  return here && !isLocalAddress(here) ? here : null;
 }
 
 /** The link that logs another browser in once: `<address>/?once=<code>`. */
@@ -48,23 +59,27 @@ export function timeLeft(ms) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-/** The address typed for the other device, kept in this browser ('' when none). */
-export function loadAddress(storage = globalThis.localStorage) {
+/**
+ * The address an earlier version kept in this browser (it is now the app-wide public address): `{ typed }` and, with it,
+ * `forget()` to remove it. `typed` is '' when there is none.
+ */
+export function oldAddress(storage = globalThis.localStorage) {
+  let typed = '';
   try {
-    return storage?.getItem(KEY) ?? '';
+    typed = storage?.getItem(KEY) ?? '';
   } catch {
-    return '';
+    /* private mode */
   }
-}
-
-/** Keep the typed address in this browser (an empty one is forgotten). */
-export function saveAddress(text, storage = globalThis.localStorage) {
-  try {
-    if (String(text ?? '').trim()) storage?.setItem(KEY, String(text).trim());
-    else storage?.removeItem(KEY);
-  } catch {
-    /* private mode: just not kept */
-  }
+  return {
+    typed,
+    forget() {
+      try {
+        storage?.removeItem(KEY);
+      } catch {
+        /* nothing to forget */
+      }
+    },
+  };
 }
 
 /** The quiet zone around a QR code, in modules (the standard asks for 4). */

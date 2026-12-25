@@ -189,7 +189,7 @@ export function withoutToken(originalUrl) {
 /** How long a one-time code for opening the browser stays good. */
 export const ONCE_MS = 60000;
 
-/** How long a one-time code from Settings → Log in another device stays good: scanning a QR code takes longer. */
+/** How long a one-time code from Settings → App → Log in another device stays good: scanning a QR code takes longer. */
 export const DEVICE_MS = 5 * 60000;
 
 /** The token in pasted text: a bare token, or an address with ?token=… in it. */
@@ -230,12 +230,12 @@ export function loginPage({ file, wrong = false, used = false }) {
   main { max-width: 30rem; margin: 1.5rem; padding: 1.5rem; border-radius: 12px; background: rgba(255,255,255,0.05); }
   h1 { font-size: 1.2rem; margin: 0 0 0.75rem; }
   p { line-height: 1.45; margin: 0 0 0.75rem; }
-  ol { line-height: 1.45; margin: 0 0 1rem; padding-left: 1.4rem; }
+  ul { line-height: 1.45; margin: 0 0 1rem; padding-left: 1.4rem; }
   li { margin: 0 0 0.6rem; }
   code { font-size: 0.95em; word-break: break-all; }
   .cmd { display: flex; align-items: center; gap: 0.5rem; margin: 0.4rem 0; padding: 0.35rem 0.35rem 0.35rem 0.6rem; border-radius: 6px; background: rgba(255,255,255,0.07); }
   .cmd code { flex: 1 1 auto; min-width: 0; }
-  .cmd button { flex: none; padding: 0.2rem 0.6rem; font-size: 0.85rem; background: #3a4470; }
+  .cmd button { flex: none; padding: 0.45rem 0.8rem; font-size: 0.9rem; background: #3a4470; }
   form { display: flex; gap: 0.5rem; flex-wrap: wrap; }
   input { flex: 1 1 14rem; padding: 0.5rem; font: inherit; border-radius: 6px; border: 1px solid #4a5270; background: #121933; color: inherit; }
   button { padding: 0.5rem 1rem; font: inherit; border-radius: 6px; border: 0; background: #5b7cfa; color: #fff; cursor: pointer; }
@@ -254,15 +254,16 @@ export function loginPage({ file, wrong = false, used = false }) {
 <main>
   <h1>Log in to Branch Space</h1>
   <p>Only browsers that know this computer's Branch Space token can use it, so other programs and other accounts on the computer can't drive Claude through it.</p>
-  <ol>
+  <p>Any one of these:</p>
+  <ul>
+    <li>On a browser that's already logged in, open Settings → App → Log in another device and scan the QR code (or open its link here).</li>
     <li>Open the link the <code>branch-space</code> command printed in the terminal (it ends in <code>?token=…</code>).</li>
-    <li>Or paste the token. Run this on the computer Branch Space runs on, and paste what it prints:
+    <li>Paste the token below. Run this on the computer Branch Space runs on, and paste what it prints:
       <span class="cmd"><code id="cmd">${escapeHtml(`cat ${shownFile(file)}`)}</code><button type="button" id="copy" hidden>Copy</button></span>
     </li>
-    <li>Or, on a browser that's already logged in, open Settings → Log in another device and scan the QR code (or open its link here).</li>
-  </ol>
+  </ul>
   <p class="wrong" id="wrong"${wrong ? '' : ' hidden'}>That isn't this Branch Space's token (it may have been changed). Try the address it printed last.</p>
-  <p class="wrong"${used ? '' : ' hidden'}>This link logs in only once, and only for a short while (a minute from the command, 5 minutes from Settings → Log in another device). It was used already or is too old.</p>
+  <p class="wrong"${used ? '' : ' hidden'}>This link logs in only once, and only for a short while (a minute from the command, 5 minutes from Settings → App → Log in another device). It was used already or is too old.</p>
   <form id="login">
     <input type="text" name="username" value="branch-space" autocomplete="username" hidden>
     <input id="token" type="password" name="token" autocomplete="current-password" placeholder="Token, or the whole address" aria-label="Login token" required autofocus>
@@ -307,7 +308,7 @@ const NEEDS_TOKEN = 'Log in to Branch Space: open the address the branch-space c
  * `req.loggedIn`. Also answers the login itself: GET /api/login (the login page), GET /api/login/check, POST /api/login
  * { token }, POST /api/login/once (with the token): { code }, good for one login within ONCE_MS, and POST
  * /api/login/device { replaces? } (with the token, as the page's cookie): { code, ms }, good for one login within
- * DEVICE_MS, for Settings → Log in another device (`replaces`: the page's earlier code, which stops working). A logged-in
+ * DEVICE_MS, for Settings → App → Log in another device (`replaces`: the page's earlier code, which stops working). A logged-in
  * browser's cookie is set again (with a fresh Max-Age) when it loads a page, at most once a day (see renewCookies).
  *
  * (The `branch-space` command opens the browser with a one-time code rather than the token: what a program is started

@@ -14,7 +14,8 @@ import readline from 'node:readline';
 import { appendLog, logFile, readLog } from './appLog.js';
 import { sameHome } from './home.js';
 import { allUnder, listProcesses } from './stopApp.js';
-import { readToken, withToken } from './loginToken.js';
+import { readToken } from './loginToken.js';
+import { loginLines, loginLinks, readPublicUrl } from './publicUrl.js';
 import { findRunning, hello, PORT_SPAN, readNote, STARTING_NOTE, stillRuns, tokenHeaders, urlFor } from './running.js';
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -116,8 +117,13 @@ export async function startApart(cmd, args, { env = process.env, home, log = log
 
 /** What to say once Branch Space runs in the background: its address with the login token of `home` (see loginToken.js). */
 export function startedText({ name = 'Branch Space', port, home, testCopy }) {
+  const links = loginLinks({ local: `${urlFor(port)}/`, publicUrl: home ? readPublicUrl(home) : null, token: home ? readToken(home) : null });
+  // (With a public address, both links, each said to be which: the one on this computer first.)
+  const where = links.public
+    ? `${name} is running in the background:\n${loginLines({ links, first: '  ', rest: '  ' }).join('\n')}`
+    : `${name} is running in the background: ${links.local}`;
   return [
-    `${name} is running in the background: ${withToken(`${urlFor(port)}/`, home ? readToken(home) : null)}`,
+    where,
     'You can close this terminal.',
     `To stop it, run: ${stopHint({ home, testCopy })}`,
   ].join('\n');
