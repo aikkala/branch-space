@@ -1,0 +1,5 @@
+description: >
+  Tests for `branch-space --uninstall`, using a made-up home folder, temporary project repos, a stand-in for systemctl
+  and npm's global folder, and a stand-in for stopping the app. They check the order of the steps, refusing without a
+  TTY, the warnings about lost work, that worktrees are pruned with every branch kept, and that a --home test copy
+  leaves the real login starter and command link alone.

@@ -66,6 +66,7 @@ while Claude works on it. Click it to follow along, chat about it, review it or 
 
 `branch-space --help` lists every option. [Running Branch Space](docs/running.md) covers starting at login, separate
 test copies and environment variables.
+To remove it again, run `branch-space --uninstall` (see [Uninstalling](docs/running.md#uninstalling)).
 
 ## Customise
 
