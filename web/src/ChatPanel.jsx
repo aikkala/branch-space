@@ -325,7 +325,7 @@ function ChatPanelBody({ open, branch, chats, archive = [], chatSettings = null,
   const frame = chatFrame({ box, full, liveBox, phone, area, belowBar });
   const frameStyle = stack.style ? { ...frame.style, ...stack.style } : frame.style;
 
-  if (!branch) return <aside className={`chat${frame.className} closed`} ref={panelRef} style={frameStyle} aria-hidden="true" />;
+  if (!branch) return <aside className={`chat${frame.className} closed`} ref={panelRef} style={frameStyle} aria-hidden="true" inert="" />;
 
   // (An approved command runs on its card here; its number, "Command 2", as Claude is told it.)
   const numbers = commandNumbers(messages);
@@ -570,7 +570,7 @@ function ChatPanelBody({ open, branch, chats, archive = [], chatSettings = null,
   );
 
   return (
-    <aside className={`chat${frame.className}${open ? '' : ' closed'}${minimised ? ' minimised' : ''}${dragging ? ' dragging' : ''}`} ref={panelRef} style={frameStyle} aria-hidden={open ? undefined : 'true'} {...stack.handlers}>
+    <aside className={`chat${frame.className}${open ? '' : ' closed'}${minimised ? ' minimised' : ''}${dragging ? ' dragging' : ''}`} ref={panelRef} style={frameStyle} aria-hidden={open ? undefined : 'true'} inert={open ? undefined : ''} {...stack.handlers}>
       <div
         className="chat-head"
         onPointerDown={(e) => startDrag(e)}
