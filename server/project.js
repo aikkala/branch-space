@@ -43,6 +43,7 @@ import { removalFiles, removalInfo, removeBranchWith, stopClaudeFirst } from './
 import { isRemoteUrl, displayUrl, scrubCredentials, repoNameFromUrl, cloneDirFor, ensureClone, syncFromRemote, fetchRemoteBranches, hasOrigin } from './remote.js';
 import { Links, linkedCheckout } from './links.js';
 import { LinkSuggestions } from './linkSuggest.js';
+import { SetupCard, hasHistory, mainLineHasBranchSpaceWork } from './setupCard.js';
 import { changeSkipFolders, readSkipFolders, saveSkipFolders, skipFolderRows, removedDefaults } from './skipFolders.js';
 import { bringAlongOptions, bringAlongState, linkedBringAlong, readBringAlong, saveBringAlong, saveLinkedBringAlong } from './bringAlong.js';
 import { cleanChoices, choicesFor, depStatus, finishedHere, madeForState, ownFolder, prTagsFor, projectNamed, setTagsOn, tagsOn } from './deps.js';
@@ -677,6 +678,8 @@ export async function openProject(repoArg, opts = {}) {
       madeFor: await madeForHere(branches.map((b) => b.name), { branches, main: defaultBranch, finished }).catch(() => ({})),
       // Whether Branch Space tags go into commits and PRs (Settings → Project).
       branchSpaceTags: jobs.tagsOn,
+      // Whether the "Set up this project" card shows (the first time the project is opened, until dismissed).
+      setupCard: await setupCard.show().catch(() => false),
       // Branches with results kept from their temporary folders (see outputs.js): the panel lists them.
       outputs: Object.fromEntries(branches.filter((b) => hasOutputs(dataDir, b.name)).map((b) => [b.name, true])),
       // Branches with their own extra packages in an overlay environment (see branchEnvs.js): the panel lists them.
@@ -849,6 +852,23 @@ export async function openProject(repoArg, opts = {}) {
     saveLinkedBringAlong(dataDir, p, req.body.items);
     res.json(await linkedBringAlongReply(p));
   }));
+
+  // The "Set up this project" card (see setupCard.js): shown the first time a project is opened, until dismissed. A
+  // project with tasks, jobs (Claude's or the Console's) or Branch Space work in its main line counts as set up already.
+  const setupCard = new SetupCard(dataDir, {
+    history: async () => hasHistory({
+      tasks: tasks.tasks.length,
+      // Claude's jobs on branches, and the commands and jobs run from chats and the Console.
+      jobs: jobs.jobs.size + chatJobs.items.size,
+      squashes: squashes.list().length,
+      mergedWork: await mainLineHasBranchSpaceWork(repo, await repo.defaultBranch(await repo.branches()).catch(() => null)),
+    }),
+  });
+  router.post('/setup-card/dismiss', (_req, res) => {
+    setupCard.dismiss();
+    res.json({ setupCard: false });
+    broadcast({ type: 'graph' });
+  });
 
   // Settings → "Folders not looked in for files a run made" (see server/skipFolders.js): the folder names skipped when a
   // finished job's files are listed. Each change is one step: { add }, { remove }, { restore: true } (the defaults taken

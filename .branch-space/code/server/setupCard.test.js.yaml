@@ -1,0 +1,3 @@
+description: >-
+  Tests for the "Set up this project" flag: a new project shows the card until dismissed (also after reopening it),
+  and projects with tasks or Branch Space work in their main line never show it.

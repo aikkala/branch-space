@@ -17,6 +17,22 @@ yours (Node.js installed for the whole system), the installer puts the command i
 GitHub is optional. PRs, issues and **Put it on GitHub…** need the GitHub CLI (`gh`). Where they are offered, Branch
 Space says when `gh` is missing, and signs it in for you when it isn't.
 
+### Setting up a project
+
+The first time a project is opened, its page shows a **Set up this project** card in the picture's top-right corner
+(across the top on a phone). It isn't a window and doesn't block the picture. It shows the few choices that matter
+most, each already on a sensible default, and changing one there changes the same setting as in Settings:
+
+- **Building branches**: the Claude model and reasoning level that builds branches (Settings → Claude → Claude
+  models, for every project).
+- **Claude picks each task's model**: whether planning suggests a model for each task (same place).
+- **Autopilot carries on after a usage limit** (Settings → Project → Autopilot, for this project).
+
+**Looks good** (or ×) keeps them and **Open Settings** opens Settings at the Claude models. Either way the card
+doesn't come back for that project, on any device or after a restart: it is remembered in the project's data folder
+(`setup.json` in `~/.branch-space/<project>/`). Projects already in use before the card existed (with tasks, jobs,
+or Branch Space work in their main line) never show it.
+
 ## Claude's sign-in
 
 A Claude sign-in has a fixed end (about a month) that using it doesn't move, and only you can renew it, in a browser.

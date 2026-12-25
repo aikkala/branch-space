@@ -487,6 +487,52 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
 /* (Where the top bar takes two rows, it sits above the task list's buttons instead.) */
 @media (max-width: 760px) { .link-suggest { top: auto; bottom: 72px; } }
 
+/* "Set up this project" (SetupCard.jsx): a card floating in the picture's top-right corner, under the top bar, the
+   first time a project is opened. Not a window: the picture around it stays usable. On a phone it spans the width,
+   with larger buttons. */
+.setup-card {
+  position: absolute; top: var(--setup-top, 62px); right: 16px; z-index: 4;
+  width: 360px; max-width: calc(100% - 32px); box-sizing: border-box;
+  display: flex; flex-direction: column; gap: 8px;
+  font-size: 13.5px; color: var(--text); background: var(--panel);
+  border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px 12px;
+  box-shadow: 0 6px 24px var(--c-pop-shadow); animation: slidein 0.2s;
+}
+.setup-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.setup-card h3 { margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+.setup-card-close { padding: 0 6px; font-size: 18px; line-height: 1.2; background: none; border: none; color: var(--muted); cursor: pointer; }
+.setup-card-close:hover { color: var(--text); }
+.setup-card-rows { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px; background: var(--c-card-bg); border-radius: 10px; }
+.setup-card-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: default; }
+label.setup-card-row { cursor: pointer; }
+.setup-card-label { min-width: 0; }
+/* (The model row: its label over the model and reasoning picks, one under the other, so their names fit.) */
+.setup-card-row:not(label) { flex-direction: column; align-items: stretch; gap: 6px; }
+.setup-card-picks { display: flex; flex-direction: column; gap: 6px; }
+.setup-card-picks .plain-select { width: 100%; min-width: 0; margin: 0; }
+.setup-card-actions { display: flex; gap: 8px; justify-content: flex-end; }
+.setup-card .error { margin: 0; }
+/* (Its switches look as Settings' on/off switches.) */
+.setup-card input.switch {
+  appearance: none; -webkit-appearance: none; flex: none; position: relative; display: inline-block;
+  width: 38px; height: 22px; margin: 0; padding: 0; border-radius: 999px; cursor: pointer;
+  background: var(--c-switch-off); border: 1px solid var(--border); transition: background 0.15s;
+}
+.setup-card input.switch::after {
+  content: ''; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
+  background: var(--c-switch-knob); transition: transform 0.15s;
+}
+.setup-card input.switch:checked { background: var(--c-switch-on); border-color: var(--c-switch-on); }
+.setup-card input.switch:checked::after { transform: translateX(16px); }
+.setup-card input.switch:disabled { opacity: 0.45; cursor: not-allowed; }
+.setup-card input.switch:focus { outline: none; }
+.setup-card input.switch:focus-visible { outline: 2px solid var(--c-focus); outline-offset: 2px; }
+@media (max-width: 760px) {
+  .setup-card { left: 8px; right: 8px; width: auto; max-width: none; }
+  .setup-card-close { min-width: 44px; min-height: 44px; margin: -10px -10px -10px 0; }
+  .setup-card-actions button { flex: 1; min-height: 40px; }
+}
+
 .line path { fill: none; stroke-linecap: var(--line-cap); stroke-linejoin: round; transition: stroke 0.25s, opacity 0.25s; }
 .line .hit { stroke: transparent; stroke-width: 22; cursor: pointer; }
 /* The theme (themes.js) shapes the lines through the --line-* variables, so each Settings preview can show its own. */

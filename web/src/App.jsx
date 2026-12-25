@@ -25,6 +25,7 @@ import { autopilotHolds, canEditTask, canContinueTask, sendTargets, unfinishedBr
 import { SidePanel } from './SidePanel.jsx';
 import { WINDOW_LAYERS, bringForward } from './windowOrder.js';
 import { Backdrop } from './Backdrop.jsx';
+import { SetupCard } from './SetupCard.jsx';
 import { SettingsDialog, useTheme, useShowForkPrs, useShowPrLines, useHiddenPrLines } from './Settings.jsx';
 import { vineLeaves } from './themes.js';
 import { EdgeSwitch } from './EdgeSwitch.jsx';
@@ -239,6 +240,7 @@ export default function App() {
   const [puttingOnGithub, setPuttingOnGithub] = useState(false); // the project menu's "Put it on GitHub…" window
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsAt, setSettingsAt] = useState(null); // the tab Settings opens on, when opened from somewhere else
+  const [setupAnswered, setSetupAnswered] = useState(null); // the project whose "Set up this project" card was answered here just now
   const theme = useTheme();
   const showForkPrs = useShowForkPrs();
   const showPrLines = useShowPrLines();
@@ -2311,6 +2313,12 @@ export default function App() {
                         onRetry={retryCatchUp} onDismiss={dismissCatchUp}
                         onBringIn={(entry) => mergeOrAsk(`origin/${entry.base}`, entry.base)}
                         onShow={(entry) => setSelected(entry.base)} />
+        {/* "Set up this project": the first time a project is opened, until answered (see SetupCard.jsx). */}
+        {state.setupCard && setupAnswered !== state.repo.id && (
+          <SetupCard autopilot={state.tasks?.autopilot} onAutopilot={setAutopilot}
+                     onDone={() => { setSetupAnswered(state.repo.id); refresh(); }}
+                     onOpenSettings={() => { setSettingsAt('models'); setSettingsOpen(true); showWindow('settings'); }} />
+        )}
         {!hintDone && named.filter((l) => !l.remote).length === 1 && (
           <PictureHint onClose={finishHint}>Click a commit dot or a branch to look at it. New branches start from the side panel.</PictureHint>
         )}
