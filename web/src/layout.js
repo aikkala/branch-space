@@ -194,7 +194,7 @@ export function layout({ commits, branches, remoteBranches = [], remoteVsLocal =
   const findChain = (name) => (name ? byName.get(name) ?? byName.get(`${remote}/${name}`) : null);
   const tipAt = (ch) => ch.span[1] + (ch.ghost ? 0 : TIP);
   let prReach = -Infinity; // the furthest column a dashed PR line reaches, so the picture is fitted with it in view
-  const curvingOff = []; // [src, dst] of the PR lines that curve off their newest commit: checked once the rows are known
+  const prLines = []; // [src, dst] of every PR line drawn: checked against other rows' text once the rows are known
   for (const { branch, base } of pullRequests ?? []) {
     const src = prSource(branch, (n) => byName.get(n), remoteVsLocal, remote);
     const dst = findChain(base);
@@ -207,7 +207,7 @@ export function layout({ commits, branches, remoteBranches = [], remoteVsLocal =
       dx: 1,
     });
     if (!route.curvesOff) src.busy[1] = Math.max(src.busy[1], route.to.x + 0.5);
-    else curvingOff.push([src, dst]);
+    prLines.push([src, dst]);
     prReach = Math.max(prReach, route.to.x);
   }
   // The line from a branch to the step it was combined into (see combinedLinks below) runs along the branch's lane
@@ -233,21 +233,21 @@ export function layout({ commits, branches, remoteBranches = [], remoteVsLocal =
     return { placed: tidied ? fresh : sticky, tidied };
   };
   let { placed, tidied } = pack();
-  // A PR line curving off its newest commit that would run behind the text by another branch's end-dot on a row it
-  // crosses runs on along its own row past its name instead (see prRouteClear, which prLinks uses with the same rows):
-  // keep that stretch of the row clear too, and pack again, until every such line has the room it needs (a few rounds
+  // A PR line that would run behind the text by another branch's end-dot on a row it crosses (curving off its newest
+  // commit, or bending into its target's end-dot) runs on along its own row past that text instead (see prRouteClear,
+  // which prLinks uses with the same rows): keep that stretch of the row clear too, and pack again, until every such line has the room it needs (a few rounds
   // at most: packing again can move the rows it crosses).
-  for (let round = 0; curvingOff.length && round < 4; round++) {
+  for (let round = 0; prLines.length && round < 4; round++) {
     const laneOf = (ch) => (ch.id === 0 ? 0 : placed.get(ch));
     const tipOf = (ch) => ({ x: X(tipAt(ch)), y: laneY(laneOf(ch)) });
     const labelled = visible.filter((ch) => ch.name).map((ch) => ({ name: ch.name, remote: !!ch.remote, lane: laneOf(ch), tip: tipOf(ch) }));
     let grew = false;
-    for (const [src, dst] of curvingOff) {
+    for (const [src, dst] of prLines) {
       const tip = tipOf(src);
       const route = prRouteClear({
-        head: { x: X(src.span[1]), y: tip.y },
+        head: src.ghost ? null : { x: X(src.span[1]), y: tip.y },
         tip,
-        nameEnd: X(src.nameRowEnd),
+        nameEnd: X(src.nameRowEnd ?? tipAt(src)),
         dstTip: tipOf(dst),
         boxes: labelTextBoxes(labelled, { labelWidth, subWidth, own: src }),
         shape,
@@ -809,7 +809,8 @@ const DETOUR_MAX = 16 * DX;
  * the main line and on the line for the others) and the small text under it (a status line such as "Claude working ·
  * …"). `labelWidth` is layout's (asked with `nameRow` for the first row); `subWidth(name, { remote })` (optional) how
  * wide the small text is, else taken from the whole label's width when that is wider than its name row. For `own`
- * (the line a PR line starts from) only the small text counts: its line runs along its own name row on purpose.
+ * (the line a PR line starts from) only the small text counts (marked `own`): its line runs along its own name row on
+ * purpose.
  */
 export function labelTextBoxes(lines, { labelWidth, subWidth = null, own = null }) {
   const out = [];
@@ -823,7 +824,7 @@ export function labelTextBoxes(lines, { labelWidth, subWidth = null, own = null 
     if (!subWidth && !(subW > nameW)) subW = 0;
     const isOwn = own != null && l.name === own.name && remote === !!own.remote;
     if (!isOwn && nameW > 0) out.push({ x0: x - TEXT_PAD, x1: x + nameW + TEXT_PAD, y0: y - 12 - TEXT_PAD, y1: y + 4 + TEXT_PAD });
-    if (subW > 0) out.push({ x0: x - TEXT_PAD, x1: x + subW + TEXT_PAD, y0: y + 5 - TEXT_PAD, y1: y + 20 + TEXT_PAD });
+    if (subW > 0) out.push({ x0: x - TEXT_PAD, x1: x + subW + TEXT_PAD, y0: y + 5 - TEXT_PAD, y1: y + 20 + TEXT_PAD, ...(isOwn && { own: true }) });
   }
   return out;
 }
@@ -836,21 +837,29 @@ const runsBehind = (points, boxes) => points.some((p) => boxes.some((b) => p.x >
  * (`curvesOff`) but pass behind the notes after another branch's name on a row it crosses (main's "· 5 commits" above
  * main, a status line under a branch in between, the name of the branch it lands on) takes the other way instead: on
  * from its end-dot along its own row, past its name, and only bends once past that text, its landing moved right a
- * quarter column at a time until the whole line is clear (`detour` set). When no landing within 16 columns is clear it
- * curves off as before. `shape` is the theme's (see prLinePath), so the check follows the line as drawn. All in px.
+ * quarter column at a time until the whole line is clear (`detour` set). A line that already runs on along its own
+ * row, and whose last-column bend crosses such text, gets its landing moved right the same way (only the bend is
+ * checked: the straight stretch is its own row). When no landing within 16 columns is clear it is left as prRoute has it. `shape` is the theme's (see prLinePath), so the check follows the line as drawn. All in px.
  */
 export function prRouteClear({ head = null, tip, nameEnd, dstTip, boxes = [], shape = 'curve' }) {
   const route = prRoute({ head, tip, nameEnd, dstTip });
-  if (!route.curvesOff || !boxes.length) return route;
-  // (Only the text between the two rows can be in the way.)
+  if (!boxes.length) return route;
+  // (Only the text between the two rows can be in the way; and a line that runs on past its name may cross the small
+  // text under its own name, as it always has: only a curve off the newest commit keeps off that too.)
   const top = Math.min(route.from.y, route.to.y);
   const bottom = Math.max(route.from.y, route.to.y);
-  const near = boxes.filter((b) => b.y1 >= top && b.y0 <= bottom);
-  if (!runsBehind(prLinePath(route.from, route.to, shape).points, near)) return route;
-  const start = Math.max(dstTip.x, nameEnd + DX);
+  const near = boxes.filter((b) => b.y1 >= top && b.y0 <= bottom && (route.curvesOff || !b.own));
+  if (!near.length) return route;
+  // A line that runs on along its own row only has its bend to check: the stretch before it is its own row, past its name.
+  const bendOnly = (from, to) => {
+    const { points, bendX } = prLinePath(from, to, shape);
+    return route.curvesOff ? points : points.filter((p) => p.x >= bendX);
+  };
+  if (!runsBehind(bendOnly(route.from, route.to), near)) return route;
+  const start = route.curvesOff ? Math.max(dstTip.x, nameEnd + DX) : route.to.x + DETOUR_STEP;
   for (let x = start; x <= start + DETOUR_MAX; x += DETOUR_STEP) {
     const to = { x, y: dstTip.y };
-    if (!runsBehind(prLinePath(tip, to, shape).points, near)) return { from: tip, to, landing: to, curvesOff: false, detour: true };
+    if (!runsBehind(prLinePath(tip, to, shape).points.filter((p) => p.x >= Math.max(tip.x, to.x - DX)), near)) return { from: tip, to, landing: to, curvesOff: false, detour: true };
   }
   return route;
 }
