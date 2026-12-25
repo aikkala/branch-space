@@ -31,7 +31,7 @@ folder), and made the first time Branch Space starts.
   needs the token like any other request, so nobody without it can get one). Settings shows `<public address>/?once=<code>`
   (see [Phones and proxies](#phones-and-proxies)) as a QR code and as a link to copy or share. Such a code is random, never the token, logs in one browser once, and is
   good for 5 minutes (scanning takes longer than the command's hand-off); a new code from the same page replaces the
-  one shown before. Codes live only in the server's memory, so restarting Branch Space drops them. Whoever opens the
+  one shown before. The server notes when such a code is used (the page asks, and switches to "Used: that device is logged in"). Codes live only in the server's memory, so restarting Branch Space drops them. Whoever opens the
   link first within those minutes is logged in, so send it only to yourself.
 - **The cookie is renewed as it's used.** When a logged-in browser loads a page, the server sets the cookie again with
   a fresh `Max-Age` of 400 days (the most browsers keep a cookie, RFC 6265bis), at most once a day per browser (a small

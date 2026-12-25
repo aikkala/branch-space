@@ -308,7 +308,8 @@ const NEEDS_TOKEN = 'Log in to Branch Space: open the address the branch-space c
  * `req.loggedIn`. Also answers the login itself: GET /api/login (the login page), GET /api/login/check, POST /api/login
  * { token }, POST /api/login/once (with the token): { code }, good for one login within ONCE_MS, and POST
  * /api/login/device { replaces? } (with the token, as the page's cookie): { code, ms }, good for one login within
- * DEVICE_MS, for Settings → App → Log in another device (`replaces`: the page's earlier code, which stops working). A logged-in
+ * DEVICE_MS, for Settings → App → Log in another device (`replaces`: the page's earlier code, which stops working); GET
+ * /api/login/device?code=… says whether such a code is still 'waiting', was 'used' (the device is logged in) or is 'gone'. A logged-in
  * browser's cookie is set again (with a fresh Max-Age) when it loads a page, at most once a day (see renewCookies).
  *
  * (The `branch-space` command opens the browser with a one-time code rather than the token: what a program is started
@@ -316,11 +317,16 @@ const NEEDS_TOKEN = 'Log in to Branch Space: open the address the branch-space c
  */
 export function requireToken(tokens, { port, now = Date.now }) {
   const codes = new Map(); // one-time code -> when it stops being good
-  const make = (ms) => {
+  const device = new Set(); // the codes made for Settings → Log in another device
+  const usedDevice = new Map(); // such a code that was used -> how long that is remembered (so the page can say so)
+  const make = (ms, forDevice = false) => {
     for (const [c, until] of codes) if (until <= now()) codes.delete(c);
+    for (const [c, until] of usedDevice) if (until <= now()) usedDevice.delete(c);
     if (codes.size > 100) codes.clear();
+    for (const c of device) if (!codes.has(c)) device.delete(c);
     const made = crypto.randomBytes(24).toString('base64url');
     codes.set(made, now() + ms);
+    if (forDevice) device.add(made);
     return made;
   };
   return (req, res, next) => {
@@ -337,6 +343,7 @@ export function requireToken(tokens, { port, now = Date.now }) {
       if (inAddress != null ? !sameToken(inAddress, token) : !codes.has(code)) {
         return res.status(401).type('html').send(loginPage({ file: tokens.file, wrong: inAddress != null, used: inAddress == null }));
       }
+      if (code != null && device.delete(code)) usedDevice.set(code, now() + DEVICE_MS);
       codes.delete(code);
       res.append('Set-Cookie', loginCookies(token, port, { secure: overHttps(req) }));
       return res.redirect(303, req.path === '/api/login' ? safeBack(query.get('back')) : withoutToken(req.originalUrl));
@@ -351,13 +358,23 @@ export function requireToken(tokens, { port, now = Date.now }) {
         return res.json({ code: make(ONCE_MS) });
       }
       if (req.path === '/api/login/device') {
+        if (reads && method === 'GET' && typeof req.query?.code === 'string') {
+          // Whether a device code was used yet: { state: 'waiting' | 'used' | 'gone' } (gone: unknown, replaced or run out).
+          if (!req.loggedIn) return res.status(401).json({ error: NEEDS_TOKEN, login: true });
+          for (const [c, until] of usedDevice) if (until <= now()) usedDevice.delete(c);
+          const c = req.query.code;
+          return res.json({ state: usedDevice.has(c) ? 'used' : codes.has(c) && codes.get(c) > now() && device.has(c) ? 'waiting' : 'gone' });
+        }
         if (method !== 'POST') return res.status(405).end();
         if (!req.loggedIn) return res.status(401).json({ error: NEEDS_TOKEN, login: true });
         return readBody(req, (body) => {
           // (Only a code that is still waiting: never the token, whatever is sent.)
           const old = typeof body?.replaces === 'string' ? body.replaces : null;
-          if (old && codes.has(old)) codes.delete(old);
-          return res.json({ code: make(DEVICE_MS), ms: DEVICE_MS });
+          if (old && codes.has(old)) {
+            codes.delete(old);
+            device.delete(old);
+          }
+          return res.json({ code: make(DEVICE_MS, true), ms: DEVICE_MS });
         });
       }
       if (reads) {

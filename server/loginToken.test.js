@@ -223,6 +223,7 @@ test('a logged-in page gets a 5-minute code for another device: once, never the 
       assert.ok(!(await res.text()).includes(token));
     }
     assert.equal((await go('/api/login/device', { headers: { cookie } })).status, 405);
+    assert.equal((await go('/api/login/device?code=x')).status, 401);
     // (A body naming the token as the code to replace changes nothing.)
     assert.equal((await ask({}, { replaces: token })).status, 401);
     const made = await (await ask({ cookie })).json();
@@ -233,7 +234,11 @@ test('a logged-in page gets a 5-minute code for another device: once, never the 
     assert.ok(!token.includes(made.code) && !made.code.includes(token));
     // Still good after the command's minute, up to 5 minutes; then used once only.
     clock += ONCE_MS + 1000;
+    const state = async (c) => (await (await go(`/api/login/device?code=${encodeURIComponent(c)}`, { headers: { cookie } })).json()).state;
+    assert.equal(await state(made.code), 'waiting');
     const first = await go(`/?once=${made.code}`);
+    assert.equal(await state(made.code), 'used');
+    assert.equal(await state('nope'), 'gone');
     assert.equal(first.status, 303);
     assert.equal(first.headers.get('location'), '/');
     assert.ok(first.headers.get('set-cookie').startsWith(`${cookieName(port)}=${token};`));
