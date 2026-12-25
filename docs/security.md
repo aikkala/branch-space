@@ -119,6 +119,8 @@ API. Links from Claude, PRs and evidence files become links only when they are `
   are blanked before Claude sees it.
 - The GitHub sign-in belongs to `gh`, which keeps its token in the system keyring or `~/.config/gh/hosts.yml`. Branch
   Space never stores it. git uses `gh` as its credential helper.
+- Claude sign-ins belong to Claude Code, in each account's settings folder (`~/.claude`, `~/.claude-<name>`). A code
+  pasted on the page goes straight to `claude auth login` and isn't kept or logged.
 - **Report an issue** removes home paths, email addresses and anything that looks like a token, and shows you the
   issue before it is sent.
 - When a PR is made for a **public** project, its evidence pictures are uploaded to a secret gist. Anyone with the link

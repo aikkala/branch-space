@@ -34,6 +34,7 @@ import { planProgress } from './planProgress.js';
 import { branchIssues } from './taskIssues.js';
 import { FixesIssues } from './FixesIssues.jsx';
 import { autopilotHolds, resetText } from './taskActions.js';
+import { openSignIn, signedOutText, stoppedBySignIn } from './signInNotice.js';
 import { alreadyInMain, anchoredScroll, branchPanelOrder, claudeStepsPart, foldCommits, isWorking, TASK_TEXT_LINES } from './branchPanelOrder.js';
 import { BranchTime } from './TimeBreakdown.jsx';
 import { WaitGroup } from './WaitGroup.jsx';
@@ -421,7 +422,7 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
     // (Not in the working layout: while Claude works, the task and its details are in the `now` card.)
     task: job && (
       <section className="side-task side-card">
-        <h3>{taskHeading} <span className={`job-status ${job.status}`}>{job.status === 'question' ? 'waiting for your answer' : job.status === 'limit' ? 'out of usage' : unfinishedWork(job)?.reason === 'flagged' ? 'unfinished' : unfinishedWork(job) ? `unfinished · ${job.status}` : job.status}</span></h3>
+        <h3>{taskHeading} <span className={`job-status ${job.status}`}>{job.status === 'question' ? 'waiting for your answer' : job.status === 'limit' ? 'out of usage' : job.status === 'signedout' ? 'signed out' : unfinishedWork(job)?.reason === 'flagged' ? 'unfinished' : unfinishedWork(job) ? `unfinished · ${job.status}` : job.status}</span></h3>
         {taskIssues}
         <TaskText key={`task-text-${job.id}`} text={taskText} />
         {job.status === 'skipped' && (
@@ -444,7 +445,7 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
             away the branch's earlier work. */}
         {(stoppedByLimit(job) || canContinue(job)) && !held && (
           <ContinueStopped key={`continue-${job.id}`} job={job} branch={branch} branches={state.branches} defaultBranch={state.defaultBranch}
-                           account={state.account} canPick={canContinue(job)} canStartOver={canRestart(job) && !continuedHere}
+                           account={state.account} canPick={canContinue(job) && continueMain(job, state.account).kind !== 'signin'} canStartOver={canRestart(job) && !continuedHere}
                            current={lastTask?.model ?? job.model ?? null}
                            onContinue={(model) => onContinue(branch, model ? { model } : undefined)}
                            onContinueLater={(at) => onContinueLater(branch, at)} onRestart={onRestart}
@@ -706,7 +707,7 @@ function EarlierAttempts({ attempts }) {
       {[...attempts].reverse().map((a) => (
         <details key={a.n} className="attempt">
           <summary>
-            Attempt {a.n} · <span className={`job-status ${a.status}`}>{a.status === 'interrupted' ? 'interrupted' : a.status === 'stopped' ? 'stopped' : a.status === 'limit' ? 'out of usage' : "didn't finish"}</span>
+            Attempt {a.n} · <span className={`job-status ${a.status}`}>{a.status === 'interrupted' ? 'interrupted' : a.status === 'stopped' ? 'stopped' : a.status === 'limit' ? 'out of usage' : a.status === 'signedout' ? 'signed out' : "didn't finish"}</span>
             <span className="muted"> · {duration(a)}{a.costUsd != null && ` · ≈$${a.costUsd.toFixed(2)}`}</span>
           </summary>
           {a.summary ? <div className="summary md-box"><Markdown text={a.summary} /></div> : <p className="muted small">Claude didn't say anything at the end of this attempt.</p>}
@@ -830,6 +831,11 @@ function HeldByAutopilot({ autopilot, onCarryOn }) {
             {busy ? 'Carrying on…' : 'Carry on now'}
           </button>
         </p>
+      ) : autopilot?.signedOut ? (
+        <p className="small">
+          Autopilot carries on here by itself once Claude is signed in again.{' · '}
+          <button type="button" className="link" onClick={() => openSignIn(autopilot.signedOut)}>Sign in</button>
+        </p>
       ) : (
         <p className="small">Autopilot carries on here by itself as soon as it has room for this task.</p>
       )}
@@ -854,6 +860,7 @@ function ContinueStopped({ job, branch, branches, defaultBranch, account, curren
   const [open, setOpen] = useState(null); // null, 'model' or 'restart'
   const [busy, setBusy] = useState(false);
   const limit = stoppedByLimit(job);
+  const signIn = stoppedBySignIn(job);
   const choice = limit ? continueChoice(job, account) : null;
   const main = continueMain(job, account);
   const doing = (fn) => async () => {
@@ -883,7 +890,9 @@ function ContinueStopped({ job, branch, branches, defaultBranch, account, curren
   if (canStartOver) {
     items.push({ key: 'restart', label: '⟲ Start over from scratch…', hint: 'Throws away the work on this branch so far and gives Claude the same task again, from a branch you pick.', onClick: () => setOpen('restart') });
   }
-  const lead = modelLeads
+  const lead = main.kind === 'signin'
+    ? { label: main.label, title: main.title, onClick: () => openSignIn(account) }
+    : modelLeads
     ? { label: '↻ Continue with another model…', title: anotherModelHint(job, choice), onClick: pickModel }
     : main.kind === 'later'
       ? { label: main.label, title: main.title, onClick: continueAtReset }
@@ -893,8 +902,9 @@ function ContinueStopped({ job, branch, branches, defaultBranch, account, curren
   // (The model picker and the start-over box open under the box, at the card's full width.)
   return (
     <>
-      <div className={`continue-task${limit ? ' out-of-usage-box' : ''}`} data-tour-stack>
+      <div className={`continue-task${limit || signIn ? ' out-of-usage-box' : ''}`} data-tour-stack>
         {limit && <p className="out-of-usage-text" title={said}><b>{usageStopText(job)}</b></p>}
+        {signIn && <p className="out-of-usage-text"><b>{signedOutText(job)}</b></p>}
         {later && (
           <p className="small">
             Claude carries on here by itself at <b>{later}</b>{on}.{' · '}

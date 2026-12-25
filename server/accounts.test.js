@@ -43,7 +43,7 @@ test('a new account gets its own settings folder in the home folder, named after
   confirmAccount(team.id, { stateDir });
   assert.equal(accountFolder('personal', home), path.join(home, '.claude-personal'));
   assert.deepEqual(accountEnv(team), { CLAUDE_CONFIG_DIR: path.join(home, '.claude-team-plan') });
-  assert.equal(signInCommand(team, home), 'CLAUDE_CONFIG_DIR=~/.claude-team-plan claude');
+  assert.equal(signInCommand(team, home), 'CLAUDE_CONFIG_DIR=~/.claude-team-plan claude auth login');
   assert.deepEqual(listAccounts(stateDir).map((a) => a.name), ['Default', 'Team plan']);
   // Names are unique; an id already taken gets a number.
   assert.throws(() => addAccount('team PLAN', { stateDir, home }), /already an account/);
@@ -155,7 +155,7 @@ test('renaming through the routes tells the server which account changed', async
   try {
     const res = await post('/rename', { id: 'default', name: 'Kielo' });
     assert.equal(res.account.name, 'Kielo');
-    assert.equal(res.account.command, 'claude');
+    assert.equal(res.account.command, 'claude auth login');
     assert.equal(res.accounts[0].name, 'Kielo');
     assert.deepEqual(renamed, ['default']);
     await post('/add', { name: 'Personal' });
@@ -195,7 +195,7 @@ test('each project remembers its own account; a removed account sends its projec
 
 test("a folder that doesn't exist yet isn't signed in", async () => {
   const status = await signInStatus({ id: 'x', name: 'X', dir: path.join(os.tmpdir(), 'bs-no-such-claude-folder') });
-  assert.deepEqual(status, { signedIn: false, plan: null });
+  assert.deepEqual(status, { signedIn: false, plan: null, expiresAt: null });
 });
 
 test("sign-in status reads Claude Code's answer for the account's folder", async () => {
@@ -203,8 +203,8 @@ test("sign-in status reads Claude Code's answer for the account's folder", async
   const bin = path.join(dir, 'fake-claude');
   // Signed in only when asked with this folder.
   fs.writeFileSync(bin, `#!/bin/sh\nif [ "$CLAUDE_CONFIG_DIR" = "${dir}" ]; then echo '{"loggedIn":true,"subscriptionType":"team","orgName":"Acme"}'; else echo '{"loggedIn":false}'; fi\n`, { mode: 0o755 });
-  assert.deepEqual(await signInStatus({ id: 't', name: 'T', dir }, { bin }), { signedIn: true, plan: 'Team plan, Acme' });
-  assert.deepEqual(await signInStatus({ id: 'o', name: 'O', dir: os.tmpdir() }, { bin }), { signedIn: false, plan: null });
+  assert.deepEqual(await signInStatus({ id: 't', name: 'T', dir }, { bin }), { signedIn: true, plan: 'Team plan, Acme', expiresAt: null });
+  assert.deepEqual(await signInStatus({ id: 'o', name: 'O', dir: os.tmpdir() }, { bin }), { signedIn: false, plan: null, expiresAt: null });
   fs.rmSync(dir, { recursive: true, force: true });
 });
 

@@ -20,6 +20,7 @@ import { ErrorOrSignIn } from './GithubSignIn.jsx';
 import { SplitButton } from './SplitButton.jsx';
 import { anotherModelHint, continueChoice, continueMain, stoppedByLimit, usageStopText } from './usageStop.js';
 import { draftFailedWords } from './prDraft.js';
+import { openSignIn, signedOutText, stoppedBySignIn } from './signInNotice.js';
 
 const EXAMPLES = [
   'Add a dark mode toggle to the settings page',
@@ -1317,13 +1318,13 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
       {!skipped && <p className="muted">
         {stopped
           ? <>
-              {stoppedByLimit(job) ? `${usageStopText(job)}.` : task.note || 'Claude stopped before finishing.'}
+              {stoppedByLimit(job) ? `${usageStopText(job)}.` : stoppedBySignIn(job) ? `${signedOutText(job)}.` : task.note || 'Claude stopped before finishing.'}
               {branchLink && <> {task.onBase && failed ? 'Its branch:' : 'What it did so far is on'} {branchLink}.</>}
             </>
           : resuming
             ? <>
                 {task.note || 'Claude stopped before finishing.'} Autopilot carries on the work on <b>{task.resumeFrom}</b> by itself
-                {heldUntil ? <> at <b>{resetText(heldUntil)}</b>, when Claude's usage limit resets. Switched to another Claude account? Carry on now: if the limit is still used up, autopilot just pauses again.</> : ' as soon as it has room for it.'}
+                {heldUntil ? <> at <b>{resetText(heldUntil)}</b>, when Claude's usage limit resets. Switched to another Claude account? Carry on now: if the limit is still used up, autopilot just pauses again.</> : heldBy?.signedOut ? ' once Claude is signed in again.' : ' as soon as it has room for it.'}
               </>
           : depReady && !task.onBase
             ? <>Claude makes a new branch from <b>{dependsOn.branch}</b> (the task “{dependsOn.title}”) and builds it there.</>
@@ -1423,6 +1424,9 @@ function TaskHead({ ask, task }) {
 export function ContinueTaskButton({ job, account, busy, picking = false, onContinue, onLater, onPickModel = null, canLater = true, autoFocus = false }) {
   const main = continueMain(job, account);
   const later = main.kind === 'later' && canLater;
+  if (main.kind === 'signin') {
+    return <button type="button" className="primary" disabled={!!busy} autoFocus={autoFocus} title={main.title} onClick={() => openSignIn(account)}>{main.label}</button>;
+  }
   const items = [];
   if (later) items.push({ key: 'now', label: '↻ Continue now', hint: 'Only if you raised your limit just now; otherwise Claude stops again at once.', onClick: onContinue });
   if (onPickModel) items.push({ key: 'model', label: 'With another model…', hint: anotherModelHint(job, continueChoice(job, account)), onClick: onPickModel });

@@ -1,0 +1,8 @@
+description: Signing in to a Claude account from the page, in the accounts window or a window of its own.
+symbols:
+  ClaudeSignIn:
+    description: One account's sign-in button and, while it waits, what to do in the browser and the field for a code from another device.
+    fingerprint: aabffc58
+  ClaudeSignInDialog:
+    description: The window that signs one account in, starting at once.
+    fingerprint: 5709cad8

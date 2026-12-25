@@ -8,7 +8,7 @@ symbols:
   continuingText:
     description: >
       The words on a task row while Claude is continuing it: "Claude continuing", with "after a usage limit" and/or the try ("2nd try") in brackets when the job's earlier attempts and the task's attempt number say so.
-    fingerprint: 0870607a
+    fingerprint: 9c3970db
   canContinueTask:
     description: >
       Whether a task Claude didn't finish (failed, or put back on the list by the usage limit) can be continued on its branch from where Claude stopped.

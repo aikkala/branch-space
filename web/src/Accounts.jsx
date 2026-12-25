@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { api } from './api.js';
 import { Modal } from './Dialogs.jsx';
 import { switchNote } from './usageStop.js';
+import { ClaudeSignIn } from './ClaudeSignIn.jsx';
+import { endsSoon, untilWords } from './signInNotice.js';
 
 // Which Claude account (a personal plan, a team plan…) each project uses: a small picker on each project on the
 // start screen and in a project's Settings, and the window for adding accounts and signing them in. The accounts
@@ -273,6 +275,7 @@ export function AccountsDialog({ onClose, onChanged, startAdding = false }) {
  */
 function AccountCard({ account: a, busy, justAdded, renaming, onRenaming, onStartRename, onRename, onRemove, onCheck }) {
   const [checking, setChecking] = useState(false);
+  const [again, setAgain] = useState(false); // signing in an account that is signed in already
   const check = async () => {
     setChecking(true);
     try {
@@ -282,9 +285,9 @@ function AccountCard({ account: a, busy, justAdded, renaming, onRenaming, onStar
     }
   };
   const isDefault = a.id === 'default';
-  // A saved account that isn't signed in (one still being added never is): how to sign it in, and "Check again".
+  // An account that isn't signed in (one still being added never is): its sign-in, and "Check again".
   // One Claude Code couldn't say anything about (signedIn null) has "Check again" too, but no sign-in steps.
-  const needsSignIn = !!a.dir && (a.pending || a.signedIn === false);
+  const needsSignIn = a.pending || a.signedIn === false;
   const couldntCheck = a.signedIn === null && !a.pending;
   const checkAgain = (needsSignIn || couldntCheck) && (
     <button className="small" onClick={check} disabled={checking || busy}
@@ -325,6 +328,10 @@ function AccountCard({ account: a, busy, justAdded, renaming, onRenaming, onStar
             {where}
           </div>
           <div className="account-buttons">
+            {a.signedIn === true && !a.pending && !again && (
+              <button className={`small${endsSoon(a) ? ' primary' : ''}`} onClick={() => setAgain(true)} disabled={busy}
+                      title={`${a.expiresAt ? `This sign-in ends ${new Date(a.expiresAt).toLocaleString()}. ` : ''}Signing in again starts a new one`}>Sign in again…</button>
+            )}
             {!a.pending && (
               <button className="small" onClick={onStartRename} disabled={busy}
                       title="Give this account another name (its sign-in and settings stay the same)">Rename</button>
@@ -339,6 +346,8 @@ function AccountCard({ account: a, busy, justAdded, renaming, onRenaming, onStar
         </div>
       )}
       {justAdded && !a.pending && <p className="account-added-note small">Added. It can now be chosen for a project.</p>}
+      {(needsSignIn || again) && <ClaudeSignIn account={a} again={!needsSignIn} autoStart={again && !needsSignIn}
+                                                  onDone={() => { setAgain(true); onCheck(); }} />}
       {needsSignIn && <SignInSteps account={a} />}
       {(checkAgain || discard) && <div className="account-buttons account-after-steps">{checkAgain}{discard}</div>}
     </li>
@@ -357,12 +366,13 @@ function StatusChip({ kind, mark, text, title }) {
 /** Whether an account is signed in (with its plan when Claude Code says), as a chip beside its name. */
 function SignedIn({ account }) {
   if (account.signedIn === undefined) return <StatusChip kind="muted" text="Checking…" />;
+  if (endsSoon(account)) return <StatusChip kind="warn" mark="!" text={`Sign-in ends ${untilWords(account.expiresAt)}`} title={`Signed in${account.plan ? ` (${account.plan})` : ''} until ${new Date(account.expiresAt).toLocaleString()}`} />;
   if (account.signedIn === true) return <StatusChip kind="ok" mark="✓" text={`Signed in${account.plan ? ` (${account.plan})` : ''}`} />;
-  if (account.signedIn === false) return <StatusChip kind="bad" mark="!" text="Not signed in" title="Sign it in with the steps below, then press Check again" />;
+  if (account.signedIn === false) return <StatusChip kind="bad" mark="!" text="Not signed in" title="Sign it in with the button below" />;
   return <StatusChip kind="warn" mark="?" text="Couldn’t check" title="Claude Code didn’t say whether this account is signed in (it may be missing here, or too old to tell)" />;
 }
 
-/** How to sign an account in: the command to run once in a terminal, then /login. */
+/** The other way to sign an account in, folded away: the command to run in a terminal. */
 function SignInSteps({ account }) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
@@ -375,16 +385,13 @@ function SignInSteps({ account }) {
     }
   };
   return (
-    <ol className="sign-in-steps">
-      <li>
-        Open a terminal and run:
-        <div className="command-line">
-          <code>{account.command}</code>
-          <button className="small" onClick={copy}>{copied ? 'Copied' : 'Copy'}</button>
-        </div>
-      </li>
-      <li>In Claude, type <code>/login</code> and sign in with the account you want here. Then close Claude (type <code>/exit</code>).</li>
-    </ol>
+    <details className="sign-in-steps">
+      <summary>Or sign in from a terminal</summary>
+      <div className="command-line">
+        <code>{account.command}</code>
+        <button className="small" onClick={copy}>{copied ? 'Copied' : 'Copy'}</button>
+      </div>
+    </details>
   );
 }
 

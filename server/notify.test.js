@@ -45,11 +45,11 @@ function fakeFetch({ status = 200 } = {}) {
 }
 const settle = () => new Promise((r) => setTimeout(r, 10));
 
-test('by default questions, autopilot stopping and the usage limit are ticked, finished tasks are not', () => {
+test('by default questions, autopilot stopping, the usage limit and signing in are ticked, finished tasks are not', () => {
   const s = cleanNotifySettings(null);
-  assert.deepEqual(s.events, { question: true, done: false, unfinished: false, autopilot: true, password: true, answer: true, limit: true });
+  assert.deepEqual(s.events, { question: true, done: false, unfinished: false, autopilot: true, password: true, answer: true, limit: true, signin: true });
   assert.deepEqual(s.phone, { on: false, url: '' });
-  assert.equal(NOTIFY_EVENTS.length, 7);
+  assert.equal(NOTIFY_EVENTS.length, 8);
 });
 
 test('settings are saved for the whole app; a phone address must be a web address', () => {
@@ -190,7 +190,7 @@ test('the routes: settings, a test alert, and the live stream for the pages', as
   const base = `http://127.0.0.1:${server.address().port}/api/notifications`;
   try {
     const got = await (await fetch(base)).json();
-    assert.equal(got.events.length, 7);
+    assert.equal(got.events.length, 8);
     const bad = await fetch(`${base}/test`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
     assert.equal(bad.status, 400);
     const ok = await fetch(`${base}/test`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ url: 'https://ntfy.sh/x' }) });

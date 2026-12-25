@@ -11,6 +11,7 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { STATE_DIR } from './projects.js';
 import { isTestCopy } from './home.js';
+import { signedInNow, signInEnds } from './signedOut.js';
 
 const FILE = 'accounts.json';
 export const DEFAULT_ACCOUNT = Object.freeze({ id: 'default', name: 'Default', dir: null });
@@ -202,19 +203,20 @@ export function accountEnv(account) {
   return account?.dir ? { CLAUDE_CONFIG_DIR: account.dir } : {};
 }
 
-/** The one-time command that signs an account in (shown on the page, to paste into a terminal). */
+/** The command that signs an account in from a terminal (the page's "Sign in" runs the same, see claudeLogin.js). */
 export function signInCommand(account, home = os.homedir()) {
-  if (!account?.dir) return 'claude';
+  if (!account?.dir) return 'claude auth login';
   const shown = account.dir.startsWith(home + path.sep) ? `~/${path.relative(home, account.dir)}` : account.dir;
-  return `CLAUDE_CONFIG_DIR=${/\s/.test(shown) ? `"${shown}"` : shown} claude`;
+  return `CLAUDE_CONFIG_DIR=${/\s/.test(shown) ? `"${shown}"` : shown} claude auth login`;
 }
 
 /**
- * Is `account` signed in? Asks `claude auth status` with its settings folder: { signedIn: true | false | null, plan }.
+ * Is `account` signed in? Asks `claude auth status` with its settings folder: { signedIn: true | false | null, plan,
+ * expiresAt }. `expiresAt` (ms, or null): when the sign-in ends; one past its end counts as signed out.
  * null: it couldn't be told (Claude Code missing, or too old to say).
  */
 export function signInStatus(account, { bin = process.env.CLAUDE_BIN || 'claude', timeout = 15000 } = {}) {
-  if (account?.dir && !fs.existsSync(account.dir)) return Promise.resolve({ signedIn: false, plan: null });
+  if (account?.dir && !fs.existsSync(account.dir)) return Promise.resolve({ signedIn: false, plan: null, expiresAt: null });
   return new Promise((resolve) => {
     execFile(bin, ['auth', 'status'], { timeout, env: { ...process.env, ...accountEnv(account) } }, (_err, stdout) => {
       let status = null;
@@ -223,9 +225,10 @@ export function signInStatus(account, { bin = process.env.CLAUDE_BIN || 'claude'
       } catch {
         /* older CLI or unexpected output */
       }
-      if (!status || typeof status !== 'object') return resolve({ signedIn: null, plan: null });
+      if (!status || typeof status !== 'object') return resolve({ signedIn: null, plan: null, expiresAt: null });
       const plan = status.subscriptionType ? `${status.subscriptionType[0].toUpperCase()}${status.subscriptionType.slice(1)} plan` : null;
-      resolve({ signedIn: !!status.loggedIn, plan: status.loggedIn ? [plan, status.orgName].filter(Boolean).join(', ') || null : null });
+      const signedIn = signedInNow(status);
+      resolve({ signedIn, plan: signedIn ? [plan, status.orgName].filter(Boolean).join(', ') || null : null, expiresAt: signInEnds(status) });
     });
   });
 }
@@ -240,9 +243,10 @@ export function signInStatus(account, { bin = process.env.CLAUDE_BIN || 'claude'
  * `onProjectChange(folder, { from, to })` is called when a project's account changed (the server shows it that
  * account's limits); what it returns for an open project (Claude work going on, work the usage limit stopped) goes
  * back to the page as `switched`, with the account it was using before (`from`),
- * `onRename(id)` when an account got a new name.
+ * `onRename(id)` when an account got a new name, `onRemove(id)` before one is removed, `onStatus(account, result)` when
+ * one was asked whether it is signed in.
  */
-export function accountsRouter({ stateDir = STATE_DIR, onProjectChange = () => {}, onRename = () => {}, status = signInStatus } = {}) {
+export function accountsRouter({ stateDir = STATE_DIR, onProjectChange = () => {}, onRename = () => {}, onRemove = () => {}, onStatus = () => {}, status = signInStatus } = {}) {
   const router = express.Router();
   router.use(express.json());
   const wrap = (fn) => (req, res) =>
@@ -257,6 +261,7 @@ export function accountsRouter({ stateDir = STATE_DIR, onProjectChange = () => {
       confirmAccount(account.id, { stateDir });
       delete account.pending;
     }
+    onStatus(account, result);
     return result;
   };
   const all = async (withStatus) => {
@@ -275,6 +280,7 @@ export function accountsRouter({ stateDir = STATE_DIR, onProjectChange = () => {
     res.json({ account: described(account), ...(await all(false)) });
   }));
   router.post('/remove', wrap(async (req, res) => {
+    onRemove(String(req.body?.id ?? ''));
     for (const folder of removeAccount(String(req.body?.id ?? ''), { stateDir })) onProjectChange(folder);
     res.json(await all(false));
   }));

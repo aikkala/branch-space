@@ -37,7 +37,10 @@ import { fetchPr, prRef } from './review.js';
 import { git } from './git.js';
 import { Suggestions } from './contribute.js';
 import { rateLimits, signInOf } from './limits.js';
-import { accountEnv, accountsRouter, projectAccount } from './accounts.js';
+import { accountEnv, accountsRouter, projectAccount, signInStatus, confirmAccount } from './accounts.js';
+import { AccountWatch } from './accountWatch.js';
+import { ClaudeLogin, claudeLoginRouter } from './claudeLogin.js';
+import { setSignInListener } from './claude.js';
 import { IssueReports, reportRouter } from './report.js';
 import { GithubLogin, githubLoginRouter } from './githubLogin.js';
 import { modelsRouter } from './models.js';
@@ -544,6 +547,32 @@ const limitWatch = new LimitWatch(notifier, {
   },
 });
 
+// Whether the Claude accounts the open projects use are signed in, and until when (see accountWatch.js): the person is
+// told before a sign-in ends; once it has, autopilot waits in the projects using it and carries on after signing in.
+const usingAccount = (id) => [...projects.values()].filter((p) => projectAccount(p.path).id === id);
+const accountWatch = new AccountWatch({
+  accounts: () => [...new Map([...projects.values()].map((p) => projectAccount(p.path)).map((a) => [a.id, a])).values()],
+  status: signInStatus,
+  notify: (event) => notifier.notify(event),
+  describe: (id) => ({ projects: usingAccount(id).map((p) => ({ id: p.id, name: p.name })) }),
+});
+accountWatch.on('out', (account) => { for (const p of usingAccount(account.id)) p.accountSignedOut(account); });
+accountWatch.on('in', (account) => { for (const p of usingAccount(account.id)) p.accountSignedIn(); });
+accountWatch.on('change', (account) => { for (const p of usingAccount(account.id)) p.broadcast({ type: 'account', account: accountState(p).account }); });
+setSignInListener({
+  refused: (account, startedAt) => accountWatch.refused(account, startedAt),
+  worked: (account, startedAt) => accountWatch.worked(account, startedAt),
+});
+/** Tell `project` how its account's sign-in stands, if that is known: autopilot waits while it is signed out. */
+function tellSignIn(project) {
+  const account = projectAccount(project.path);
+  const { signedIn } = accountWatch.view(account.id);
+  if (signedIn) project.accountSignedIn();
+  else if (signedIn === false) project.accountSignedOut(account);
+  else accountWatch.tick().catch(() => {});
+}
+accountWatch.start();
+
 // ---- the computer's resources (memory, CPU, graphics card; see resources.js) ------------------------------------
 // The same computer for every project: one reader, reading only while some page is open, its numbers sent to every
 // open page (the Console's strip) and given to Claude in the chats with each message.
@@ -582,6 +611,8 @@ async function open(target, { dataDir, cloneDir, remember = false } = {}) {
         otherProjects: () => summaries().filter((p) => p.id !== id).map((p) => ({ id: p.id, name: p.name })),
         projectById: (other) => projects.get(other) ?? null,
         notify: (event) => notifier.notify(event),
+        // (Work begun before the person signed in again may end only now: autopilot needn't wait for a sign-in then.)
+        signedOutWork: () => setTimeout(() => { const p = projects.get(id); if (p) tellSignIn(p); }, 0),
         limitHit: (resetsAt, model) => limitWatch.hit(projectAccount(projectPath(target, { cloneDir })).id, resetsAt, model),
         // The limits of the account this project uses: planning skips a model whose own limit is used up.
         limits: () => accountState({ path: projectPath(target, { cloneDir }) }).limits,
@@ -596,6 +627,7 @@ async function open(target, { dataDir, cloneDir, remember = false } = {}) {
         for (const other of projects.values()) if (other !== project && other.links.has(project.path)) other.broadcast({ type: 'graph', linked: true });
       });
       targets.set(project.id, target);
+      tellSignIn(project); // (autopilot may still be waiting for a sign-in from before the app restarted)
       if (remember && !isRemoteUrl(target)) rememberProject(project.path);
       console.log(`branch-space: opened ${project.remoteUrl ? `${project.remoteUrl} (clone at ${project.path})` : project.path}`);
       console.log(`  page  http://127.0.0.1:${PORT}/p/${project.id}/`);
@@ -637,7 +669,7 @@ rateLimits.on('change', (accountId, limits) => {
 function accountState(project) {
   const account = projectAccount(project.path);
   const who = signInOf({ ...process.env, ...accountEnv(account) });
-  return { account: { id: account.id, name: account.name }, limits: rateLimits.get(account.id, who) };
+  return { account: { id: account.id, name: account.name, ...accountWatch.view(account.id) }, limits: rateLimits.get(account.id, who) };
 }
 
 /** Tell every open page which projects are open and which are busy (for the project switcher). */
@@ -778,13 +810,28 @@ app.use('/api/accounts', accountsRouter({
     if (!open) return null;
     open.broadcast({ type: 'graph' });
     // Autopilot paused for the old account's limit carries on; the page hears what still runs on the old account.
-    return open.accountChanged();
+    const account = projectAccount(folder);
+    const { signedIn } = accountWatch.view(account.id);
+    const switched = open.accountChanged({ signedOut: signedIn === false ? account : null });
+    if (signedIn == null) accountWatch.tick().catch(() => {}); // the page and autopilot hear once that is known
+    return switched;
   },
   // An account got a new name: the pages of the projects using it show it.
   onRename: (id) => {
     for (const p of projects.values()) if (projectAccount(p.path).id === id) p.broadcast({ type: 'graph' });
   },
+  onRemove: (id) => claudeLogin.cancel(id),
+  onStatus: (account, result) => { if (usingAccount(account.id).length) accountWatch.learn(account, result); },
 }));
+// "Sign in" to a Claude account from the page (see claudeLogin.js).
+const claudeLogin = new ClaudeLogin({
+  onDone: async (account) => {
+    if (account.pending) confirmAccount(account.id);
+    await accountWatch.check(account, { fresh: true });
+  },
+});
+process.on('exit', () => claudeLogin.cancel());
+app.use('/api/claude-login', claudeLoginRouter(claudeLogin));
 // Settings → Claude models: which model and reasoning level each kind of Claude's work uses, in every project.
 app.use('/api/models', modelsRouter());
 // Settings → Chats: closed chats to show and the days that make a chat old, in every project. Lowering the number

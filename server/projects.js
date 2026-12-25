@@ -5,6 +5,7 @@ import { execFile, spawn } from 'node:child_process';
 import { git } from './git.js';
 import { isRemoteUrl, displayUrl, scrubCredentials, repoNameFromUrl } from './remote.js';
 import { guardTestHome } from './home.js';
+import { signedInNow } from './signedOut.js';
 
 /**
  * Helpers for the start screen: which projects were opened recently, browsing folders, checking that git and
@@ -188,7 +189,7 @@ export async function checkPrerequisites({ stateDir = STATE_DIR, folders = null 
     } catch {
       /* older CLI or unexpected output */
     }
-    if (status?.loggedIn) {
+    if (signedInNow(status)) {
       const plan = status.subscriptionType ? `${status.subscriptionType[0].toUpperCase()}${status.subscriptionType.slice(1)} plan` : null;
       const via = status.authMethod === 'claude.ai' ? [plan, status.orgName].filter(Boolean).join(', ') : status.authMethod;
       claudeCheck = { ok: true, label: 'Claude Code', message: `Signed in${via ? ` (${via})` : ''}` };

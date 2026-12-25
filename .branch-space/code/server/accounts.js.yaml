@@ -28,11 +28,11 @@ symbols:
     description: What a Claude run needs to use an account's settings folder (nothing for "Default", so the usual sign-in applies).
     fingerprint: 9cdff155
   signInCommand:
-    description: The one-time command the page shows for signing an account in from a terminal.
-    fingerprint: 4c148539
+    description: The command the page shows for signing an account in from a terminal instead of with its button.
+    fingerprint: f515db1d
   signInStatus:
-    description: Asks Claude Code whether an account's folder is signed in, and with which plan.
-    fingerprint: "95503842"
+    description: Asks Claude Code whether an account's folder is signed in, with which plan, and until when.
+    fingerprint: "b5496d54"
   defaultAccount:
     description: The default account (Claude Code's usual sign-in) under the name the person gave it, or "Default" when they didn't.
     fingerprint: ba2fb6e3
@@ -48,4 +48,4 @@ symbols:
     fingerprint: effcd8af
   accountsRouter:
     description: The app-wide routes the start screen and Settings use to list, add, rename and remove accounts, check their sign-in and choose a project's account. Checking the sign-in finishes adding a new account once it is signed in. Choosing another account for an open project answers with what is still going on the old account and which work the usage limit stopped, for the page to say.
-    fingerprint: 5d5efe56
+    fingerprint: 7ac21847

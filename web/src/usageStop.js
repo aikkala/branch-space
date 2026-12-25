@@ -1,5 +1,6 @@
 import { resetText } from './taskActions.js';
 import { shortModel } from './taskModel.js';
+import { signedOut, stoppedBySignIn } from './signInNotice.js';
 
 // Work Claude's usage limit stopped (a job whose status is 'limit', see Jobs.finish in server/jobs.js): what the page
 // says about it, and what "Continue" offers, depending on the Claude account the project uses now.
@@ -85,9 +86,13 @@ export function anotherModelNote(job, choice) {
  * stopped it on the account still chosen and that limit hasn't reset (nor is carrying on at a time set already), carrying
  * on now would stop again at once, so the main way is to carry on by itself at the reset time:
  * { kind: 'later', at, label, title }. Otherwise { kind: 'now', label, title }, "↻ Continue this task" (or, for work
+ * its account's sign-in stopped, { kind: 'signin' } while the account the project uses is still signed out; for work
  * the limit stopped, "↻ Continue on Work" when another account is chosen now, "↻ Continue now" when a time is set).
  */
 export function continueMain(job, account, now = Date.now()) {
+  if (stoppedBySignIn(job) && signedOut(account)) {
+    return { kind: 'signin', label: `Sign in to ${account.name ?? 'Claude'}`, title: 'Claude can carry on here, in the same conversation, once this account is signed in again' };
+  }
   if (stoppedByLimit(job)) {
     const choice = continueChoice(job, account, now);
     if (choice.waitUntil && !job.continueAt) {
@@ -152,7 +157,7 @@ export function switchNote(switched, to) {
   const on = to ?? 'this account';
   return {
     text,
-    intro: stopped.length ? 'Stopped by the usage limit:' : null,
+    intro: !stopped.length ? null : switched.stopped.some((s) => s.signedOut) ? 'Stopped, and can carry on:' : 'Stopped by the usage limit:',
     stopped,
     label: stopped.length === 1 ? `Continue on ${on}` : `Continue all ${stopped.length} on ${on}`,
     carry: stopped.length ? carryOverText(to) : null,

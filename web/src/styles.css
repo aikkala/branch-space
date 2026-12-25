@@ -1083,7 +1083,7 @@ button.consoles-toggle.active { border-color: var(--c-console-you); color: var(-
 .job-status.skipped { color: var(--c-task-skipped); }
 .skip-note { color: var(--c-task-skipped); }
 .job-status.question { color: var(--c-question); }
-.job-status.limit { color: var(--c-out-of-usage); }
+.job-status.limit, .job-status.signedout { color: var(--c-out-of-usage); }
 .question-box { margin: 10px 0; padding: 10px 12px; border-left: 3px solid var(--c-question); background: var(--c-question-bg); border-radius: 6px; }
 .question-text { color: var(--c-question); white-space: pre-wrap; margin: 0 0 6px; }
 .question-answer { width: 100%; min-height: 80px; box-sizing: border-box; margin-top: 6px; }
@@ -4521,7 +4521,12 @@ button.ask-chip { color: var(--c-link); cursor: pointer; font: inherit; font-siz
 .account-name-input { width: 100%; box-sizing: border-box; margin: 0; }
 .account-where { margin: 0; overflow-wrap: anywhere; }
 .account-added-note { margin: 6px 0 0; color: var(--c-clean); }
-.sign-in-steps { margin: 10px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.sign-in-steps { margin: 10px 0 0; font-size: 13px; }
+.sign-in-steps summary { cursor: pointer; color: var(--muted); }
+.claude-sign-in form { margin: 0 0 8px; }
+.claude-sign-in-code { display: flex; gap: 8px; margin: 0 0 8px; }
+.claude-sign-in-code input { flex: 1 1 auto; min-width: 0; margin: 0; }
+.claude-sign-in-code button { flex: none; margin: 0; }
 .command-line { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
 .command-line code { flex: 1; min-width: 0; overflow-wrap: anywhere; padding: 6px 8px; border-radius: 6px; background: var(--c-cs-source-bg); user-select: all; }
 .command-line button { flex: none; margin: 0; }
@@ -5364,7 +5369,8 @@ button.force-stop-btn { color: var(--c-force-stop); background: var(--c-force-st
 button.force-stop-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--c-force-stop) 22%, transparent); border-color: var(--c-force-stop); }
 .unreadable-raw { max-height: 240px; overflow: auto; white-space: pre-wrap; word-break: break-word; margin: 4px 0 0; font-size: 12px; }
 
-/* "Claude is signed out" on a project's page (see SignedOutNotice.jsx): at the top of the picture, in the warning colour. */
+/* About the Claude account's sign-in on a project's page (see SignedOutNotice.jsx), at the top of the picture: signed out
+   in the warning colour, ending soon in amber, signed in again in green. */
 .signed-out-notice {
   position: absolute; top: 62px; left: 50%; transform: translateX(-50%); z-index: 4;
   width: max-content; max-width: calc(100% - 32px);
@@ -5373,6 +5379,8 @@ button.force-stop-btn:hover:not(:disabled) { background: color-mix(in srgb, var(
   border: 1px solid var(--border); border-left: 3px solid var(--c-conflict);
   padding: 7px 12px; border-radius: 10px;
 }
+.signed-out-notice.soon { border-left-color: var(--c-warning); }
+.signed-out-notice.continue { border-left-color: var(--c-clean); }
 @media (max-width: 760px) { .signed-out-notice { top: auto; bottom: 128px; } }
 /* The merge split button (JoinMethod.jsx) in its red and amber looks: the ▾ keeps a thin divider. */
 .split-button > .split-arrow.danger, .split-button > .split-arrow.warning { box-shadow: inset 1px 0 0 currentColor; }

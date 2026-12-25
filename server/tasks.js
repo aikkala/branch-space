@@ -610,12 +610,13 @@ export class Tasks extends EventEmitter {
     // gather: put the finished work together on one branch; gatherFrom: the branch that one is made from (null: the
     // default branch); gatherBranch/gatherBase: the gathering branch in use and what it was made from.
     // pausedUntil: while Claude's usage limit is used up, when autopilot carries on by itself (null: not paused).
+    // signedOut: while the project's Claude account isn't signed in: that account ({ id, name }); autopilot waits for it.
     // resumeAfterLimit: whether autopilot waits for the limit to reset and then carries on by itself (else it stops).
     // only: the ids of the tasks the person picked for autopilot when switching it on (null: every task, including
     // ones added later).
     // leftover: set while autopilot runs because it was started by itself to use Claude allowance that would otherwise
     // go unused before it starts over ({ key, name, unused, resetsAt, at, text }, see leftover.js); null otherwise.
-    this.autopilot = { on: false, maxParallel: 1, note: null, pausedUntil: null, resumeAfterLimit: true, gather: true, gatherFrom: null, gatherBranch: null, gatherBase: null, only: null, leftover: null };
+    this.autopilot = { on: false, maxParallel: 1, note: null, pausedUntil: null, signedOut: null, resumeAfterLimit: true, gather: true, gatherFrom: null, gatherBranch: null, gatherBase: null, only: null, leftover: null };
     this.nextId = 1;
     this.ticking = null;
     fs.mkdirSync(path.join(dataDir, 'worktrees'), { recursive: true });
@@ -1169,6 +1170,7 @@ export class Tasks extends EventEmitter {
     if (maxParallel !== undefined) a.maxParallel = Math.max(1, Math.min(MAX_PARALLEL, Number(maxParallel) || 1));
     if (gather !== undefined) a.gather = !!gather;
     if (gatherFrom !== undefined) a.gatherFrom = gatherFrom ? String(gatherFrom) : null;
+    if (on !== undefined) a.signedOut = null;
     if (on !== undefined) a.pausedUntil = null; // switched on or off by hand: no longer waiting for the limit
     if (on) a.note = null;
     else if (on === false && (a.note?.startsWith(PAUSED) || a.note?.startsWith(ASKING) || a.note?.startsWith(BRANCH_WAIT))) a.note = null;
@@ -1296,6 +1298,31 @@ export class Tasks extends EventEmitter {
   }
 
   /**
+   * The Claude account the project uses (`account`: { id, name }) isn't signed in while autopilot is on: wait, starting
+   * nothing, until it is signed in again (accountSignedIn) or the project uses another one (accountChanged). Returns
+   * whether it paused.
+   */
+  accountSignedOut(account) {
+    const a = this.autopilot;
+    if (!a.on || a.signedOut) return false;
+    a.signedOut = { id: account?.id ?? 'default', name: account?.name ?? null };
+    a.note = `${PAUSED} Claude is signed out${account?.name ? ` of the account ${account.name}` : ''}. Autopilot carries on by itself once you sign in again.`;
+    this.changed();
+    return true;
+  }
+
+  /** The account is signed in (again): autopilot no longer waits for that. Returns whether it did. */
+  accountSignedIn() {
+    const a = this.autopilot;
+    if (!a.signedOut) return false;
+    a.signedOut = null;
+    if (a.pausedUntil) this.pause(a.pausedUntil); // (still out of usage: its note says so again)
+    else if (a.note?.startsWith(PAUSED)) a.note = null;
+    this.changed();
+    return true;
+  }
+
+  /**
    * The project now uses another Claude account: a pause for the old account's usage limit no longer holds, so
    * autopilot carries on right away. The tasks the limit stopped go first: the next tick carries them on before it
    * plans or starts anything else (see tick, startable and reorder). Returns whether it was paused.
@@ -1304,11 +1331,12 @@ export class Tasks extends EventEmitter {
     return this.resume();
   }
 
-  /** Carry on after a pause for the usage limit (when the limit has reset, or the person asks to). */
+  /** Carry on after a pause for the usage limit or a sign-in (when that is over, or the person asks to). */
   resume() {
     const a = this.autopilot;
-    if (!a.pausedUntil) return false;
+    if (!a.pausedUntil && !a.signedOut) return false;
     a.pausedUntil = null;
+    a.signedOut = null;
     if (a.note?.startsWith(PAUSED)) a.note = null;
     this.changed();
     return true;
@@ -1734,6 +1762,15 @@ export class Tasks extends EventEmitter {
       return task;
     }
     const ok = job.status === 'done';
+    // Its Claude account was signed out: like a usage limit, it waits in the queue and picks up from there.
+    if (job.status === 'signedout') {
+      Object.assign(task, {
+        continuing: false, status: 'waiting', resumeFrom: task.branch, branch: null, startedAt: null, endedAt: null, gathered: null, gatherTried: false,
+        note: `Claude was signed out while working on this. It carries on from where it stopped ${this.autopilot.on ? 'once you sign in again' : 'when you continue it from its branch, or start autopilot, after signing in again'}.`,
+      });
+      if (!this.accountSignedOut(job.signedOut?.account)) this.changed();
+      return task;
+    }
     // Stopped by the usage limit: the job says so itself ('limit', see Jobs.finish); older records only in their summary.
     const limited = job.status === 'limit' || (!ok && job.status !== 'interrupted' && job.status !== 'stopped' && looksRateLimited(job.summary));
     if (limited && (this.autopilot.on || job.status === 'limit')) {
@@ -1834,7 +1871,7 @@ export class Tasks extends EventEmitter {
     this.ticking = (async () => {
       do {
         this.tickAgain = false;
-        if (!this.autopilot.on) return;
+        if (!this.autopilot.on || this.autopilot.signedOut) return;
         if (this.autopilot.pausedUntil) {
           if (Date.now() < this.autopilot.pausedUntil) return; // waiting for Claude's usage limit to reset
           this.resume();
@@ -1868,7 +1905,7 @@ export class Tasks extends EventEmitter {
           for (const task of tasks) {
             // Paused (or switched off) meanwhile, e.g. another task hit the usage limit while this one was starting:
             // start no more until it carries on (this tick returns at the top of the next round).
-            if (!this.autopilot.on || this.autopilot.pausedUntil) {
+            if (!this.autopilot.on || this.autopilot.pausedUntil || this.autopilot.signedOut) {
               this.tickAgain = true;
               return false;
             }

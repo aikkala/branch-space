@@ -1,0 +1,16 @@
+description: >
+  Signing in to a Claude account from the page: Branch Space runs `claude auth login` with that account's settings folder and follows it until it ends. One sign-in at a time for the whole app.
+symbols:
+  ClaudeLogin:
+    description: The sign-in in progress or the last one. It finishes in the browser on this computer, or with a code pasted from another device, and is checked with Claude Code afterwards.
+    notes: Says when the account's folder ends up signed in as someone else, or for another organisation, than before.
+    fingerprint: cf8f07d7
+  readLoginUrl:
+    description: Finds the sign-in address in what Claude Code printed so far.
+    fingerprint: 82c976da
+  claudeLoginFailure:
+    description: Why a sign-in didn't work, in plain words.
+    fingerprint: a4cf913e
+  claudeLoginRouter:
+    description: The app-wide routes under /api/claude-login for starting, following and cancelling a sign-in and passing on a pasted code.
+    fingerprint: 3ae46c7d

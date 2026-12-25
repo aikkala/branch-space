@@ -27,7 +27,7 @@ symbols:
     fingerprint: abab688d
   outcomeOf:
     description: The words for how a task's work ended, also for work interrupted when the app stopped or stopped by Claude's usage limit.
-    fingerprint: 9addb992
+    fingerprint: 2d8efe8a
   autopilotWhat:
     description: What autopilot stopping says, by why it stopped (all done, the picked tasks done, stuck behind an unfinished task, the usage limit, or something went wrong).
     fingerprint: 2903318b
