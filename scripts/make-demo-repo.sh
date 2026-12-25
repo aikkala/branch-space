@@ -3,6 +3,7 @@
 #   feature/farewell   - merges cleanly everywhere
 #   feature/formal     - changes the greeting  } these two conflict with each other,
 #   feature/excited    - changes the greeting  } but each merges cleanly into main
+#   feature/license    - already merged into main (its panel has no "Into main" card)
 set -euo pipefail
 DIR="${1:-$HOME/branch-space-demo}"
 if [ -e "$DIR" ]; then echo "$DIR already exists" >&2; exit 1; fi
@@ -44,6 +45,9 @@ export function farewell(name) {
 EOF
 git add -A && git commit -qm "Add farewell()"
 
-git switch -q main
+git switch -q main && git switch -qc feature/license
+echo "MIT License" > LICENSE && git add -A && git commit -qm "Add a license"
+git switch -q main && git merge -q --no-ff feature/license -m "Merge feature/license"
+
 printf '\nRun `npm test` to test.\n' >> README.md && git commit -qam "Document how to test"
 echo "Demo repo ready at $DIR"

@@ -3287,7 +3287,10 @@ export async function openProject(repoArg, opts = {}) {
     const data = await githubOverview.prForReview(req.params.number).catch(() => ({}));
     // Bring the main line here up to date with GitHub's straight away (see runCatchUp), once the page has its answer.
     const base = result.base ?? data.pr?.base ?? null;
-    const catchUp = base ? startCatchUp({ number: result.number, branch: result.branch ?? data.pr?.branch ?? null, base, title: data.pr?.title ?? null }) : null;
+    const catchUp = base
+      ? startCatchUp({ number: result.number, branch: result.branch ?? data.pr?.branch ?? null, base, title: data.pr?.title ?? null,
+        from: await baseTipHere(base), head: result.head ?? null, commit: result.combined?.commit ?? null })
+      : null;
     res.json({ ...result, ...data, catchUp });
     if (catchUp) runCatchUp(result.number);
   }));
@@ -3305,6 +3308,10 @@ export async function openProject(repoArg, opts = {}) {
   //   the project folder, 'failed' something there is in the way); later checks keep trying;
   // - 'failed': GitHub couldn't be asked (`error`, in plain words); "Try again" runs the same steps.
   // An entry goes away once the main line here has everything GitHub's has (and when the person puts the note away).
+  // A 'going' entry also keeps where the main line here was when it started (`from`), the PR's last commit (`head`)
+  // and, when it was squashed, GitHub's one commit for it (`commit`): it ends the moment the main line here has moved
+  // on to hold the PR (see goingLanded), checked whenever /state is read, so the page never gets the main line's new
+  // commits together with the PR still 'going' (its line would follow the main line's end-dot to the new commit).
   const prCatchUps = new Map();
   const catchUpRuns = new Map();
   function setCatchUp(n, fields) {
@@ -3313,9 +3320,31 @@ export async function openProject(repoArg, opts = {}) {
     if (!closed) broadcast({ type: 'graph' });
     return entry;
   }
-  function startCatchUp({ number, branch, base, title }) {
-    if (catchUpRuns.has(number)) return prCatchUps.get(number);
-    return setCatchUp(number, { number, branch, base, title, state: 'going', ahead: 0, reason: null, error: null });
+  function startCatchUp({ number, branch, base, title, from = null, head = null, commit = null }) {
+    // (A run may still be finishing after its entry ended because the PR landed here: then a fresh entry.)
+    if (catchUpRuns.has(number) && prCatchUps.has(number)) return prCatchUps.get(number);
+    return setCatchUp(number, { number, branch, base, title, state: 'going', ahead: 0, reason: null, error: null, from, head, commit });
+  }
+  /** Where the branch `base` here is now (its commit id), or null when there is no such branch here. */
+  async function baseTipHere(base) {
+    const { code, stdout } = await repo.run(['rev-parse', '--verify', '-q', `refs/heads/${base}^{commit}`], { allowFail: true });
+    return code === 0 ? stdout.trim() || null : null;
+  }
+  /**
+   * Whether the 'going' entry `entry` has landed: its main line here has moved since the entry started and now holds
+   * the PR (its last commit, or GitHub's squashed commit for it; when neither is known, as after a rebase, moving on
+   * is enough).
+   */
+  async function goingLanded(entry) {
+    if (entry?.state !== 'going' || !entry.from || !entry.base) return false;
+    const tip = await baseTipHere(entry.base);
+    if (!tip || tip === entry.from) return false;
+    const known = [entry.head, entry.commit].filter(Boolean);
+    if (known.length === 0) return true;
+    for (const sha of known) {
+      if ((await repo.run(['merge-base', '--is-ancestor', sha, tip], { allowFail: true })).code === 0) return true;
+    }
+    return false;
   }
   /** Run the catch-up for PR `n` (one at a time for each PR). Never rejects. */
   function runCatchUp(n) {
@@ -3330,11 +3359,14 @@ export async function openProject(repoArg, opts = {}) {
     return catchUpRuns.get(n);
   }
   async function catchUpAfterAccept(n) {
-    const { base } = prCatchUps.get(n) ?? {};
+    // (Kept, since the entry may end while this runs, once the main line here holds the PR: see goingLanded.)
+    const start = prCatchUps.get(n);
+    const base = start?.base;
     if (!base || closed) return;
+    const settle = (fields) => setCatchUp(n, { ...start, ...fields, from: null });
     const download = await downloadFromGithub();
     if (download.error) {
-      setCatchUp(n, { state: 'failed', error: unreachedWords(download.error) });
+      settle({ state: 'failed', error: unreachedWords(download.error) });
       return;
     }
     // Mark the PR as accepted (made here, or anywhere else), then move the main line here on when it can.
@@ -3353,7 +3385,7 @@ export async function openProject(repoArg, opts = {}) {
     await openPrs.refresh().catch(() => false);
     if (closed) return;
     if (result === 'offline') {
-      setCatchUp(n, { state: 'failed', error: unreachedWords('') });
+      settle({ state: 'failed', error: unreachedWords('') });
       return;
     }
     const outcome = await catchUpOutcome(base, result);
@@ -3361,7 +3393,7 @@ export async function openProject(repoArg, opts = {}) {
       prCatchUps.delete(n);
       log.log(`branch-space: PR #${n} is in ${base} here too`);
       broadcast({ type: 'graph' });
-    } else setCatchUp(n, outcome);
+    } else settle(outcome);
   }
   /** Where the main line `base` here stands against GitHub's after a catch-up that gave `result` (or none). */
   async function catchUpOutcome(base, result) {
@@ -3374,6 +3406,11 @@ export async function openProject(repoArg, opts = {}) {
    */
   async function catchUpNotes() {
     for (const [n, entry] of prCatchUps) {
+      // Brought in already (the rest of its catch-up may still be running): no longer 'going' (see goingLanded).
+      if (await goingLanded(entry)) {
+        prCatchUps.delete(n);
+        continue;
+      }
       const reachedSince = entry.state === 'failed' && githubCheck.okAt != null && githubCheck.okAt > entry.at;
       if (entry.state !== 'diverged' && entry.state !== 'held' && !reachedSince) continue;
       if ((await catchUpOutcome(entry.base, null)).state === 'done') prCatchUps.delete(n);
@@ -3387,7 +3424,8 @@ export async function openProject(repoArg, opts = {}) {
     const n = Number(req.params.number);
     const known = prCatchUps.get(n);
     if (!known && !req.body?.base) throw new Error(`There is nothing to bring in for PR #${req.params.number}.`);
-    const entry = startCatchUp(known ?? { number: n, branch: req.body.branch ?? null, base: String(req.body.base), title: req.body.title ?? null });
+    const ask = known ?? { number: n, branch: req.body.branch ?? null, base: String(req.body.base), title: req.body.title ?? null };
+    const entry = startCatchUp({ ...ask, from: await baseTipHere(ask.base) });
     res.json({ catchUp: entry });
     runCatchUp(n);
   }));

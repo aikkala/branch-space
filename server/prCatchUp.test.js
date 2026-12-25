@@ -24,7 +24,8 @@ async function commit(cwd, file, text, message) {
  * "GitHub" (a bare repository) with PR #25's branch `feature/dark`, the place where GitHub does its merges (`web`), and
  * the person's folder (`work`), cloned from it, whose address is GitHub's (git is sent to the bare repository). A
  * stand-in for GitHub's command-line tool answers from files; accepting PR #25 merges it on "GitHub" (and, with
- * `cutOff`, then makes GitHub unreachable, as with no network).
+ * `cut-off`, then makes GitHub unreachable, as with no network; with `slow-after`, its other answers then take a second,
+ * so the rest of the catch-up after the main line here moved takes a while).
  */
 async function setup() {
   const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-catchup-')));
@@ -50,10 +51,11 @@ case "$*" in
   "pr merge 25 "*)
     cd "${web}" && git merge -q --no-ff -m "Merge pull request #25" feature/dark && git push -q "${bare}" main || exit 1
     cp "${dir}/merged-after.json" "${dir}/merged.json"
+    if [ -f "${dir}/slow-after" ]; then touch "${dir}/slow"; fi
     if [ -f "${dir}/cut-off" ]; then mv "${bare}" "${bare}.away"; fi ;;
   *"--state merged"*) cat "${dir}/merged.json" ;;
   *"pr view 25 "*) cat "${dir}/pr.json" ;;
-  *) echo '[]' ;;
+  *) if [ -f "${dir}/slow" ]; then sleep 1; fi; echo '[]' ;;
 esac
 `, { mode: 0o755 });
   return { dir, bare, web, work, gh };
@@ -122,6 +124,37 @@ test('right after a PR is accepted, the main line here simply moves ahead to Git
     const state = await s.api('/state');
     assert.deepEqual(state.defaultVsShared && [state.defaultVsShared.ahead, state.defaultVsShared.behind], [0, 0]);
     assert.ok(s.messages.some((m) => m.type === 'graph'), 'the picture is told to redraw');
+    assert.deepEqual(s.errors, []);
+  } finally {
+    s?.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('no picture has the main line\'s new commits while the PR is still "going in" (its line would slide to them)', async () => {
+  const setupDone = await setup();
+  const { dir, bare, work } = setupDone;
+  let s;
+  try {
+    // GitHub answers slowly once the PR is in, so the catch-up's last steps (after the main line here moved) take a while.
+    fs.writeFileSync(path.join(dir, 'slow-after'), '');
+    const before = await sha(work, 'main');
+    s = await serve(setupDone);
+    const res = await s.api('/prs/25/accept', 'POST');
+    assert.equal(res.catchUp.state, 'going');
+    const seen = [];
+    for (let i = 0; i < 400; i++) {
+      const state = await s.api('/state');
+      const main = state.branches.find((b) => b.name === 'main')?.sha;
+      const going = state.prCatchUps.some((c) => c.number === 25 && c.state === 'going');
+      seen.push({ moved: main !== before, going });
+      if (main !== before && !going && !state.prCatchUps.length && seen.filter((x) => x.moved).length > 5) break;
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    assert.ok(seen.some((x) => x.moved), 'the main line here moved on to GitHub\'s');
+    assert.equal(await sha(work, 'main'), await sha(bare, 'main'));
+    assert.deepEqual(seen.filter((x) => x.moved && x.going), [], 'never the new commits together with "going in"');
+    await s.settled();
     assert.deepEqual(s.errors, []);
   } finally {
     s?.close();

@@ -1,0 +1,15 @@
+done:
+  - The demo repo has a branch whose work is already merged into main
+  - The tour has screens for that branch's panel (no "Into main" card, "Remove branch…" hover text), screenshotted and layout-checked
+claims:
+  - claim: make-demo-repo.sh makes feature/license and merges it into main
+    done: [1]
+    files: [scripts/make-demo-repo.sh]
+    evidence:
+      - { kind: command, what: Branch is an ancestor of main in a fresh demo repo, command: "d=$(mktemp -d)/demo && bash scripts/make-demo-repo.sh $d >/dev/null && git -C $d merge-base --is-ancestor feature/license main", result: exit 0 }
+  - claim: Two new tour screens, branch-merged and branch-merged-end, check the missing "Into main" card and the hover text, and pass the layout checks
+    done: [2]
+    files: [scripts/phone-tour.mjs, .branch-space/code/scripts/phone-tour.mjs.yaml]
+    evidence:
+      - { kind: command, what: Tour run of the new screens, command: "npm run phone-tour -- --out /tmp/tour-merged --only branch-merged,branch-merged-end", expect: Phone tour passed }
+      - { kind: test, what: Tour wording test, test: server/tourWording.test.js }

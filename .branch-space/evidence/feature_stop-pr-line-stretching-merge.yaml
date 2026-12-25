@@ -1,0 +1,39 @@
+done:
+  - After Accept on a PR, the server never sends a picture (/state) with the main line's new commits while that PR is still 'going' in prCatchUps
+  - On the page, a going-in PR line whose base already holds the PR's work is left out instead of following the base's end-dot to the new commit
+  - Tests cover both, and the Code Space descriptions of the changed functions are updated
+  - The checks in CLAUDE.md pass (node --check, npm test, npm run lint, npx vite build)
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: A PR's 'going' catch-up entry ends as soon as the main line here has moved past where it was at Accept and holds the PR (its last commit, or GitHub's squash commit), checked every time /state is built, so the new merge commit and the 'going' entry never arrive together.
+    done: [1]
+    files: [server/project.js, server/github.js, server/review.test.js, server/prCatchUp.test.js]
+    evidence:
+      - kind: test
+        what: Polls /state through the whole catch-up (GitHub's stand-in answers slowly after the merge, widening the window) and checks no state has both
+        test: server/prCatchUp.test.js
+        result: Fails on the old server/project.js (several states with main moved and the PR still 'going'), passes now
+      - kind: command
+        what: The ordering test alone
+        command: node --test --test-name-pattern="no picture" server/prCatchUp.test.js
+        expect: "pass 1"
+  - claim: prLinks leaves out a going-in PR line once its base here already has the PR (vsDefault/remoteVsDefault 'merged' for the main line, mergedInto for another base), so the line can't slide to the new commit even if a stale `accepting` entry on the page keeps it going in.
+    done: [2]
+    files: [web/src/layout.js, web/src/App.jsx, server/prLinks.test.js]
+    evidence:
+      - kind: test
+        what: prLinks safety net and goingInLanded
+        test: server/prLinks.test.js
+        result: 25 tests pass, including the new ones for main, origin/… lines, another base, and plain open PRs staying drawn
+  - claim: Code Space descriptions of prLinks, goingInLanded (new), GithubOverview.acceptPr and openProject's catch-up responsibility are updated; openPrList, goingInList and App confirmed.
+    done: [3]
+    files: [.branch-space/code/]
+    evidence:
+      - { kind: command, what: Map status for the touched files, command: "node bin/branch-space.js map status", result: "No entry for layout.js, project.js, github.js#GithubOverview.acceptPr or prCatchUp.js listed as out of date" }
+  - claim: The project's checks pass.
+    done: [4]
+    files: [.branch-space/evidence/feature_stop-pr-line-stretching-merge.yaml]
+    evidence:
+      - { kind: command, what: Full test suite, command: "npm test", result: "2684 tests, 2678 pass, 0 fail, 6 skipped" }
+      - { kind: command, what: Lint, command: "npm run lint", result: "no problems" }
+      - { kind: command, what: Build, command: "npx vite build", result: "built" }
