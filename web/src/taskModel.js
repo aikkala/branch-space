@@ -3,6 +3,7 @@
 // it loads).
 
 import { MODEL_LABELS as SHORT } from '../../server/modelLimits.js';
+import { areaOf, pickHint, pickKey } from '../../server/outcomeStats.js';
 
 const EFFORT = { low: 'low', medium: 'medium', high: 'high', xhigh: 'extra high', max: 'maximum' };
 
@@ -88,10 +89,29 @@ export function hasOwnModel(task) {
 }
 
 /**
+ * How the pick `run` ({ model, effort }) held up in this project, for a task's hover text (see pickHint in
+ * server/outcomeStats.js): its row in `outcomes` (GET /api/model-outcomes), and the slice where the task's planned
+ * files (`touches`) are, when that has enough tasks. '' when nothing is known or tracking is off.
+ */
+export function outcomeHint(task, run, outcomes) {
+  if (!outcomes?.settings?.track || !outcomes.rows?.length) return '';
+  const row = outcomes.rows.find((r) => r.key === pickKey(run.model, run.effort));
+  return pickHint(row, task?.touches?.length ? areaOf(task.touches) : null);
+}
+
+/**
  * The tag on a task in the list: { text, title, own } — the model it is built with and where that choice comes from
  * ('person', 'plan', 'chat', null for Settings), or "Suggesting…" (own: 'asking') while Claude is asked for one.
+ * `outcomes` (optional, GET /api/model-outcomes): how that pick held up here is added to the hover text.
  */
-export function taskModelTag(task, options) {
+export function taskModelTag(task, options, outcomes = null) {
+  const tag = baseModelTag(task, options);
+  if (tag.own === 'asking' || !outcomes) return tag;
+  const hint = outcomeHint(task, effective(task?.model, options), outcomes);
+  return hint ? { ...tag, title: `${tag.title}\n\n${hint}` } : tag;
+}
+
+function baseModelTag(task, options) {
   // Claude is being asked for the model right now (see Tasks.suggestModel in server/tasks.js); with "Plan and build"
   // (thenBuild) the task is built as soon as Claude has picked.
   if (task?.modelAsk?.status === 'thinking') {
