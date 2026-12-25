@@ -4,9 +4,9 @@ import { useEffect, useRef, useState } from 'react';
  * A split button: [main action | ▾], the ▾ opening a small menu of the other ways to do it, each with a short hint
  * under it (the menu styles of "Add and build ▾" in the New task window). Used for "↻ Continue this task ▾" in the
  * branch panel, the task's window and the merge window. `items`: [{ key, label, hint, title, onClick }] (none: a plain
- * button). `wide`: takes the whole row, as the panel's main buttons do. `menuLabel`: the ▾'s accessible name.
+ * button). `variant`: another look for both buttons ('danger', 'warning') instead of the primary one. `wide`: takes the whole row, as the panel's main buttons do. `menuLabel`: the ▾'s accessible name.
  */
-export function SplitButton({ label, title, onClick, items = [], primary = true, wide = false, disabled = false, menuLabel = 'Other ways', autoFocus = false }) {
+export function SplitButton({ label, title, onClick, items = [], primary = true, variant = '', wide = false, disabled = false, menuLabel = 'Other ways', autoFocus = false }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   useEffect(() => {
@@ -26,7 +26,7 @@ export function SplitButton({ label, title, onClick, items = [], primary = true,
     };
   }, [open]);
   useEffect(() => { if (disabled) setOpen(false); }, [disabled]);
-  const kind = primary ? 'primary' : '';
+  const kind = variant || (primary ? 'primary' : '');
   if (!items.length) {
     return (
       <button type="button" className={`${kind}${wide ? ' wide' : ''}`.trim()} onClick={onClick} disabled={disabled} title={title} autoFocus={autoFocus}>

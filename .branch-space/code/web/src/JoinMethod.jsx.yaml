@@ -1,7 +1,7 @@
 description: >
-  The small, quiet switch next to a merge or PR accept button that changes, just for that one, whether the branch keeps all its commits (a merge commit) or is squashed into one commit.
+  The merge button as a split button: its main part merges (or accepts a PR) the way the branch joins now, and its ▾ offers the other way, just for this merge.
 symbols:
-  JoinSwitch:
+  JoinButton:
     description: >
-      Says how the branch joins now (merge commit, or squash into a single new commit), and offers the other way just for this merge as a small button, so it isn't missed.
-    fingerprint: "637b0c8a"
+      Wraps SplitButton for the merge dialogs and the PR accept buttons: hover text explains the current way, the ▾ has one item to switch to the other way for this merge only. Without a choice it is a plain button; supports the danger and warning looks and the busy/disabled states.
+    fingerprint: e42db161

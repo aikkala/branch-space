@@ -3,7 +3,7 @@ import { api } from './api.js';
 import { Modal } from './Dialogs.jsx';
 import { NewIssueDialog } from './NewIssue.jsx';
 import { JOIN_WORDS } from './joinMethod.js';
-import { JoinSwitch } from './JoinMethod.jsx';
+import { JoinButton } from './JoinMethod.jsx';
 
 /** What each PR is waiting for, in the order they are shown (closest to being accepted first). */
 export const PR_STAGES = [
@@ -206,11 +206,9 @@ function Item({ item, kind, stage, now, oldest, branchHere, onShowBranch, task, 
           {confirmAccept && (
             <div className="gh-confirm">
               <span>{acceptConfirmText(item.base)}</span>
-              <button className="warning" onClick={accept} disabled={accepting} title={method ? JOIN_WORDS[method].hint : undefined}>
-                {accepting ? 'Accepting…' : method ? `Yes, accept it · ${JOIN_WORDS[method].short}` : 'Yes, accept it'}
-              </button>
+              <JoinButton method={method} onChange={setMethod} onClick={accept} disabled={accepting} variant="warning"
+                          label={accepting ? 'Accepting…' : method ? `Yes, accept it · ${JOIN_WORDS[method].short}` : 'Yes, accept it'} />
               <button onClick={() => setConfirmAccept(false)} disabled={accepting}>Cancel</button>
-              {method && <JoinSwitch method={method} onChange={setMethod} disabled={accepting} />}
             </div>
           )}
           {error && <span className="error small">{error}</span>}

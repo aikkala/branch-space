@@ -1,0 +1,17 @@
+done:
+  - The merge method is chosen with a split button on the merge button itself (main part says Merge/Squash into main; ▾ offers the other way for this merge only)
+  - Used in the merge dialog, "Merge here anyway", and accepting a PR in GithubPanel and ReviewPanel; JoinSwitch and .join-switch* styles are gone
+  - Danger/warning looks and busy/disabled states work; row does not wrap at 360 px
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The merge button text and the ▾ item/hover words come from tested helpers
+    done: [1]
+    files: [web/src/joinMethod.js, web/src/JoinMethod.jsx, web/src/SplitButton.jsx]
+    evidence:
+      - { kind: test, what: Button and menu wording, test: server/joinMethod.test.js }
+  - claim: All four places use the split button and the old switch is removed
+    done: [2, 3]
+    files: [web/src/Dialogs.jsx, web/src/GithubPanel.jsx, web/src/ReviewPanel.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Rendered merge window has the split button and no join-switch, test: server/stoppedWork.test.js }
+      - { kind: text, what: Phone tour of merge-unfinished, github-prs, pr-review at 360 and 390 px passed with no broken button rows, result: passed }

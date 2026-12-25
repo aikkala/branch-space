@@ -1,22 +1,17 @@
-import { JOIN_WORDS, normalJoin, otherJoin } from './joinMethod.js';
+import { JOIN_WORDS, normalJoin, otherJoin, otherJoinLabel, otherJoinTitle } from './joinMethod.js';
+import { SplitButton } from './SplitButton.jsx';
 
 /**
- * The small, quiet switch next to a merge (or PR accept) button: says how the branch joins the main line now, and switches to the other way just for this merge (see
- * joinMethod.js). The project's usual way stays as it is.
+ * The button that merges (or accepts a PR) as a split button: the main part says how the branch joins now (its hover
+ * text explains that way) and the ▾ offers the other way, just for this merge (see joinMethod.js); the project's usual
+ * way stays as it is. Without a choice (`method` empty) it is a plain button. `variant`: 'primary', 'danger' or 'warning'.
  */
-export function JoinSwitch({ method, onChange, disabled = false }) {
-  const now = normalJoin(method);
-  const other = otherJoin(now);
+export function JoinButton({ method, onChange, label, onClick, disabled = false, variant = 'primary', title }) {
+  const items = method
+    ? [{ key: 'other', label: otherJoinLabel(method), title: otherJoinTitle(method), onClick: () => onChange(otherJoin(method)) }]
+    : [];
   return (
-    <p className="join-switch muted small">
-      {now === 'squash'
-        ? 'Squash: its commits become a single new commit on the main line.'
-        : 'Merge commit: each of its commits is kept in the main line\'s history.'}{' '}
-      {/* A small button rather than a link, so the other way isn't missed. */}
-      <button type="button" className="join-switch-button" disabled={disabled} onClick={() => onChange(other)}
-              title={`${JOIN_WORDS[other].hint} Just for this one; Settings → Project sets the usual way.`}>
-        {other === 'squash' ? 'Squash into one commit instead' : 'Keep all commits instead'}
-      </button>
-    </p>
+    <SplitButton label={label} onClick={onClick} disabled={disabled} variant={variant} items={items}
+                 title={title ?? (method ? JOIN_WORDS[normalJoin(method)].hint : undefined)} menuLabel="Merge the other way, just this once" />
   );
 }

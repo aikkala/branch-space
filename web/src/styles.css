@@ -544,9 +544,6 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
 .combined-mark .stem { stroke: var(--c-combined); stroke-width: 1.2; opacity: 0.6; }
 .combined-mark .name { fill: var(--c-combined); font-size: 11px; font-weight: 500; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; }
 .combined-mark.selected .ring, .combined-mark:hover .ring { stroke-width: 3; }
-.join-switch { margin: 6px 0 0; text-align: right; }
-.join-switch-button { padding: 3px 10px; font-size: 12.5px; margin-left: 4px; }
-.gh-confirm .join-switch, .rv-confirm .join-switch { flex-basis: 100%; text-align: left; margin: 2px 0 0; }
 .join-options { display: flex; flex-direction: column; gap: 8px; }
 .combined-steps { margin: 4px 0 0; }
 /* The "Your project folder" pin: the point the project's own folder has open. */
@@ -5374,3 +5371,5 @@ button.force-stop-btn:hover:not(:disabled) { background: color-mix(in srgb, var(
   padding: 7px 12px; border-radius: 10px;
 }
 @media (max-width: 760px) { .signed-out-notice { top: auto; bottom: 128px; } }
+/* The merge split button (JoinMethod.jsx) in its red and amber looks: the ▾ keeps a thin divider. */
+.split-button > .split-arrow.danger, .split-button > .split-arrow.warning { box-shadow: inset 1px 0 0 currentColor; }

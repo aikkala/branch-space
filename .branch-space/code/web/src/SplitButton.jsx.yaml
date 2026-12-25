@@ -3,5 +3,5 @@ description: >
 symbols:
   SplitButton:
     description: >
-      One main action joined to a ▾ that opens a small menu of the other ways to do it, each with a short hint (the menu styles of "Add and build ▾"). Without other ways it is a plain button; Escape or a click elsewhere closes the menu.
-    fingerprint: 359b7a8b
+      One main action joined to a ▾ that opens a small menu of the other ways to do it, each with a short hint (the menu styles of "Add and build ▾"). Without other ways it is a plain button; Escape or a click elsewhere closes the menu. A `variant` (danger, warning) replaces the primary look, as the merge button uses.
+    fingerprint: 10b63c7e
