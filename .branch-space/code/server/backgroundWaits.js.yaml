@@ -1,19 +1,25 @@
 description: >
-  Notices when Claude piles up background commands while it waits: counts the different background commands a run starts and how often it is woken again after its first result, from the events of its stream, and says when either is past a handful. It also names any timer or watcher Claude sets to wake itself later (ScheduleWakeup, CronCreate, Monitor: blocked in jobs, so any one is worth a warning), and keeps which background commands are still running, so a job left waiting after its turn can be told apart from one whose command still runs. The limits are named constants at the top, easy to tune.
+  Notices when Claude piles up background commands while it waits: counts the different background commands a run really starts (backgrounded ones; not foreground commands or subagents) and how often it is woken again after its first result, from the events of its stream. Only many wake-ups count as a pile-up; a very high command count alone is just an info line. It also names any timer or watcher Claude sets to wake itself later (ScheduleWakeup, CronCreate, Monitor: blocked in jobs, so any one is worth a warning), and keeps which background commands are still running, so a job left waiting after its turn can be told apart from one whose command still runs. The limits (MAX_WAKE_UPS, MANY_BACKGROUND_TASKS) are named constants at the top, easy to tune.
 symbols:
   BackgroundWaits:
     description: Counts, event by event, the distinct background commands, the wake-ups after the first result and the timer tools used in one run of Claude, and keeps which background commands still run.
     notes: Idle once Claude's turn ended with a result, Claude did nothing since (reports about background commands and usage don't count) and no background command it started still runs. So the last command ending without a new turn after it counts as idle; a command ending normally wakes Claude at once, and its new turn makes the run busy again until its next result.
-    fingerprint: 944f8d59
+    fingerprint: "09129748"
   tooManyWaits:
-    description: Whether the counts are past the limits, or Claude set any timer to wake itself.
-    fingerprint: ce7ee21a
+    description: "Whether the run is a pile-up, meaning more wake-ups after the first result than the limit, or Claude set any timer to wake itself. The command count alone never is."
+    fingerprint: 2bbba767
+  manyTasks:
+    description: "Whether a run started a very high number of background commands (past MANY_BACKGROUND_TASKS), which only earns an info line."
+    fingerprint: dad01602
+  manyTasksInfo:
+    description: "The info line for the app log when a run started a very high number of background commands, with its wake-up count."
+    fingerprint: 282f80ff
   countWaits:
     description: The counts of a whole stream of events at once.
     fingerprint: df974313
   waitsFlag:
-    description: What a job keeps when a run piled up waits or set a timer (the counts and the timer tools), for the app log's one warning and to name the timer when the job is ended as unfinished; nothing when the counts are within the limits. The branch panel doesn't show it.
+    description: What a job keeps when a run piled up wake-ups or set a timer (the counts and the timer tools), for the app log's one warning and to name the timer when the job is ended as unfinished; nothing otherwise. The branch panel doesn't show it.
     fingerprint: bfdedbf9
   waitsWarning:
-    description: The line the app log gets when a run piled up waits or set a timer, naming the branch and the counts or the timer tools.
-    fingerprint: d6292ca5
+    description: The line the app log gets when a run piled up wake-ups or set a timer, naming the branch and which of the two triggered it.
+    fingerprint: e0e5b4ef
