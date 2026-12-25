@@ -1,5 +1,5 @@
-description: "The steps Claude takes while building a branch, shown in the branch panel in a colour of their own: real commands in full with their output folded away, reading and searching folded into one quiet line, following along at the bottom."
+description: "Claude's log while building a branch, shown in the branch panel in a colour of their own: real commands in full with their output folded away, reading and searching folded into one quiet line, following along at the bottom."
 symbols:
   BuildSteps:
-    description: The branch panel's list of Claude's steps while it builds the branch (see consoleEntries), each command with why Claude ran it and its output folded under "show output" (for a command still running, what it printed so far under "show output so far"). Everything here is Claude's, so no step carries a "Claude" tag. When the job's log was removed by Clean up in Settings, it says the log was cleaned up instead.
-    fingerprint: b6721cea
+    description: The branch panel's "Claude's log" while it builds the branch (see consoleEntries), each command with why Claude ran it and its output folded under "show output" (for a command still running, what it printed so far under "show output so far"). Everything here is Claude's, so no step carries a "Claude" tag. When the job's log was removed by Clean up in Settings, it says the log was cleaned up instead.
+    fingerprint: 2dec93c2

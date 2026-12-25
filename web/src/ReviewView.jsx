@@ -660,7 +660,7 @@ function Because({ id, byId, onOpen }) {
  */
 export function ReviewLayers({ view, kind = 'branch', at = null, onComment, onCodeSpace, onReload, next = null }) {
   const [diff, setDiff] = useState(null);
-  // Opened at a step (`at`, such as 'diffs' from the branch panel's "See the diff"): scrolled there once it shows.
+  // Opened at a step (`at`, such as 'diffs' from the branch panel's "Go straight to the diff"): scrolled there once it shows.
   const opened = useRef(false);
   useLayoutEffect(() => {
     if (!at || opened.current) return;

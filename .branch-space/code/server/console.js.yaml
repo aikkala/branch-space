@@ -1,5 +1,5 @@
 description: >
-  Claude's steps while building a branch, which its first console shows: what Claude ran during a job and what it printed, taken from the job's stream, plus the live output of long commands, which jobs also write to log files in a folder git ignores. Everything kept is limited, so it never grows without bound.
+  Claude's log while building a branch, which the branch panel shows: what Claude ran during a job and what it printed, taken from the job's stream, plus the live output of long commands, which jobs also write to log files in a folder git ignores. Everything kept is limited, so it never grows without bound.
 symbols:
   StepLog:
     description: >

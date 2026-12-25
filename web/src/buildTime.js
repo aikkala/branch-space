@@ -3,7 +3,7 @@
 
 /**
  * The categories (the bar and list show them biggest first, see partsByTime), with their names (and `approx` for the one worked out from the gaps
- * between Claude's steps); colours are `--c-time-<id>` in styles.css.
+ * between the entries of Claude's log); colours are `--c-time-<id>` in styles.css.
  */
 export const TIME_CATEGORIES = [
   { id: 'tests', label: 'Running tests', hint: 'Commands that run the test suite: npm test, node --test, pytest, cargo test, go test and the like. Counted here, never under building and checking.' },

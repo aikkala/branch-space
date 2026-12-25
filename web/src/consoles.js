@@ -1,6 +1,6 @@
 // Plain-words helpers about running jobs (see server/chatJobs.js) for the chat and the page: how many still run from a
 // chat, what is asked before removing one or merging into a branch where one runs, and the note on a command that uses
-// the desktop or a container. Also what the branch panel shows of Claude's steps while building (see BuildSteps.jsx).
+// the desktop or a container. Also what the branch panel shows of Claude's log while building (see BuildSteps.jsx).
 
 /**
  * How many jobs still run from chat `chat` (its id): its commands approved there (`jobs`, see server/chatJobs.js), not
@@ -59,7 +59,7 @@ export function typeNote(type, when = 'now') {
   return null;
 }
 
-// ---- Claude's steps while building, in the branch panel --------------------------------------------------------------------------------
+// ---- Claude's log while building, in the branch panel ----------------------------------------------------------------------------------
 
 /** Tools that read or search rather than run something: quiet steps, folded together (see consoleEntries). */
 const READS = new Set(['Read', 'NotebookRead', 'LS']);
@@ -90,7 +90,7 @@ export function quietSummary(steps = []) {
 }
 
 /**
- * What the branch panel shows of Claude's steps while building the branch, oldest first (`build`: see jobConsole.js;
+ * What the branch panel shows of Claude's log while building the branch, oldest first (`build`: see jobConsole.js;
  * `jobStart`: when that work began, for steps whose time isn't known; `task`: what it was asked). Commands each on a
  * line of their own (their output under "show output"), and runs of reading, searching and editing as one quiet line
  * ({ kind: 'quiet', steps }). Entries: { kind: 'claude-start'|'said'|'step'|'quiet', id, at, … }.

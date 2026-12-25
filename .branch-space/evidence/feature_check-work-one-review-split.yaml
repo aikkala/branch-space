@@ -1,0 +1,25 @@
+done:
+  - '"Check the work" shows the commit list with no diff button, then Try it on its own row'
+  - '"Review this work" is a full-width split button; its ▾ menu has "Go straight to the diff" (opens the review at step 5)'
+  - 'The split button is greyed out as a whole, with the reason, when unreviewable or Claude is running'
+  - 'Code Space and Chat share the last row; the main line stays Try it only'
+  - 'Load-time check: the diff does not show sooner than the rest of the review, so the split button stays'
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The panel's rows are Try it, then the Review split button, then Code Space with Chat; ChangesList no longer has a diff button
+    done: [1, 2, 3, 4]
+    files: [web/src/SidePanel.jsx, server/branchPanelOrder.test.js, server/branchPanelCards.test.js]
+    evidence:
+      - { kind: test, what: Panel order and card source tests, test: [server/branchPanelOrder.test.js, server/branchPanelCards.test.js] }
+      - { kind: picture, what: Phone screenshot of the finished branch panel, file: check-the-work-360x740.png }
+      - { kind: picture, what: Review opened at the changes via the menu, file: go-straight-to-diff-390x844.png }
+  - claim: The review view only renders once the whole review-view response has loaded, so opening at 'diffs' is not faster; the menu entry is kept
+    done: [5]
+    files: [web/src/ReviewView.jsx, web/src/App.jsx]
+    evidence:
+      - { kind: text, what: Code reading, text: "useReviewView loads /api/review-view in one request and ReviewLayers (including the diffs step) renders only when view is set" }
+  - claim: The tour's screens and the descriptions follow the new buttons
+    done: [1, 2]
+    files: [scripts/phone-tour.mjs, .branch-space/code/web/src]
+    evidence:
+      - { kind: text, what: Tour run, text: "branch-changes and branch-diff screens reached; no row or label-wrap failures. branch-main 360x740 fails the same way on the unchanged base (not caused by this work)." }

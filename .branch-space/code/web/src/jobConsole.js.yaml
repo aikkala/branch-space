@@ -1,5 +1,5 @@
 description: >
-  The page's side of Claude's steps while building a branch, as the branch's first console shows them: keeping them up to date from the live updates, within limits, and what each step shows.
+  The page's side of Claude's log while building a branch, as the branch panel shows it: keeping them up to date from the live updates, within limits, and what each step shows.
 symbols:
   applyConsole:
     description: The console after one live update (new or finished steps, new live output), keeping only the last few thousand lines and a few hundred steps; nothing when the update is about another job, so it is loaded again.
