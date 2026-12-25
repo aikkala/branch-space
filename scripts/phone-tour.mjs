@@ -340,22 +340,24 @@ export const SCREENS = [
   // gives up after 20 seconds and never signs in, so the other screens still show the button).
   { name: 'github-sign-in', page: 'notes', situation: 'The person is not signed in to GitHub on this computer, pressed "Sign in to GitHub" and wants to know what to do next.', steps: [click('notes'), tap('Put it on GitHub'), tap('Sign in to GitHub')], wait: 1500, shows: ['TOUR-1234', 'github.com/login/device'] },
   { name: 'branch-done', page: 'project', situation: 'Claude has finished building this branch; the person wants to know what was done and whether it is ready to merge.', steps: [branch('feature/farewell')], shows: ['feature/farewell', 'Add farewell(name) next to greet(name)'] },
-  // Claude's steps on the finished branch: folded under its summary, here unfolded.
-  { name: 'branch-done-steps', page: 'project', situation: "The person wants to see the steps Claude took to build this finished branch: the commands it ran and what it changed.", steps: [branch('feature/farewell'), tap("Claude's steps"), js(`document.querySelector('.side-task .summary')?.scrollIntoView({ block: 'start' })`)], shows: ["Claude's steps", 'npm test'] },
+  // Claude's log on the finished branch: folded under its summary, here unfolded.
+  { name: 'branch-done-steps', page: 'project', situation: "The person wants to see Claude's log of building this finished branch: the commands it ran and what it changed.", steps: [branch('feature/farewell'), tap("Claude's log"), js(`document.querySelector('.side-task .summary')?.scrollIntoView({ block: 'start' })`)], shows: ["Claude's log", 'npm test'] },
   { name: 'branch-done-end', page: 'project', situation: "The person scrolled to the end of a finished branch's panel to see what else they can do with it, or to remove it.", steps: [branch('feature/farewell'), scrollEnd], shows: ['Remove branch', 'New task on this branch'] },
-  // What the finished branch changed: its commits since main at the top of "Check the work", with "See the diff" (the
-  // review at its line-by-line step), then Try it / Review / Chat and Code Space.
-  { name: 'branch-changes', page: 'project', situation: 'The person wants to see what this finished branch changed, commit by commit, open its diff, and check the work.', steps: [branch('feature/farewell'), js(`document.querySelector('.side-check')?.scrollIntoView({ block: 'center' })`)], shows: ['Changes since main', 'See the diff', 'View in Code Space'] },
-  { name: 'branch-diff', page: 'project', situation: "The person pressed \"See the diff\" in a branch's panel and wants to see every changed file and open its changed lines.", steps: [branch('feature/farewell'), tap('See the diff')], wait: 2500, shows: ['The changes, line by line', 'See changes'] },
+  // What the finished branch changed: its commits since main at the top of "Check the work", with "Review this work ▾" (the
+  // review from the top, or straight at its line-by-line step), under Try it, then Code Space and Chat.
+  { name: 'branch-changes', page: 'project', situation: 'The person wants to see what this finished branch changed, commit by commit, open its diff, and check the work.', steps: [branch('feature/farewell'), js(`document.querySelector('.side-check')?.scrollIntoView({ block: 'center' })`)], shows: ['Changes since main', 'Review this work', 'View in Code Space'] },
+  { name: 'branch-diff', page: 'project', situation: "The person chose \"Go straight to the diff\" from \"Review this work\" in a branch's panel and wants to see every changed file and open its changed lines.", steps: [branch('feature/farewell'), js(`document.querySelector('.side-check .split-arrow')?.click()`), tap('Go straight to the diff')], wait: 2500, shows: ['The changes, line by line', 'See changes'] },
   { name: 'branch-own-packages', page: 'project', situation: "This branch added Python packages; the person wants to see which ones it has in its own environment, and rebuild that if something seems off.", steps: [branch('feature/farewell'), js(`document.querySelector('.branch-env')?.scrollIntoView({ block: 'center' })`)], shows: ['Own packages:', 'rich==13.7.1', 'Rebuild'] },
   { name: 'branch-kept-files', page: 'project', situation: "Claude's run on this finished branch left files git doesn't track; the person wants to see which, and move them into the project or delete them.", steps: [branch('feature/farewell'), js(`document.querySelector('.kept-outputs')?.scrollIntoView({ block: 'center' })`)], shows: ["Untracked files from Claude's copy", 'Move all to project folder', 'Delete…'] },
   { name: 'branch-done-time', page: 'project', situation: "The person wonders why Claude's work on this branch took as long as it did.", steps: [branch('feature/farewell'), tap('Where the time went'), js(`document.querySelector('.side-time')?.scrollIntoView({ block: 'start' })`)], shows: ['Running tests', 'Slowest commands'] },
   { name: 'branch-failed', page: 'project', situation: 'Claude stopped partway on this branch because it ran out of usage; the person wants to know what happened and how to carry on.', steps: [branch('feature/excited')], shows: ['feature/excited', 'Make the greeting excited', 'Claude ran out of usage on the account Default'] },
   { name: 'branch-failed-end', page: 'project', situation: "The person scrolled to the end of an unfinished branch's panel, to see what they can do with it, or to remove it.", steps: [branch('feature/excited'), scrollEnd], shows: ['Remove branch'] },
   // The branch Claude is still building (the tour's sample, see seedWorkingJob): its task as one line, its plan's
-  // progress bar, what it is doing now, the task's details as a small line, Chat and "Stop Claude" side by side, and its
-  // steps; further down, "Remove branch…".
+  // progress bar, what it is doing now (which opens Claude's log, folded at first), the task's details as a small line,
+  // and last Chat and "Stop Claude" side by side; further down, "Remove branch…".
   { name: 'branch-working', page: 'project', situation: 'Claude is halfway through building this branch; the person mainly wants to follow along, see what it was asked and how far it has got, or stop it.', steps: [branch(WORKING_BRANCH)], shows: [WORKING_BRANCH, 'Greet people by the time of day', '3 of 5 steps done', 'Running the tests again', 'Stop'] },
+  // The same with Claude's log opened from its activity line: the log right under it (Chat and Stop follow below it).
+  { name: 'branch-working-log', page: 'project', situation: "Claude is building this branch and the person opened its log from the activity line to follow the commands it runs and the files it changes.", steps: [branch(WORKING_BRANCH), tap('Running the tests again')], shows: ['Running the tests again', 'npm test'] },
   { name: 'branch-working-end', page: 'project', situation: "Claude is still building this branch; the person scrolled down to see what else they can do, such as removing the branch.", steps: [branch(WORKING_BRANCH), scrollEnd], shows: ['Remove branch'] },
   { name: 'branch-plain', page: 'project', situation: 'A branch nobody asked Claude to build; the person wants to see what is on it and decide what to do with it.', steps: [branch('feature/formal')], shows: ['feature/formal', 'Changes since main', 'Into main'] },
   // A branch whose work is already in main (feature/license, see make-demo-repo.sh): no "Into main" card, and the
@@ -809,7 +811,7 @@ function addStoppedBranch(demoPath, env) {
 
 /**
  * A short made-up log of the steps Claude took on the finished feature/farewell, in the test copy's data folder, for
- * "Claude's steps" under its summary. Returns the log's path.
+ * "Claude's log" under its summary. Returns the log's path.
  */
 function seedDoneLog(dataDir) {
   const log = path.join(dataDir, 'logs', `${branchSlug('feature/farewell')}-tour.jsonl`);
@@ -1016,7 +1018,7 @@ function seedProject(dataDir) {
       costUsd: 0.42, usage: { input: 10, cacheWrite: 10000, cacheRead: 200000, output: 4000, turns: 12 },
       // Where its 20 minutes went (see server/buildTime.js), for "Where the time went" in its task card.
       time: tourTime(1),
-      // Its steps, folded under its summary in its panel (see claudeStepsPart in branchPanelOrder.js).
+      // Its log, folded under its summary in its panel (see claudeLogPart in branchPanelOrder.js).
       log: seedDoneLog(dataDir),
     },
     {

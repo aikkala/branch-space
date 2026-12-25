@@ -6,7 +6,7 @@ symbols:
     fingerprint: ebf9bb60
   BranchTime:
     description: The quiet "Where the time went" in Claude's task card in a branch's panel, right under the line with how long it took, folded to start with and shown only once Claude has finished a run that kept its times. Opened, it shows the bar and list and the slowest commands, for each attempt or all together.
-    fingerprint: b66eddcd
+    fingerprint: fa9c3ee9
   BuildTimeSection:
     description: Settings → Project → "Where build time goes" for this project's latest finished tasks, worked out by the server - a typical and average task time, the average split, the commands most often slow and the longest tasks; until a task finishes, a line saying it fills in as tasks finish.
-    fingerprint: 955494d7
+    fingerprint: b155b56f

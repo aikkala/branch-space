@@ -209,8 +209,8 @@ export default function App() {
   const githubOverview = useGithubOverview(!!state?.repo.github);
   const [reviewing, setReviewing] = useState(null); // { number, hint }: the PR shown in the review view
   const [branchReview, setBranchReview] = useState(null); // the branch whose review view is shown
-  const [branchReviewAt, setBranchReviewAt] = useState(null); // the review's step it opened at ('diffs' from "See the diff")
-  // The branch panel's Review (from the top) and "See the diff" (`at` 'diffs': its line-by-line step).
+  const [branchReviewAt, setBranchReviewAt] = useState(null); // the review's step it opened at ('diffs' from "Go straight to the diff")
+  // The branch panel's Review (from the top) and "Go straight to the diff" in its ▾ menu (`at` 'diffs': its line-by-line step).
   const openBranchReview = (name, at = null) => {
     setBranchReviewAt(at);
     setBranchReview(name);

@@ -1,0 +1,29 @@
+done:
+  - The log of what Claude ran and read/changed is called "Claude's log" everywhere (working and finished layouts, hover text, comments, Code Space, tests); "steps" only means the plan's steps
+  - While Claude works, the activity line is a real button (aria-expanded, ▸/▾) that opens and folds the log right under it, with no separate heading; the "running now" line stays below the log
+  - The working card reads task, plan progress, activity line + log, task details, then [Chat about this work] [Stop] as its last row, then the unfinished note
+  - The log is folded by default while working; opening it is remembered in localStorage; the finished layout keeps its behaviour
+  - Comments, docs and tests describing the layout are updated; checks and the phone tour of the working screens pass
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The working card has the activity line as the log's toggle (a button with aria-expanded and an arrow), the log under it, the task's details after it and Chat + Stop as its last row.
+    done: [2, 3]
+    files: [web/src/SidePanel.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Order of the working card and the activity toggle's markup, test: server/branchPanelOrder.test.js, result: 40+ tests pass }
+      - { kind: picture, what: Working card on a phone with the log folded, Chat and Stop last, file: branch-working-390x844.png }
+      - { kind: picture, what: Log opened from the activity line, right under it, file: branch-working-log-360x740.png }
+  - claim: The log starts folded while Claude works and the person's choice to open it is remembered (CONSOLE_OPEN_KEY must be '1'); the finished layout still starts folded and unfolds only for this time.
+    done: [4]
+    files: [web/src/SidePanel.jsx]
+    evidence:
+      - { kind: test, what: Default fold and remembered choice, test: server/branchPanelOrder.test.js, result: pass }
+      - { kind: picture, what: Finished branch with "▾ Claude's log" unfolded under its summary, file: branch-done-steps-360x740.png }
+  - claim: The log is renamed "Claude's log" in the UI, hover text, comments, the phone tour and Code Space descriptions, and claudeStepsPart is now claudeLogPart; the log box sits 4px under its toggle instead of the panel's 20px section gap.
+    done: [1, 5]
+    files: [web/src/branchPanelOrder.js, web/src/BuildSteps.jsx, web/src/TimeBreakdown.jsx, web/src/buildTime.js, web/src/consoles.js, web/src/jobConsole.js, web/src/api.js, web/src/styles.css, server/deliverables.js, scripts/phone-tour.mjs, server/tourSense.test.js, server/consolesView.test.js, server/branchPanelOrder.test.js, .branch-space/code/]
+    evidence:
+      - { kind: command, what: No "Claude's steps" left in code, tests or Code Space, command: "! grep -rn \"Claude's steps\\|claudeStepsPart\" web server scripts .branch-space/code docs", result: no matches }
+      - { kind: command, what: Full test suite, command: npm test, result: "2679 pass, 0 fail, 6 skipped" }
+      - { kind: command, what: Lint and build, command: "npm run lint && npx vite build", result: both pass }
+      - { kind: text, what: Phone tour of branch-working, branch-working-log (new screen), branch-done-steps at phone sizes, text: "npm run phone-tour -- --out <folder> --only branch-working,branch-working-log,branch-done-steps --phone-only", result: "Phone tour passed; screenshots looked at: buttons at the bottom of the card, arrow on one line with the activity, no gap left by the folded log beyond the activity line's reserved second line" }

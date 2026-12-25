@@ -3,12 +3,12 @@ import { api, CONSOLE_EVENT } from './api.js';
 import { applyConsole, emptyConsole, runningStep } from './jobConsole.js';
 import { consoleEntries, quietSummary } from './consoles.js';
 
-// Claude's steps while building a branch, in the branch panel (BuildSteps; see server/console.js): commands each on a
+// Claude's log while building a branch, in the branch panel (BuildSteps; see server/console.js): commands each on a
 // line of their own with their output folded away, reading and searching folded into one quiet line, and Claude's short
 // messages. This work belongs to no chat; what is run from a chat shows in its cards, or in the shared Console.
 
 /**
- * Claude's steps while building `branch` (its latest work, `job`), kept up to date from the live updates; null until
+ * Claude's log while building `branch` (its latest work, `job`), kept up to date from the live updates; null until
  * loaded, or when Claude never worked there. See server/console.js.
  */
 function useBuildConsole(branch, job) {
@@ -45,7 +45,7 @@ function useBuildConsole(branch, job) {
 const CUT_NOTE = '(earlier output cut)';
 
 /**
- * Claude's steps while building `branch` (its latest work, `job`), in the branch panel: commands each on a line of
+ * Claude's log while building `branch` (its latest work, `job`), in the branch panel: commands each on a line of
  * their own (output folded under "show output"), reading and searching folded into one quiet line, and Claude's short
  * messages. This work belongs to no chat; what is run from a chat shows in its cards, or in the Console.
  */
@@ -70,7 +70,7 @@ export function BuildSteps({ branch, job }) {
     if (el) stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
   };
   return (
-    <section className="term build-steps" aria-label="Claude's steps while building">
+    <section className="term build-steps" aria-label="Claude's log while building">
       <div className="term-body" ref={box} onScroll={onScroll}>
         {build?.cleaned && (
           <div className="term-label">This log was cleaned up to free space (Settings → Project → Disk use). The work itself is still on the branch.</div>

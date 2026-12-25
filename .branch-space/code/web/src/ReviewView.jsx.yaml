@@ -3,8 +3,8 @@ description: >
 symbols:
   ReviewLayers:
     description: >
-      The five steps of the review, with buttons at the top to jump between them, the window with the changed lines for whatever is clicked, and the way to Code Space's map of the comparison (always called "Show in Code Space"), aimed at the whole of it, a spot or a workflow. It ends with a short verdict and what to do next. It can open scrolled to one step (as "See the diff" in the branch panel opens it at the changes, line by line).
-    fingerprint: 3255cd80
+      The five steps of the review, with buttons at the top to jump between them, the window with the changed lines for whatever is clicked, and the way to Code Space's map of the comparison (always called "Show in Code Space"), aimed at the whole of it, a spot or a workflow. It ends with a short verdict and what to do next. It can open scrolled to one step (as "Go straight to the diff" in the branch panel opens it at the changes, line by line).
+    fingerprint: f981fd5f
   Workflows:
     description: >
       The workflows the change touches, in the design step's full lists: what happened to each and its marked steps. Clicking one opens its step-by-step view there, where clicking a step opens its changed lines.
@@ -55,7 +55,7 @@ symbols:
     fingerprint: a6a69bad
   BranchReviewDialog:
     description: >
-      The review view of a branch in its own window, opened from the side panel (from the top with "Review this work", at its line-by-line step with "See the diff") or from Code Space, leading on to the branch's PR review when it has one. Its end offers what to do next: merge it, make a PR, accept its open PR, or sort out a clash. It stays hidden but as it was while Code Space shows the branch from it.
+      The review view of a branch in its own window, opened from the side panel (from the top with "Review this work", at its line-by-line step with "Go straight to the diff" in its ▾ menu) or from Code Space, leading on to the branch's PR review when it has one. Its end offers what to do next: merge it, make a PR, accept its open PR, or sort out a clash. It stays hidden but as it was while Code Space shows the branch from it.
     fingerprint: 8e2505fb
   useReviewView:
     description: Loads the review view from the server.
