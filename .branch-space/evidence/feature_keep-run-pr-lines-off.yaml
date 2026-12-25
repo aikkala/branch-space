@@ -1,0 +1,28 @@
+done:
+  - A PR line that runs on past its name and then bends into its target's end-dot no longer has that bend run behind the notes (name row or small text) of a row it crosses; its landing moves right until the bend is clear.
+  - The layout keeps that longer stretch of the branch's row clear, and the picture is wide enough to show where the line lands.
+  - Lines that were already clear, and the line's own small text under its name, are left as they were.
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: A run-on PR line whose last bend would cross another row's notes now lands further right, past that text (as the curve-off case already did), with the bend checked in the theme's shape.
+    done: [1, 3]
+    files: [web/src/layout.js]
+    evidence:
+      - { kind: test, what: prRouteClear and prLinks tests for the run-on bend, test: server/prLineText.test.js, result: "the new run-on tests fail on the old layout.js and pass now" }
+      - { kind: test, what: Existing PR line tests still hold (main's label made short in one fixture, as the earlier change did for two others), test: server/prLinks.test.js }
+  - claim: Layout keeps the row clear as far as such a line now lands, and fits the picture to it.
+    done: [2]
+    files: [web/src/layout.js]
+    evidence:
+      - { kind: test, what: Layout with rows pinned so a row sits between the PR's row and main, test: server/prLineText.test.js }
+  - claim: Code Space descriptions match the new behaviour.
+    done: [1, 2]
+    files: [.branch-space/code/web/src/layout.js.yaml]
+    evidence:
+      - { kind: text, what: descriptions of prRouteClear, prLinks and layout updated }
+  - claim: The demo picture still draws the same where nothing crosses.
+    done: [3]
+    files: [web/src/layout.js]
+    evidence:
+      - { kind: picture, what: Demo before the change, file: before-main-1920x1080.png }
+      - { kind: picture, what: Demo after the change (identical; PR #10's bend already missed feature/excited's notes in this run), file: after-main-1920x1080.png }

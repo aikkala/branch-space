@@ -10,6 +10,7 @@ import { DeviceLoginSection } from './DeviceLogin.jsx';
 import { AccountSection, AccountsDialog } from './Accounts.jsx';
 import { BringAlongSection, LinkedBringAlongSection } from './BringAlong.jsx';
 import { NotificationsSection } from './Notifications.jsx';
+import { OutcomesCard } from './ModelOutcomes.jsx';
 import { LeftoverSection } from './Leftover.jsx';
 import { DiskUseSection } from './DiskUse.jsx';
 import { BuildTimeSection } from './TimeBreakdown.jsx';
@@ -105,10 +106,11 @@ export function SettingsDialog({ onClose, update, testCopy = null, checkingUpdat
     { id: 'app', label: 'App' },
   ];
   // `opensAt` 'account': from the branch panel's "Pick another account in Settings", on the Project tab at that section.
-  const [tab, setTab] = useState(opensAt === 'account' && hasProject ? 'project' : 'look');
+  // `opensAt` 'models': from the "Set up this project" card's "Open Settings", on the Claude tab at "Claude models".
+  const [tab, setTab] = useState(opensAt === 'account' && hasProject ? 'project' : opensAt === 'models' ? 'claude' : 'look');
   // The section to bring into view (its heading), once its tab shows: from `opensAt`, or a cross-link between tabs
   // ("Claude account" sits in Project, beside the project's other choices, while the models are in the Claude tab).
-  const [focus, setFocus] = useState(opensAt === 'account' ? 'Claude account' : null);
+  const [focus, setFocus] = useState(opensAt === 'account' ? 'Claude account' : opensAt === 'models' ? 'Claude models' : null);
   useEffect(() => {
     if (!focus) return;
     const h = [...document.querySelectorAll('.settings-section h3')].find((e) => e.textContent.trim() === focus);
@@ -215,7 +217,7 @@ export function SettingsDialog({ onClose, update, testCopy = null, checkingUpdat
                     title="Opens the Project tab at “Claude account”">Project → Claude account</button>
           </p>
         )}
-        <ModelsSection />
+        <ModelsSection project={project} />
         <LeftoverSection Section={SettingsSection} Switch={SettingSwitch} />
         <ChatsSection />
         </>)}
@@ -589,7 +591,7 @@ export function UpdateSection({ update, checking, updating = false, onCheck, onU
  * "Claude models": for each kind of Claude's work (building branches, chatting, planning, reviewing, writing PR
  * texts), which model it uses and how hard it thinks (its reasoning level). Kept for the whole app.
  */
-export function ModelsSection() {
+export function ModelsSection({ project = null } = {}) {
   const usedUp = useUsedUpModels();
   const [data, setData] = useState(null);
   const [saving, setSaving] = useState(null);
@@ -662,6 +664,8 @@ export function ModelsSection() {
         </p>
       )}
       {data?.planModels && <PlanModels data={data} saving={saving === 'planModels'} onSave={savePlanModels} usedUp={usedUp} />}
+      {/* How this project's model picks held up, with its own two switches (saved for this project only). */}
+      {project?.repo?.path && <OutcomesCard />}
       {error && <p className="error">{error}</p>}
     </SettingsSection>
   );

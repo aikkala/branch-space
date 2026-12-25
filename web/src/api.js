@@ -85,6 +85,8 @@ export const attachmentUrl = (a) => apiUrl(`/api/attachments/${encodeURIComponen
 export const CONSOLE_EVENT = 'branch-space:console';
 /** What a job (a command approved in a chat) printed next: { id, at, data } (see JobOutput in JobCard.jsx). */
 export const JOB_OUTPUT_EVENT = 'branch-space:job-output';
+// How model picks hold up changed (see server/modelOutcomes.js): useModelOutcomes loads the numbers again.
+export const MODEL_OUTCOMES_EVENT = 'branch-space:model-outcomes';
 
 /** The list of jobs `list` with `job` added or changed (newest first). */
 export function withJob(list = [], job) {
@@ -210,6 +212,7 @@ export function useLiveState() {
         if (msg.type === 'made') setState((s) => (s ? { ...s, made: withMade(s.made, msg.made) } : s));
         if (msg.type === 'madeGone') setState((s) => (s ? { ...s, made: (s.made ?? []).filter((d) => d.id !== msg.id) } : s));
         if (msg.type === 'chatJobOutput') window.dispatchEvent(new CustomEvent(JOB_OUTPUT_EVENT, { detail: msg }));
+        if (msg.type === 'modelOutcomes') window.dispatchEvent(new CustomEvent(MODEL_OUTCOMES_EVENT));
         // A Console tab was opened, got a new run, was renamed, closed or opened again, or went for good.
         if (msg.type === 'consoleTab') setState((s) => (s ? { ...s, consoleTabs: withTab(s.consoleTabs, msg.tab), consoleOrder: msg.order ?? s.consoleOrder } : s));
         // (`consoleGone`: the ones that went since the state was loaded; the next load's `consoleLast` covers them, see tabState.)

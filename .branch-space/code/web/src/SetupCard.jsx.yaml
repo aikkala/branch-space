@@ -1,0 +1,6 @@
+description: >-
+  The "Set up this project" card floating over the picture the first time a project is opened: the model and reasoning level for building branches, whether Claude picks each task's model, and whether autopilot carries on after a usage limit, each changing the same setting as Settings. "Looks good", × and "Open Settings" dismiss it.
+symbols:
+  SetupCard:
+    description: "The card itself: loads the model choices, saves changes straight to the shared settings, and dismisses itself for the project (opening Settings at the Claude models when asked)."
+    fingerprint: b3a1b4f1

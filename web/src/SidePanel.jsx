@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { builtWith } from './taskModel.js';
 import { ContinueWithModel } from './ModelPick.jsx';
+import { BranchOutcome } from './ModelOutcomes.jsx';
 import { SplitButton } from './SplitButton.jsx';
 import { FixBranchSection, MainLineReleases, ReleaseSection } from './Releases.jsx';
 import { api } from './api.js';
@@ -496,6 +497,9 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
           </p>
         )}
         {taskRunDeps}
+        {/* How this branch's work held up so far (follow-up fixes, lines kept…), for the model's calibration table,
+            just above the details line (which "Where the time went" stays right under). */}
+        <BranchOutcome branch={branch} />
         {taskMeta}
         {/* Right under the line with how long it took: where that time went, folded (see buildTime.js). */}
         <BranchTime key={job.id} job={job} />

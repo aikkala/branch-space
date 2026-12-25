@@ -1,0 +1,2 @@
+description: >
+  Checks the small-sample rule (percentages only from 5 tasks), rework and follow-up detection and when each is settled, adding up per pick with the split by who picked it and slices only with enough tasks, each branch's own line, the chip hint and the planner's lines, and that the planner's prompts are unchanged without them.

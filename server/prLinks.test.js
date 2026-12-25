@@ -329,7 +329,8 @@ test("a PR's dashed line turns right after the name's row, not after the long sm
   const cs = [c('a'), c('b', 'a'), c('f1', 'b'), c('f2', 'f1'), c('f3', 'f2'), c('m1', 'b')];
   const name = 'feature/a-rather-long-branch-name';
   // The name row is 200px wide; under it a "Claude working · …" line reserves 400px.
-  const labelWidth = (n, { nameRow } = {}) => (nameRow ? 200 : 400);
+  // (main's own label is short: its notes are not what this is about.)
+  const labelWidth = (n, { nameRow } = {}) => (n === 'main' ? 40 : nameRow ? 200 : 400);
   const prs = { [name]: { number: 5, base: 'main', state: 'open' } };
   const g = layout({
     commits: cs,

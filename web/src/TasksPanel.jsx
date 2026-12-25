@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useModelOptions } from './ModelPick.jsx';
+import { useModelOutcomes } from './ModelOutcomes.jsx';
 import { taskModelTag } from './taskModel.js';
 import { Window } from './Window.jsx';
 import { autopilotScope, autopilotSwitches, switchTitle, overlapWaits, overlapWords, pickedLine } from './autopilotScope.js';
@@ -38,6 +39,7 @@ function limitWords(autopilot) {
 export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, onNew, onClickTask, onPlan, onAutopilot, onResume, onHideNote, onAutopilotTask, onMove, onClearFinished, onDismissPlan, onMerge, onAcceptSuggestion, onDeclineSuggestion, onRetryTask, onRemoveTask, branches = [], defaultBranch, onShowBranch, knownIssues = [], jobs = {} }) {
   const [showFinished, setShowFinished] = useState(false);
   const modelOptions = useModelOptions();
+  const outcomes = useModelOutcomes(); // how each model pick held up here: in the model tag's hover text
   // Choosing which tasks autopilot builds, before switching it on: all of them, or only the picked ones.
   const [choosing, setChoosing] = useState(false);
   const [pickMode, setPickMode] = useState('all');
@@ -153,7 +155,7 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
   // `first`: nothing before it on the line, so no " · " in front.
   const modelTag = (t, first = false) => {
     if (t.status === 'done' && !t.model) return null; // built earlier with whatever Settings had then
-    const tag = taskModelTag(t, modelOptions);
+    const tag = taskModelTag(t, modelOptions, outcomes);
     return <>{first ? '' : ' · '}<span className={`task-model${tag.own ? ` own-${tag.own}` : ''}`} title={tag.title}>{tag.text}</span></>;
   };
 

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ContinueWithModel, ModelPick, useModelOptions } from './ModelPick.jsx';
+import { useModelOutcomes } from './ModelOutcomes.jsx';
 import { issuesText, parseIssueNumbers, taskIssues } from './taskIssues.js';
 import { modelChoice, sameModel, taskModelTag } from './taskModel.js';
 import { DepPicker } from './DepPicker.jsx';
@@ -1447,8 +1448,9 @@ export function ContinueTaskButton({ job, account, busy, picking = false, onCont
  */
 function TaskModel({ task, onModel, busy }) {
   const options = useModelOptions();
+  const outcomes = useModelOutcomes();
   const [open, setOpen] = useState(false);
-  const tag = taskModelTag(task, options);
+  const tag = taskModelTag(task, options, outcomes);
   const mine = task.model?.by === 'person';
   const asking = tag.own === 'asking';
   const ask = task.modelAsk;
