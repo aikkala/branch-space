@@ -1,0 +1,8 @@
+done:
+  - The ✕ on error notices has a tap area of at least 44x44 px on touch screens
+claims:
+  - claim: The notice close button gets a 44x44 px minimum size on touch/narrow screens
+    done: [1]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: text, what: CSS rule added after .toast-close, result: "min-width/min-height 44px under (pointer: coarse), (max-width: 700px); not run in the phone tour" }
