@@ -1,0 +1,13 @@
+done:
+  - Clashing PRs use the app's clash red (--c-conflict) in the PRs and Issues view, in every theme
+  - Failing checks are orange, distinct from amber (changes requested) and red, dark and light, with readable text
+  - Other stages unchanged
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: Clash stage follows each theme's red; failing is orange; light amber shifted toward yellow; light colours keep 4.5:1
+    done: [1, 2, 3]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: test, what: Light-theme contrast test passes, test: server/themes.test.js }
+      - { kind: text, what: Phone tour github-prs at 4 sizes passed; clash PR #7 shows red dot, bar and legend, result: ok }
+      - { kind: text, what: Demo data has no failing or changes-requested PR, so orange and amber were not seen in a screenshot, result: not shown }
