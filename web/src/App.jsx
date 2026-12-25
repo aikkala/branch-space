@@ -1647,6 +1647,7 @@ export default function App() {
     mergedInto: state.mergedInto,
     defaultBranch: state.defaultBranch,
     labelWidth: (name, { remote, nameRow }) => labelWidth(name, remote, state, { nameRow, chips: chipsFor(name, remote).width }),
+    shape: theme.shape,
   });
   // (All of them can be turned off in Settings, and single ones hidden by clicking the line, then "Hide this line".)
   const proposed = showPrLines ? visiblePrLinks(proposedAll, hiddenPrLines) : [];
@@ -2063,7 +2064,6 @@ export default function App() {
                 <path className="hit" d={p.d} />
                 <path className="dash" d={p.d} />
                 {p.landing && <circle className="landing" cx={p.landing.x} cy={p.landing.y} r={5} />}
-                <path className="arrow" d={p.arrow} />
                 <title>{prLinkTitle(p, githubCheckedAt)}</title>
               </g>
             ))}
@@ -2953,7 +2953,7 @@ function Toast({ toast: t, onClose }) {
 function prLinkTitle(p, checkedAt) {
   const pr = p.number != null ? ` (PR #${p.number}${p.title ? `: ${p.title}` : ''})` : '';
   const who = p.fork ? `The change from ${p.owner ? `${p.owner}'s` : "someone's"} copy` : p.branch;
-  const parts = [`${who} is proposed to go into ${p.base}${pr}; the arrow points to where it would go in. It goes in once the PR is accepted on GitHub.`];
+  const parts = [`${who} is proposed to go into ${p.base}${pr}; the dashes run towards where it would go in. It goes in once the PR is accepted on GitHub.`];
   if (p.behindHere) parts.push(`Drawn from ${p.line}, the newer version on GitHub: ${p.branch} here doesn't have its newest changes yet.`);
   if (p.conflict) parts.push(`Its changes clash with ${p.base}, so they need sorting out before it can be accepted.`);
   const when = checkedAt ? ` (checked ${ago(checkedAt)})` : '';
@@ -3050,7 +3050,7 @@ function Legend({ dragging, defaultBranch, hasRemote, hasProposed, hasClashingPr
         </span>
       )}
       {hasProposed && (
-        <span title="A dashed line from a branch's end, with its PR's number and where it goes (PR #6 → main), arrows into a small ring where it is proposed to go in on GitHub: just past the branch's latest commit, joined to it by a short plain stub in the branch's own colour (where its next commit would be). It goes in once someone accepts the PR there. A red line means its changes clash with that branch, so they need sorting out before the PR can be accepted. Click the PR number on the line to open the PR, or click the line for a menu (open the PR, look at the branch, or hide just that line).">
+        <span title="A dashed line from a branch, with its PR's number and where it goes (PR #6 → main), curves into the branch it is proposed to go into on GitHub: into its end, or, when the PR's newest commit is newer, onto a small ring just past that end, joined to it by a short plain stub in the branch's own colour (where its next commit would be). It goes in once someone accepts the PR there. A red line means its changes clash with that branch, so they need sorting out before the PR can be accepted. Click the PR number on the line to open the PR, or click the line for a menu (open the PR, look at the branch, or hide just that line).">
           <i className="pr-swatch" />proposed (PR waiting)
         </span>
       )}
