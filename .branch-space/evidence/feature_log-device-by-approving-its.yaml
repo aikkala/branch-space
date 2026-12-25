@@ -1,0 +1,45 @@
+done:
+  - "POST /api/login/pair (no login) starts a pairing request: a secret id (≥128 bits) only the waiting browser holds, a short unambiguous unique code, 5 minutes"
+  - "GET /api/login/pair/:id answers pending/expired/approved (and denied); on approval it sets the login cookie once; only the id claims it, never the code"
+  - "Logged-in lookup/approve/deny by code, with browser/OS/address/time; wrong-code rate limit, cap on pending requests, per-address start limit; approvals and denials in the app log"
+  - "Only these routes are opened without the token; the request guard's Host/Origin checks still apply"
+  - "The login page shows the code first and large, polls, opens the app once approved, renews an expired code while visible, keeps the other ways under \"Or:\" and works without JavaScript"
+  - "Settings → App → Log in another device has the code field on top, a confirmation row with Approve/Deny, then \"Logged in\" or the error; the QR code part stays below, with the address form scoped to it"
+  - "Docs (security.md, running.md), phone tour screens, Code Space descriptions updated; tests, lint and build pass"
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The server keeps pairing requests with a secret id and a short code, and only the id can claim the login cookie, once, after a logged-in browser approved its code.
+    done: [1, 2, 3]
+    files: [server/pairLogin.js, server/loginToken.js]
+    evidence:
+      - { kind: test, what: "Full flow, single use, id-only claim, unauthenticated approve refused, expiry, deny, wrong-code limit, cap and start limit", test: server/pairLogin.test.js }
+      - { kind: command, what: Pairing tests, command: "node --test server/pairLogin.test.js", expect: "fail 0" }
+  - claim: Nothing else is reachable without the token, and the request guard still refuses other sites and unknown host names on the pairing routes.
+    done: [4]
+    files: [server/loginToken.js]
+    evidence:
+      - { kind: test, what: "Paths past the routes give 404/401; cross-site Origin, Sec-Fetch-Site and a rebinding Host get 403", test: server/pairLogin.test.js }
+      - { kind: test, what: Existing login token tests still pass, test: server/loginToken.test.js }
+  - claim: The login page shows the pairing code first, polls, and goes into the app by itself once the code is approved, with the other ways under "Or:".
+    done: [5]
+    files: [server/loginToken.js]
+    evidence:
+      - { kind: test, what: Page order, hidden-without-JS section and script, test: server/pairLogin.test.js }
+      - { kind: picture, what: The login page on a phone with its code, file: tour/login-page-390x844.png }
+      - { kind: picture, what: "Headless Chrome on the login page at /p/demo/ after a helper approved its code: it opened the page by itself", file: pair-e2e-after-approve.png, result: "The page polled, got 'approved', received the cookie and loaded /p/demo/ (script kept in the branch's outputs folder as pair-e2e.mjs)" }
+  - claim: Settings → App → Log in another device takes the code first, shows which browser asked with Approve and Deny, and keeps the QR code below with its address form only there.
+    done: [6]
+    files: [web/src/DeviceLogin.jsx, web/src/deviceLogin.js, web/src/styles.css, server/deviceLogin.test.js]
+    evidence:
+      - { kind: test, what: Code tidying and the summary line, test: server/deviceLogin.test.js }
+      - { kind: picture, what: The code field on top, file: tour/settings-app-device-390x844.png }
+      - { kind: picture, what: The confirmation row with Approve and Deny, file: tour/settings-app-device-pair-390x844.png }
+      - { kind: picture, what: The address form only after asking for a QR code at localhost, file: tour/settings-app-device-address-360x740.png }
+      - { kind: picture, what: The QR code below the code field, file: tour/settings-app-device-code-390x844.png }
+  - claim: The docs, phone tour screens and Code Space descriptions describe logging in by a code.
+    done: [7]
+    files: [docs/security.md, docs/running.md, scripts/phone-tour.mjs, .branch-space/code/, .branch-space/system.yaml, .branch-space/evidence/feature_log-device-by-approving-its.yaml]
+    evidence:
+      - { kind: command, what: Phone tour of the five changed screens, command: "npm run phone-tour -- --out /tmp/pair-tour --only login-page,settings-app-device,settings-app-device-pair,settings-app-device-address,settings-app-device-code --phone-only", expect: "Phone tour passed", result: "Passed; the only findings are the existing '…' on the Tasks bar behind the Settings window" }
+      - { kind: command, what: Lint, command: "npm run lint" }
+      - { kind: text, what: Full test suite, text: "npm test: 2756 tests, 2749 pass, 6 skipped, 1 fail (server/background.test.js 'restarting for an update…' timed out under load; it passes when run alone: node --test server/background.test.js → 20 pass)" }

@@ -280,7 +280,7 @@ export function loginPage({ file, wrong = false, used = false }) {
   <p class="wrong"${used ? '' : ' hidden'}>This link logs in only once, and only for a short while (a minute from the command, 5 minutes from Settings → App → Log in another device). It was used already or is too old.</p>
   <form id="login">
     <input type="text" name="username" value="branch-space" autocomplete="username" hidden>
-    <input id="token" type="password" name="token" autocomplete="current-password" placeholder="Token, or the whole address" aria-label="Login token" required autofocus>
+    <input id="token" type="password" name="token" autocomplete="current-password" placeholder="Token, or the whole address" aria-label="Login token" required>
     <button type="submit">Log in</button>
   </form>
 </main>

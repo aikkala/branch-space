@@ -49,7 +49,7 @@ export function describeBrowser(userAgent) {
     : /\bOPR\/|\bOPiOS\//.test(ua) ? 'Opera'
       : /\bSamsungBrowser\//.test(ua) ? 'Samsung Internet'
         : /\bFirefox\/|\bFxiOS\//.test(ua) ? 'Firefox'
-          : /\bChrome\/|\bCriOS\/|\bChromium\//.test(ua) ? 'Chrome'
+          : /\b(Headless)?Chrome\/|\bCriOS\/|\bChromium\//.test(ua) ? 'Chrome'
             : /\bSafari\//.test(ua) && /\bVersion\//.test(ua) ? 'Safari'
               : /\bcurl\//i.test(ua) ? 'curl'
                 : null;

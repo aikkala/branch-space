@@ -4232,10 +4232,22 @@ button.cs-review-button { margin-top: 6px; }
 @media (max-width: 520px) { .settings .web-sites-edit { width: 100%; } }
 .settings .setting-note { margin: 6px 0 10px; font-size: 12.5px; }
 :root, [data-theme] { --c-disk-bar: var(--c-progress); --c-disk-track: var(--c-progress-track); }
-:root, [data-theme] { --c-qr-dark: #000; --c-qr-light: #fff; }
-/* Settings → App → Log in another device (DeviceLogin.jsx): the one button, then the QR code (always dark modules on
-   white, in every theme, so phones read it) centred with the time left and its buttons under it; the address is a quiet
-   line below, and its field opens only on Change (or by itself when there is no address a phone could use). */
+:root, [data-theme] { --c-qr-dark: #000; --c-qr-light: #fff; --c-pair-confirm-bg: var(--c-warning-bg); }
+/* Settings → App → Log in another device (DeviceLogin.jsx): first the field for the code the other device shows, with
+   a confirmation row (which browser asked, Approve / Deny) once it is looked up; then, set apart below, "Or show a QR
+   code", and the QR code (always dark modules on white, in every theme, so phones read it) centred with the time left
+   and its buttons under it; the address is a quiet line below, and its field opens only on Change (or when a QR code is
+   asked for with no address a phone could use). */
+.settings .device-pair form { display: flex; flex-direction: column; gap: 6px; }
+.settings .device-pair label { font-size: 13px; }
+.settings .device-pair-row { display: flex; gap: 8px; align-items: center; }
+.settings .device-pair-row .device-pair-input { flex: 1 1 auto; min-width: 0; max-width: 220px; margin: 0; box-sizing: border-box; font-family: var(--mono, ui-monospace, monospace); font-size: 16px; letter-spacing: 0.08em; text-transform: uppercase; }
+.settings .device-pair-row button { flex: none; }
+.settings .device-confirm { margin-top: 8px; padding: 10px 12px; border-radius: 10px; background: var(--c-pair-confirm-bg); }
+.settings .device-confirm p { margin: 0 0 8px; font-size: 13.5px; overflow-wrap: anywhere; }
+.settings .device-confirm .device-buttons { justify-content: flex-start; }
+.settings .device-pair > p { margin: 8px 0 0; }
+.settings .device-qr-part { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
 .settings .device-start { display: flex; }
 .device-code { display: flex; flex-direction: column; align-items: center; gap: 10px; margin: 4px 0 6px; min-width: 0; }
 .device-qr { flex: none; width: 240px; max-width: 100%; height: auto; aspect-ratio: 1; border-radius: 6px; }

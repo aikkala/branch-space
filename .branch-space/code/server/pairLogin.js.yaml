@@ -1,0 +1,19 @@
+description: >-
+  Logging a device in by its code, like a TV or `gh auth login`: the waiting browser's pairing requests, each with a secret id that only it holds and a short code it shows, kept in memory for 5 minutes with limits on how many, how often and how many wrong codes. Plain logic; the routes are in loginToken.js (pairRoute).
+notes: See docs/security.md (The login token) for why the id and the code are separate.
+symbols:
+  pairLogins:
+    description: "One server's pairing requests: starting one (at most 20 kept, the oldest going; 10 a minute per address), what the waiting browser is told when it asks (approved and denied only once), and looking up, approving or denying a pending one by its code, with codes refused for a minute after 5 wrong ones in a minute. Approvals and denials are said in the app log."
+    fingerprint: 7303614e
+  newCode:
+    description: "A new random display code, 7 characters from an alphabet without 0/O/1/I/L, shown as 4, a dash and 3."
+    fingerprint: c60d4747
+  plainCode:
+    description: "A typed code as it is compared: capitals without spaces or dashes."
+    fingerprint: 3e6c3a13
+  describeBrowser:
+    description: "A rough name for a User-Agent's browser and system, such as \"Chrome on Android\", for the person approving."
+    fingerprint: d057d329
+  requestAddress:
+    description: "Where a request came from: its connection's address, or behind a proxy on this computer the last address in X-Forwarded-For, marked as only a hint."
+    fingerprint: b6569f02

@@ -64,6 +64,7 @@ test('the browser and system are named roughly from the User-Agent', () => {
   assert.equal(describeBrowser('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.0.0'), 'Edge on macOS');
   assert.equal(describeBrowser('Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/25.0 Chrome/121.0.0.0 Mobile Safari/537.36'), 'Samsung Internet on Android');
   assert.equal(describeBrowser('curl/8.5.0'), 'curl');
+  assert.equal(describeBrowser('Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) HeadlessChrome/131.0.0.0 Safari/537.36'), 'Chrome on Linux');
   assert.equal(describeBrowser(''), 'A browser');
 });
 
@@ -292,3 +293,4 @@ test("the request guard's Host and Origin checks still apply to the pairing rout
     fs.rmSync(home, { recursive: true, force: true });
   }
 });
+test('the token field does not take the focus, so the pairing code stays in sight', () => { assert.doesNotMatch(loginPage({ file: '/t/token' }), /autofocus/); });
