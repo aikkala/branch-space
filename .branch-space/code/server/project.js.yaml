@@ -11,7 +11,7 @@ symbols:
       - Keep the picture's git answers across restarts in its data folder (see gitAnswers.js)
       - Give the chat the computer's resources and send them to a page as soon as it connects (the server's shared reader sends the later ones, see resources.js)
       - Notice PRs accepted on GitHub, bring their main lines up to date, and remember the ones squashed into one commit there (see githubSquashes.js)
-      - Right after a PR is accepted here, run the same steps as "Check GitHub now" so the main line here catches up at once when it can simply move ahead (never a merge or a forced move), and keep a note for the page while that happens, when the main line has work not sent yet, or when GitHub couldn't be reached (with "Try again")
+      - Right after a PR is accepted here, run the same steps as "Check GitHub now" so the main line here catches up at once when it can simply move ahead (never a merge or a forced move), and keep a note for the page while that happens, when the main line has work not sent yet, or when GitHub couldn't be reached (with "Try again"); the PR stops being "going in" the moment the main line here holds it, so the page never gets the main line's new commits with the PR still going in
       - Stop all of Claude's work in it when asked (before the customised copy is thrown away)
       - Work out Settings' "Where build time goes" from the finished tasks' saved times (see server/buildTime.js), sending the page only the averages
       - Show the project folder's uncommitted changes and commit them on a new saved/<date> branch or discard them without moving it (clicking the pin's note), refusing a choice made on a list of files that has changed since
@@ -44,4 +44,4 @@ symbols:
       - Send the main line, or one branch on its own, to GitHub with a normal push, refusing the main line on the branch route, a branch Claude works on or that is being sent already, and the customised copy; before the panel offers to send a branch, ask GitHub what it has of it now and who can see the project there
       - Say whether any PR clashes with where it goes in, and let Claude fix the clash, first making a branch here from the PR's work when its branch is only on GitHub (nothing is sent by itself)
     notes: Starting new Claude work goes through refuseWhileUpdating, so nothing new starts while the app waits to restart.
-    fingerprint: "1d7a9c42"
+    fingerprint: "3c2ad103"

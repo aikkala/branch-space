@@ -857,6 +857,19 @@ export function openPrList({ prs = {}, githubPrs = [], goingIn = [] } = {}) {
 }
 
 /**
+ * Whether a PR being brought in, drawn from the line `line` (a branch here, or `origin/…`), is in its base `base` here
+ * already: for the default branch the server's comparison with it says 'merged' (`vsDefault` for branches here,
+ * `remoteVsDefault` for lines only on the remote, keyed by their drawn name), for another base `mergedInto` lists it.
+ */
+export function goingInLanded(line, base, { vsDefault = {}, remoteVsDefault = {}, mergedInto = {}, defaultBranch = null } = {}) {
+  if (!base) return false;
+  if (base === defaultBranch) {
+    return (vsDefault?.[line] ?? remoteVsDefault?.[line])?.status === 'merged';
+  }
+  return (mergedInto?.[line] ?? []).includes(base);
+}
+
+/**
  * Proposed merges: one dashed link per open PR, from the end-dot of the PR's branch to the end-dot of the branch it
  * asks to go into. `prs` are the PRs made here (`{ [branch]: { number, base, state, title } }`); `githubPrs` are all
  * open PRs on GitHub (`[{ number, branch, base, title, mergeable, headSha }]`), so PRs made elsewhere show too. A
@@ -869,7 +882,12 @@ export function openPrList({ prs = {}, githubPrs = [], goingIn = [] } = {}) {
  * `labelWidth(name, { remote })` (optional, as for layout): when the PR's branch reaches further right than the branch it
  * goes into, its dashed line runs on past the branch's name (the label's first row only) before it turns, instead of
  * crossing the name.
- * `goingIn` (see openPrList): PRs being brought into their main line right now, drawn with `goingIn` set.
+ * `goingIn` (see openPrList): PRs being brought into their main line right now, drawn with `goingIn` set. Once the
+ * branch it goes into already has the PR's work here (the main line here caught up before the note about it ended), its
+ * line is left out: it would otherwise follow the base's end-dot to the new commit that already holds the PR, sliding
+ * right just before it vanishes. "Already has it" is what the page knows from the server: `vsDefault` /
+ * `remoteVsDefault` saying 'merged' (which counts PRs squashed into one commit too) for a PR into `defaultBranch`, and
+ * `mergedInto` (`{ [branch]: [names] }`) listing the base for a PR into another branch (see goingInLanded).
  * `forkLines` (layout's): rows for PRs from someone else's copy; each gets its dashed line too, marked `fork`.
  * Every line has the shape prPath gives: along the branch's row, then one bend and straight into where it would go in,
  * ending in an arrowhead (`arrow`), so it reads as the branch's proposal and never runs along the other branch's row.
@@ -880,7 +898,7 @@ export function openPrList({ prs = {}, githubPrs = [], goingIn = [] } = {}) {
  * end where the work would come in (null when the line ends at the base branch's end-dot), drawn as a small ring the
  * arrow points into.
  */
-export function prLinks({ lines, forkLines = [], prs = {}, githubPrs = [], goingIn = [], remote = 'origin', prVsBase = {}, vsDefault = {}, remoteVsDefault = {}, remoteVsLocal = {}, defaultBranch = null, labelWidth = null }) {
+export function prLinks({ lines, forkLines = [], prs = {}, githubPrs = [], goingIn = [], remote = 'origin', prVsBase = {}, vsDefault = {}, remoteVsDefault = {}, remoteVsLocal = {}, mergedInto = {}, defaultBranch = null, labelWidth = null }) {
   const byName = new Map(lines.filter((l) => l.name && l.tip).map((l) => [l.name, l]));
   const find = (name) => (name ? byName.get(name) ?? byName.get(`${remote}/${name}`) : null);
   const onGithub = new Map();
@@ -893,6 +911,7 @@ export function prLinks({ lines, forkLines = [], prs = {}, githubPrs = [], going
     const behindHere = src?.remote && src.name !== branch && byName.has(branch);
     const dst = find(pr.base);
     if (!src || !dst || src === dst) continue;
+    if (pr.goingIn && goingInLanded(src.name, pr.base, { vsDefault, remoteVsDefault, mergedInto, defaultBranch })) continue;
     const from = src.tip;
     // The change would land at the end of the base branch; if the PR's branch reaches further right, past it, after
     // running on beyond the branch's name (the same stretch layout keeps clear on the branch's lane).

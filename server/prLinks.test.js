@@ -1,7 +1,7 @@
 // Run with: npm test — checks the dashed "proposed merge" lines drawn for open PRs.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { layout, prLinks, prLinkReview, prClash, openPrList, DX } from '../web/src/layout.js';
+import { layout, prLinks, prLinkReview, prClash, openPrList, goingInLanded, DX } from '../web/src/layout.js';
 
 const c = (sha, ...parents) => ({ sha, parents, time: 0, author: 'x', subject: sha });
 const commits = [c('a'), c('b', 'a'), c('f1', 'b'), c('f2', 'f1'), c('m3', 'b'), c('g1', 'b')];
@@ -370,4 +370,46 @@ test('newerRemoteCopy: only a branch strictly behind its copy on GitHub', async 
   assert.equal(newerRemoteCopy('pr', { 'origin/pr': { local: 'pr', ahead: 0, behind: 3 } }), null);
   assert.equal(newerRemoteCopy('pr', { 'origin/pr': { local: null, ahead: 0, behind: 0 } }), null);
   assert.equal(newerRemoteCopy('pr', undefined), null);
+});
+
+test('a PR going in is left out once its base here already has it, instead of sliding to the base\'s new commit', () => {
+  // PR #12 (feature → main) was accepted: main here has just moved on to a merge commit that holds it.
+  const after = layout({
+    commits: [...commits, c('m4', 'm3', 'f2')],
+    branches: [{ name: 'main', sha: 'm4' }, { name: 'feature', sha: 'f2' }, { name: 'other', sha: 'g1' }],
+    remoteBranches: [],
+    defaultBranch: 'main',
+  });
+  const prs = { feature: { number: 12, base: 'main', state: 'merged', title: 'Add x' } };
+  const goingIn = [{ number: 12, branch: 'feature', base: 'main', title: 'Add x' }];
+  // Before main has it: drawn, marked going in.
+  const going = prLinks({ lines: graph.lines, prs, goingIn, defaultBranch: 'main', vsDefault: { feature: { status: 'clean' } } });
+  assert.deepEqual(going.map((l) => [l.number, l.goingIn]), [[12, true]]);
+  // Main here has it (the server's comparison says 'merged'): no line, so nothing follows main's end-dot.
+  assert.deepEqual(prLinks({ lines: after.lines, prs, goingIn, defaultBranch: 'main', vsDefault: { feature: { status: 'merged' } } }), []);
+  // The same for a PR drawn from GitHub's copy only (remoteVsDefault), and one into another branch (mergedInto).
+  const remoteOnly = layout({
+    commits: [...commits, c('m4', 'm3', 'f2')],
+    branches: [{ name: 'main', sha: 'm4' }],
+    remoteBranches: [{ name: 'origin/feature', branch: 'feature', remote: 'origin', sha: 'f2' }],
+    defaultBranch: 'main',
+  });
+  assert.equal(prLinks({ lines: remoteOnly.lines, goingIn, defaultBranch: 'main', remoteVsDefault: { 'origin/feature': { status: 'clean' } } }).length, 1);
+  assert.deepEqual(prLinks({ lines: remoteOnly.lines, goingIn, defaultBranch: 'main', remoteVsDefault: { 'origin/feature': { status: 'merged' } } }), []);
+  const intoOther = [{ number: 13, branch: 'feature', base: 'other' }];
+  assert.equal(prLinks({ lines: graph.lines, goingIn: intoOther, defaultBranch: 'main' }).length, 1);
+  assert.deepEqual(prLinks({ lines: graph.lines, goingIn: intoOther, defaultBranch: 'main', mergedInto: { feature: ['other'] } }), []);
+  // A PR that is simply open is drawn as before, whatever the comparison says (only lines going in are left out).
+  const open = { feature: { number: 12, base: 'main', state: 'open' } };
+  assert.equal(prLinks({ lines: after.lines, prs: open, defaultBranch: 'main', vsDefault: { feature: { status: 'merged' } } }).length, 1);
+});
+
+test('whether a PR going in is in its base here already', () => {
+  assert.equal(goingInLanded('feature', 'main', { defaultBranch: 'main', vsDefault: { feature: { status: 'merged' } } }), true);
+  assert.equal(goingInLanded('feature', 'main', { defaultBranch: 'main', vsDefault: { feature: { status: 'clean', fastForward: true } } }), false);
+  assert.equal(goingInLanded('origin/feature', 'main', { defaultBranch: 'main', remoteVsDefault: { 'origin/feature': { status: 'merged' } } }), true);
+  assert.equal(goingInLanded('feature', 'release', { defaultBranch: 'main', vsDefault: { feature: { status: 'merged' } } }), false, "main having it says nothing about another base");
+  assert.equal(goingInLanded('feature', 'release', { defaultBranch: 'main', mergedInto: { feature: ['release'] } }), true);
+  assert.equal(goingInLanded('feature', null, { defaultBranch: 'main' }), false);
+  assert.equal(goingInLanded('feature', 'main'), false);
 });

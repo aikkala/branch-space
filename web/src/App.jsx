@@ -1644,6 +1644,7 @@ export default function App() {
     vsDefault: state.vsDefault,
     remoteVsDefault: state.remoteVsDefault,
     remoteVsLocal: state.remoteVsLocal,
+    mergedInto: state.mergedInto,
     defaultBranch: state.defaultBranch,
     labelWidth: (name, { remote, nameRow }) => labelWidth(name, remote, state, { nameRow, chips: chipsFor(name, remote).width }),
   });

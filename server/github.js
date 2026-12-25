@@ -788,9 +788,10 @@ export class GithubOverview {
    * into one; or a function given the PR's { title, body, headRefName, headRefOid, baseRefName }, or null when GitHub
    * didn't say, that answers which) is tried first; if the project on GitHub doesn't allow that way, the others are
    * tried in turn (merge, squash, rebase). A combined step gets one plain message (see squashTexts), not GitHub's list
-   * of the old steps. The PR's branch is kept. Resolves to { action, number, how, wanted, combined, branch, base }, where
-   * `combined` (when it was squashed) is the record for squash.js: { branch, head, commit, into, pr, steps }, and
-   * `branch` / `base` are the PR's branch and the branch it went into (null when GitHub didn't say).
+   * of the old steps. The PR's branch is kept. Resolves to { action, number, how, wanted, combined, branch, base, head },
+   * where `combined` (when it was squashed) is the record for squash.js: { branch, head, commit, into, pr, steps }, and
+   * `branch` / `base` / `head` are the PR's branch, the branch it went into and its last commit (null when GitHub
+   * didn't say).
    */
   async acceptPr(number, { method = 'merge' } = {}) {
     const n = Number(number);
@@ -806,7 +807,7 @@ export class GithubOverview {
         await this.gh(['pr', 'merge', String(n), '--repo', github, `--${how}`, ...texts]);
         this.last = null; // the PR is no longer open
         const combined = how === 'squash' && pr ? await this.combinedRecord(n, github, pr).catch(() => null) : null;
-        return { action: 'accept', number: n, how, wanted, combined, branch: pr?.headRefName ?? null, base: pr?.baseRefName ?? null };
+        return { action: 'accept', number: n, how, wanted, combined, branch: pr?.headRefName ?? null, base: pr?.baseRefName ?? null, head: pr?.headRefOid ?? null };
       } catch (err) {
         lastErr = err;
         if (!isMethodNotAllowed(err.message)) break; // only another way of merging could help

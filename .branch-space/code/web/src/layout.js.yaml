@@ -29,10 +29,10 @@ symbols:
     fingerprint: 76be0ff7
   prLinks:
     description: >
-      Works out the dashed line from each branch with an open PR (made here or on GitHub), and from each row of a PR from someone else's copy, to the branch it would go into, and whether that PR clashes with it. Each line runs on along its branch's row just past the branch's name and the notes after it (not past the small text under the name), then bends once and goes straight into the point past that branch's end where the work would come in, marked with a small ring, ending in an arrowhead (each link names the line it goes into, `target`, for its landing stub); nothing of it runs along the other branch's own row, so it reads as the branch's proposal. Lines of PRs going into their main line right now are marked so they can be drawn fading and pulsing.
+      Works out the dashed line from each branch with an open PR (made here or on GitHub), and from each row of a PR from someone else's copy, to the branch it would go into, and whether that PR clashes with it. Each line runs on along its branch's row just past the branch's name and the notes after it (not past the small text under the name), then bends once and goes straight into the point past that branch's end where the work would come in, marked with a small ring, ending in an arrowhead (each link names the line it goes into, `target`, for its landing stub); nothing of it runs along the other branch's own row, so it reads as the branch's proposal. Lines of PRs going into their main line right now are marked so they can be drawn fading and pulsing, and left out once that branch here already has the PR (see goingInLanded), so they never slide on to its new commit.
     notes: >
       A PR whose branch is here only as GitHub's copy, or whose branch here is only behind GitHub's copy (newer changes, such as a fixed clash, were sent from another copy of the project), is drawn from its origin/… line, and then coloured by what is known of that copy, not of the older version here; each link carries that drawn name, which is what clicking it selects and what the check against the main line is looked up by. For a PR followed here, the app's own record of what GitHub said wins over GitHub's list, since it is asked more often and is set aside right after a fix was sent.
-    fingerprint: 34ada829
+    fingerprint: f67078ba
   prStubs:
     description: >
       Works out the short solid stub drawn from the latest commit of each branch that open PRs go into, out to the landing ring(s) past it, so the rings sit on that branch instead of floating in empty space. One stub per branch however many PRs land there (it reaches the farthest ring); it is worked out from the PR lines actually shown, so a hidden PR line takes its stub along unless another shown PR lands there.
@@ -51,6 +51,10 @@ symbols:
     description: >
       Says what clicking the PR number on an open PR's dashed line opens: that PR's review view, with its title, branch and target branch known at once. Nothing when the line has no PR number yet.
     fingerprint: 898f0133
+  goingInLanded:
+    description: >
+      Says whether a PR being brought in is already in its base here, from what the page has from the server: the comparison with the main line saying merged (squashed PRs included) for a PR into the main line, the list of branches a branch was merged into for any other base.
+    fingerprint: 8c09f0d0
   openPrList:
     description: >
       Lists the open PRs that get a dashed line: those on GitHub (not from someone else's copy) and those made here, where a PR accepted or closed here is left out even if GitHub still lists it. A PR followed here on a different branch than GitHub's own branch name gets its one line on that branch only. A PR accepted here that is still going into its main line keeps its line, marked as going in, until the main line here has caught up.
