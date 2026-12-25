@@ -34,7 +34,7 @@ import { planProgress } from './planProgress.js';
 import { branchIssues } from './taskIssues.js';
 import { FixesIssues } from './FixesIssues.jsx';
 import { autopilotHolds, resetText } from './taskActions.js';
-import { alreadyInMain, anchoredScroll, branchPanelOrder, claudeStepsPart, foldCommits, isWorking, TASK_TEXT_LINES } from './branchPanelOrder.js';
+import { alreadyInMain, anchoredScroll, branchPanelOrder, claudeLogPart, foldCommits, isWorking, TASK_TEXT_LINES } from './branchPanelOrder.js';
 import { BranchTime } from './TimeBreakdown.jsx';
 import { WaitGroup } from './WaitGroup.jsx';
 import { prStatus } from './prStatus.js';
@@ -105,37 +105,56 @@ const CONSOLE_OPEN_KEY = 'branch-space.console-open';
 export const RUNNING_NOW_TITLE = 'Counts only what is running on this branch right now, from a chat or the Console. '
   + 'The ▶ badge on a commit in the picture counts something else: every run kept in the Console on that commit, finished ones too.';
 
+/** Claude's activity line while it works (its newest step), always two lines high so what is below never shifts. */
+const activityLine = (text) => (
+  <p className="activity panel-activity" title={text || undefined}><span className="spinner" /><span className="panel-activity-text">{text}</span></p>
+);
+
+const LOG_TITLE = "Claude's log: the commands it ran while building this branch, and the files it read and changed";
+
 /**
- * Claude's steps while building the branch (see BuildSteps.jsx), when Claude worked on it. While Claude works they are
- * open, and folding them away is remembered; once it has finished (`folded`) they start folded under its summary, and
- * unfolding them there is only for this time. What is run from a chat or the Console shows there instead: a line says
- * how many jobs run on the branch, with a way to the Console (`consoles.onShowRunning()`).
+ * Claude's log while building the branch (see BuildSteps.jsx), when Claude worked on it. While Claude works
+ * (`activity`: its newest step, as one line) that activity line is the log's toggle, with the log right under it; the
+ * log starts folded, and opening or folding it is remembered for later visits. Once Claude has finished (`folded`) it
+ * starts folded under "Claude's log" under its summary, and unfolding it there is only for this time. What is run from
+ * a chat or the Console shows there instead: a line under the log says how many jobs run on the branch, with a way to
+ * the Console (`consoles.onShowRunning()`).
  */
-function ConsoleSection({ branch, state, job, consoles, folded = false }) {
-  const [open, setOpen] = useState(() => !folded && localStorage.getItem(CONSOLE_OPEN_KEY) !== '0');
+function ConsoleSection({ branch, state, job, consoles, folded = false, activity = null }) {
+  const [open, setOpen] = useState(() => !folded && localStorage.getItem(CONSOLE_OPEN_KEY) === '1');
   const running = (state.chatJobs ?? []).filter((r) => r.branch === branch && r.status === 'running').length;
   const toggle = () => setOpen((o) => {
     if (!folded) localStorage.setItem(CONSOLE_OPEN_KEY, o ? '0' : '1');
     return !o;
   });
-  if (!job?.log && !running) return null;
+  const working = activity != null;
+  if (!working && !job?.log && !running) return null;
+  const arrow = <span className="console-arrow">{open ? '▾' : '▸'}</span>;
   return (
-    <section className="side-consoles">
-      {job?.log && (
+    <section className={`side-consoles${working ? ' side-consoles-working' : ''}`}>
+      {/* While Claude works, its activity line is the newest entry of the log, so it opens and folds the log under it. */}
+      {working && (job?.log ? (
+        <button type="button" className="activity panel-activity panel-activity-toggle" aria-expanded={open} onClick={toggle}
+                title={`${activity ? `${activity}\n\n` : ''}${open ? 'Fold' : 'Show'} ${LOG_TITLE}`}>
+          {arrow}<span className="spinner" /><span className="panel-activity-text">{activity}</span>
+        </button>
+      ) : (
+        activityLine(activity)
+      ))}
+      {!working && job?.log && (
         <h3>
-          <button type="button" className="console-toggle" aria-expanded={open} onClick={toggle}
-                  title="The steps Claude took while building this branch: the commands it ran and what it read and changed">
-            <span className="console-arrow">{open ? '▾' : '▸'}</span> Claude's steps
+          <button type="button" className="console-toggle" aria-expanded={open} onClick={toggle} title={LOG_TITLE}>
+            {arrow} Claude's log
           </button>
         </h3>
       )}
+      {open && job?.log && <BuildSteps branch={branch} job={job} />}
       {running > 0 && (
         <p className="muted small side-consoles-running" title={RUNNING_NOW_TITLE}>
           {running === 1 ? 'A command or job is running' : `${running} commands or jobs are running`} on this branch now, from a chat or the Console.{' '}
           {consoles?.onShowRunning && <button type="button" className="link small" onClick={() => consoles.onShowRunning()}>Show the Console</button>}
         </p>
       )}
-      {open && job?.log && <BuildSteps branch={branch} job={job} />}
     </section>
   );
 }
@@ -269,10 +288,12 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
     />
   );
   const taskId = state.tasks?.tasks?.find((t) => t.branch === branch)?.id;
-  // Where "Claude's steps" go: right under its progress while it works (open), under its summary once it is done (folded).
-  const stepsIn = claudeStepsPart(job);
-  const steps = local && consoles && (
-    <ConsoleSection key={`steps-${stepsIn}-${job?.id ?? ''}`} branch={branch} state={state} job={job} consoles={consoles} folded={stepsIn === 'task'} />
+  // Where "Claude's log" goes: under the activity line that opens it while Claude works, under its summary (folded) once
+  // it is done.
+  const logIn = claudeLogPart(job);
+  const log = local && consoles && (
+    <ConsoleSection key={`log-${logIn}-${job?.id ?? ''}`} branch={branch} state={state} job={job} consoles={consoles}
+                    folded={logIn === 'task'} activity={logIn === 'now' ? (job.activity ?? '') : null} />
   );
   // (While Claude works it is greyed out, with the reason beside it in the same box, see WaitGroup.jsx.)
   const newBranchButton = (primary) => (
@@ -375,8 +396,9 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
       </>
     ),
 
-    // What needs the person, or is happening, now. While Claude works: one card headed by Claude's task, with its progress,
-    // the chat about the work beside Stop, then Claude's live steps.
+    // What needs the person, or is happening, now. While Claude works: one card headed by Claude's task, then its plan's
+    // progress, its activity line (which opens Claude's log under it), the task's details, and last the chat about the
+    // work beside Stop.
     now: job && (
       <div className={`side-group side-now${running ? ' side-card working-card' : ''}`} ref={nowRef}>
         {/* The question is answered in the branch's chat, where it can be talked over first. */}
@@ -397,8 +419,10 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
         {running && <h3>{taskHeading}</h3>}
         {running && <TaskLine key={`task-line-${job.id}`} text={taskText} />}
         {running && <PlanProgress job={job} />}
-        {running && <p className="activity panel-activity" title={job.activity || undefined}><span className="spinner" /><span className="panel-activity-text">{job.activity}</span></p>}
-        {/* The task's details, quietly under its progress: no card of their own while Claude works. */}
+        {/* Its activity line, the newest entry of its log, opens the log right under it. (Without the Console, as on another
+            computer, just the activity line.) */}
+        {logIn === 'now' && (log || activityLine(job.activity))}
+        {/* The task's details, quietly under the activity: no card of their own while Claude works. */}
         {running && taskMeta}
         {running && taskIssues}
         {running && taskRunDeps}
@@ -411,8 +435,6 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
             <StopTask key={job.id} branch={branch} onStop={onStop} autopilotBuilds={buildsThis(state.tasks?.autopilot, state.tasks?.tasks, branch)} />
           </div>
         )}
-        {/* While Claude works, its steps follow right under its progress; afterwards they go under its summary. */}
-        {stepsIn === 'now' && steps}
         {/* (Work the usage limit stopped says so once, in its box in Claude's task, next to the ways to carry on.) */}
         {unfinishedWork(job) && !stoppedByLimit(job) && <p className="unfinished-note">{unfinishedWork(job).long}</p>}
       </div>
@@ -436,8 +458,8 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
             <b>New packages this branch needs:</b> {newPackages(job.summary)}
           </p>
         )}
-        {/* Once Claude has finished (or stopped, or waits for an answer), its steps, folded, right under its summary. */}
-        {stepsIn === 'task' && steps}
+        {/* Once Claude has finished (or stopped, or waits for an answer), its log, folded, right under its summary. */}
+        {logIn === 'task' && log}
         {/* The main line's chat isn't about a branch: only a branch's own chat shows here. */}
         {!isDefault && <SinceThen chat={state.chats?.[branch]} job={job} />}
         {canContinue(job) && held && <HeldByAutopilot autopilot={state.tasks.autopilot} onCarryOn={onCarryOn} />}
@@ -568,7 +590,7 @@ export function SidePanel({ open, branch, commit, forkPr, state, status, prLink,
     details: (
       <>
         {/* Without a task of Claude's, only what runs on the branch from a chat or the Console (see ConsoleSection). */}
-        {stepsIn === 'details' && steps}
+        {logIn === 'details' && log}
 
         {/* The branch's own packages, with a conda environment or venv (see BranchPackages): out of the way of Claude's
             summary, which says which ones it added. */}

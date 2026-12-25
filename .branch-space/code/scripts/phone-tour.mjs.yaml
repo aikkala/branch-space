@@ -16,7 +16,7 @@ symbols:
     description: Makes the demo branch (feature/shout) of the failed, continuable sample task, with one commit, so the task's window offers Continue next to "Put back in the list".
     fingerprint: "c4679c89"
   seedDoneLog:
-    description: Writes a short made-up log of the steps Claude took on the finished feature/farewell, in the test copy's data folder, so its panel has "Claude's steps" folded under the summary (and the branch-done-steps screen unfolds them).
+    description: Writes a short made-up log of the steps Claude took on the finished feature/farewell, in the test copy's data folder, so its panel has "Claude's log" folded under the summary (and the branch-done-steps screen unfolds it).
     fingerprint: bcb35087
   seedWorkingJob:
     description: Writes the job of the branch Claude is still building, saved as running and marked as the tour's sample, with a plan partly ticked off, what it is doing now, a made-up log of its steps with output and the command it is on still going; no kept files, since the working layout of the panel has no place for them; nothing in it points at a project folder.

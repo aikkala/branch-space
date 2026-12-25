@@ -15,7 +15,7 @@ import {
 
 const now = 1_000_000_000_000;
 
-test("Claude's steps while building are folded so they aren't a firehose", () => {
+test("Claude's log while building is folded so they aren't a firehose", () => {
   const read = (id, at, file) => ({ id, kind: 'ran', tool: 'Read', title: `Read: ${file}`, at });
   const build = {
     jobId: 'j1',

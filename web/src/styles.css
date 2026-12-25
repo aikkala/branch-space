@@ -904,13 +904,17 @@ p.dep-unsaved { margin: 4px 0 0; }
 .panel .side-card > p:first-of-type { margin-top: 0; }
 .panel .side-card > :last-child { margin-bottom: 0; }
 .panel .side-card .side-consoles { margin-top: 12px; }
+/* While Claude works the log's toggle is its activity line, which sits right under the plan's progress. */
+.panel .side-card .side-consoles-working { margin-top: 0; }
+/* (The log right under its toggle, not 20px down like other sections in the panel.) */
+.panel .side-card .side-consoles .build-steps { margin-top: 4px; }
 /* What changed, at the top of "Check the work": the commits since main (the rest folded), then its buttons. */
 .panel .side-check .side-changes { margin: 0 0 10px; }
 .panel .side-changes h4 { margin: 0 0 2px; font-size: 12px; color: var(--muted); font-weight: 600; }
 .panel .side-changes .commits-more { display: block; margin-top: 4px; }
 /* "Where the time went", folded, right under the task's details line at the end of Claude's task. */
 .panel .side-card .side-time { margin-top: 4px; }
-/* (Claude's steps in the card Claude works on keep the panel's width: their box reaches out to the card's edges.) */
+/* (Claude's log in the card Claude works on keeps the panel's width: its box reaches out to the card's edges.) */
 .panel .side-card .build-steps { margin-left: -6px; margin-right: -6px; }
 .panel .side-card.hide-empty:not(:has(button, p, li, a)) { display: none; }
 .panel .card-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 0; }
@@ -998,7 +1002,7 @@ button.consoles-toggle.active { border-color: var(--c-console-you); color: var(-
 .console-output.live { border-left: 2px solid var(--c-console-live); padding-left: 8px; }
 .console-more { font-size: 11.5px; padding: 0; }
 
-/* The shared Console beside the chat (Console.jsx): a tab for each job, and Claude's steps in the branch panel (BuildSteps.jsx). */
+/* The shared Console beside the chat (Console.jsx): a tab for each job, and Claude's log in the branch panel (BuildSteps.jsx). */
 .side-consoles h3 { margin-bottom: 4px; }
 .term-bar { display: flex; gap: 4px; align-items: flex-start; flex: 0 0 auto; }
 /* (The tabs stay in one row, which slides sideways when they don't fit; the padding leaves room for the drop mark.) */
@@ -1055,6 +1059,11 @@ button.consoles-toggle.active { border-color: var(--c-console-you); color: var(-
 /* Branch panel: the activity line always takes two lines (clamped with "…"), so the panel below it never shifts. */
 .panel-activity { line-height: 1.4; min-height: calc(2 * 1.4em); }
 .panel-activity-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; min-width: 0; flex: 1; min-height: calc(2 * 1.4em); }
+/* While Claude works it is also the toggle of Claude's log under it: ▸/▾, the pulsing dot, then the two lines. */
+button.panel-activity-toggle { width: 100%; margin: 0; padding: 2px 0; background: none; border: 0; border-radius: 4px; color: var(--muted); text-align: left; gap: 6px; }
+button.panel-activity-toggle:hover { background: none; color: var(--text); }
+button.panel-activity-toggle .console-arrow { flex: none; width: 0.9em; }
+button.panel-activity-toggle .spinner { display: block; margin: 4px 2px 0 0; }
 /* Edit task → Advanced: the GitHub issues a task fixes, as chips (see IssueLinks) */
 .issue-links { margin: 14px 0 0; }
 .issue-links > summary { cursor: pointer; color: var(--muted); font-size: 13px; }
@@ -1637,7 +1646,7 @@ button.link:hover { background: none; }
 /* (An earlier chat the group's "Delete … older than a day" deletes, marked where it is in the list.) */
 .chat-history-old { flex: 0 0 auto; white-space: nowrap; font-size: 11.5px; color: var(--muted); border: 1px dashed var(--border); border-radius: 999px; padding: 0 6px; }
 .chat-history-running::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--c-console-win-running); }
-/* The branch panel: Claude's steps while building, and a line about jobs running on the branch. */
+/* The branch panel: Claude's log while building, and a line about jobs running on the branch. */
 .side-consoles-running { margin: 4px 0; }
 .build-steps { margin-top: 6px; }
 /* Invisible grips along the edges and corners for resizing. */
@@ -2864,7 +2873,7 @@ button.suggestion-turned-down { border-color: var(--c-suggestion-turned-down); c
 .since-then h4 { margin: 0 0 2px; font-size: 12px; color: var(--muted); font-weight: 600; }
 .since-line { margin: 0 0 6px; }
 .since-commands { list-style: none; margin: 0 0 6px; padding: 0; display: flex; flex-direction: column; gap: 4px; }
-.since-command { font-size: 13px; border-left: 3px solid var(--c-console-claude); padding-left: 8px; } /* the same purple as Claude's steps in a console */
+.since-command { font-size: 13px; border-left: 3px solid var(--c-console-claude); padding-left: 8px; } /* the same purple as Claude's log in a console */
 .since-command > details > summary { cursor: pointer; display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; }
 .since-outcome { font-weight: 600; font-size: 12px; white-space: nowrap; color: var(--c-since-off); }
 .since-outcome.ok { color: var(--c-since-ok); }
@@ -4104,7 +4113,7 @@ button.cs-review-button { margin-top: 6px; }
   --c-brick-edge: rgba(120, 96, 72, 0.22);
 }
 /* What programs print stays on a dark background in the light themes too (their ANSI colours are picked for it):
-   job output, terminals, Claude's steps, the app log. Inside these the dark colours come back. */
+   job output, terminals, Claude's log, the app log. Inside these the dark colours come back. */
 [data-tone="light"] :is(.console, .term, .app-log-list, .run-output, .job-terminal, .ev-output, .console-command) {
   --text: #e6e9f5;
   --muted: #8b93b0;

@@ -64,7 +64,7 @@ export function BranchTime({ job }) {
               ))}
             </div>
           )}
-          <TimeBreakdown totals={time.totals} note="* approximate: worked out from the gaps between Claude's steps." />
+          <TimeBreakdown totals={time.totals} note="* approximate: worked out from the gaps between the entries of Claude's log." />
           {time.slowest?.length > 0 && (
             <>
               <h4 className="time-subhead">Slowest commands</h4>
@@ -112,7 +112,7 @@ export function BuildTimeSection({ Section }) {
               took longer, half less) and {formatTime(data.avgMs)} on average. On average, the time went to:
             </p>
           )}
-          <TimeBreakdown totals={data.totals} note="* approximate: worked out from the gaps between Claude's steps." />
+          <TimeBreakdown totals={data.totals} note="* approximate: worked out from the gaps between the entries of Claude's log." />
           {data.slowCommands?.length > 0 && (
             <>
               <h4 className="time-subhead">Commands that are often slow</h4>
