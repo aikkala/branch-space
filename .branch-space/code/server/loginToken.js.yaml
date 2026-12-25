@@ -20,7 +20,7 @@ symbols:
   requireToken:
     description: "The server's check that lets only requests with the token through, answering the rest with 401 (pages with the login page). An address with ?token= or a one-time ?once= code stores the cookie and goes on to the same address without it; it also answers the login page's own requests, makes one-time codes for the command (a minute) and for Settings → App → Log in another device (5 minutes, a new one replacing the page's earlier one; the page can ask whether such a code was used), only for requests with the token, and renews a logged-in browser's cookie when it loads a page."
     notes: Without the token only /api/hello, the login, the icons and the home-screen manifest are answered. One-time codes are random, used once, kept only in memory, and never the token.
-    fingerprint: a7e057b1
+    fingerprint: 77ddb992
   loginPage:
     description: "The page a browser without the token gets: says why a token is needed and lists \"Any one of these\" ways in (the QR code from Settings → App → Log in another device on a logged-in browser first, then the printed address, then `cat` of the token file with a copy button), and takes the token or the whole printed address; it checks first whether the cookie already works, as after a link from another site."
     fingerprint: 1adb0dce
