@@ -11,7 +11,7 @@ symbols:
       - Find merged work (also squashed) and discarded branches, without counting work held by another branch
       - Measure line survival 14 and 30 days after the merge, against the main line as it was then
       - Give the page its numbers and the planner its lines, only while the switches allow
-    fingerprint: 3fa9967e
+    fingerprint: 4a92caae
   ModelOutcomes.noteJob:
     description: Claude's work on a branch ended - makes or updates the task's record (pick, rounds, failed test runs, a model switch partway, the change's shape and functions from git) and notes later work on a branch as a follow-up of the earlier records there.
     fingerprint: 3d607887
@@ -34,7 +34,7 @@ symbols:
     description: Of the lines git blame gives to the branch's own commits at its tip, how many it still gives to them (or to the combined step it went in as) on the main line as it was some days after the merge; the rest count as superseded.
     fingerprint: b9f3b740
   ModelOutcomes.outcomeOf:
-    description: Whether a record's work is merged into the main line, discarded (its branch gone and no branch holding it), or neither yet.
+    description: Whether a record's work is merged into the main line, discarded (its PR was closed on GitHub without merging, or its branch is gone and no branch holds it), or neither yet.
     fingerprint: 28b28fa3
   ModelOutcomes.refresh:
     description: The background round - merged and discarded work first, then line survival for merges whose day has come, oldest first and only a few per round. Does nothing while tracking is off.
