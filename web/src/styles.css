@@ -4239,6 +4239,7 @@ button.cs-review-button { margin-top: 6px; }
 .device-qr-light { fill: var(--c-qr-light); }
 .device-qr-dark { fill: var(--c-qr-dark); }
 .settings .device-left { margin: 0; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.settings .device-used { color: var(--c-clean); }
 .device-buttons { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
 .device-link-text { max-width: 100%; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .settings .device-opens { margin: 8px 0 0; overflow-wrap: anywhere; }

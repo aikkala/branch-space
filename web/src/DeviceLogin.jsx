@@ -24,13 +24,14 @@ export function DeviceLoginSection({ Section }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [copied, setCopied] = useState(false);
+  const [used, setUsed] = useState(false); // the shown code was used: that device is logged in
 
   const loaded = publicUrl !== undefined;
   const address = loaded ? addressFor(publicUrl, here) : null;
   // (This page is at localhost and no address was given: a phone can't use the link, so the field opens by itself.)
   const needsAddress = loaded && !address;
   const left = code ? code.until - now : 0;
-  const live = !!code && left > 0;
+  const live = !!code && left > 0 && !used;
   const link = live && address ? deviceLink(address, code.code) : null;
   const qr = useMemo(() => (link ? qrPath(link) : null), [link]);
 
@@ -70,10 +71,27 @@ export function DeviceLoginSection({ Section }) {
     return () => clearInterval(tick);
   }, [code]);
 
+  // Ask the server now and then whether the code was used (it notes that when the code logs a browser in).
+  useEffect(() => {
+    if (!code || used || code.until <= Date.now()) return undefined;
+    let gone = false;
+    const ask = async () => {
+      try {
+        const { state } = await api(`/api/login/device?code=${encodeURIComponent(code.code)}`);
+        if (!gone && state === 'used') setUsed(true);
+      } catch {
+        /* asked again next time */
+      }
+    };
+    const poll = setInterval(ask, 2000);
+    return () => { gone = true; clearInterval(poll); };
+  }, [code, used]);
+
   const fresh = async () => {
     setBusy(true);
     setError(null);
     setCopied(false);
+    setUsed(false);
     try {
       // (The earlier code from here stops working, so only the one shown logs in.)
       const res = await api('/api/login/device', live ? { replaces: code.code } : {});
@@ -127,9 +145,12 @@ export function DeviceLoginSection({ Section }) {
                     ? 'Give the address the phone opens Branch Space at first (below).'
                     : 'Logs a phone or another browser in without typing the token: scan the QR code there, or open the link. Gets a one-time code from Branch Space that logs in one browser, once, within 5 minutes. It is never the token itself.'}>
             {busy && <span className="spinner" />}
-            {code ? 'Get a new code' : 'Show a login code'}
+            {code ? (used ? 'Log in another device' : 'Get a new code') : 'Show a login code'}
           </button>
         </div>
+      )}
+      {used && (
+        <p className="device-left device-used" role="status" title="The code was used once, so it no longer works. Get a new code to log in another device.">Used: that device is logged in</p>
       )}
       {live && link && qr && (
         <div className="device-code">

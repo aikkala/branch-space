@@ -1,0 +1,15 @@
+done:
+  - The server notes when a device login code (Settings → Log in another device) is used
+  - The card switches to "Used: that device is logged in" instead of counting down
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The server reports a device code as waiting, used or gone, only to logged-in requests.
+    done: [1]
+    files: [server/loginToken.js, server/loginToken.test.js, docs/security.md, .branch-space/code/server/loginToken.js.yaml]
+    evidence:
+      - { kind: test, what: Device code state test, test: server/loginToken.test.js }
+  - claim: The card polls the state and shows "Used: that device is logged in" once used.
+    done: [2]
+    files: [web/src/DeviceLogin.jsx, web/src/styles.css]
+    evidence:
+      - { kind: text, what: Not screenshotted; verified by lint and vite build only }
