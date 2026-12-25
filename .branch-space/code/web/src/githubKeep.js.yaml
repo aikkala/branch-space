@@ -1,0 +1,15 @@
+description: >
+  Keeps GitHub's last good list of open PRs and issues on the page while refreshes fail, so PR lines and badges don't vanish over a network blip, a rate limit or a server restart; a PR drops out only when GitHub answers without it.
+symbols:
+  keepGoodOverview:
+    description: Merges a new answer from the server into what the page kept, keeping the last good lists (from the server or the page itself, for the same repository) when the answer is a failure.
+    fingerprint: 06ae1402
+  failedOverview:
+    description: What the page keeps when it couldn't reach the server at all.
+    fingerprint: e4c477e1
+  knownGithubPrs:
+    description: GitHub's last known open PRs, or null while GitHub has never answered, so places that act on a PR being gone can skip an unknown list instead of reading it as "no PRs".
+    fingerprint: 9ab3a157
+  githubStaleNote:
+    description: The quiet hover note "GitHub didn't answer at …; showing what it said at …" when the shown list is older than the last failed try, or nothing while it is fresh.
+    fingerprint: 3cefc0c6

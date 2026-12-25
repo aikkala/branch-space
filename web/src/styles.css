@@ -175,6 +175,7 @@
   --c-console-ran-in-border: var(--c-console-border); /* …its outline */
   --c-github-check: var(--muted); /* "Last checked 3 min ago" next to "Check GitHub now" */
   --c-github-check-failed: var(--c-warning); /* …"Couldn't reach GitHub" */
+  --c-github-stale: var(--c-warning); /* PRs view: GitHub's earlier answer shown because the latest refresh failed */
   --c-run-from: #c4b5fd;
   --c-my-version: #f0abfc;
   --c-my-version-bg: rgba(240, 171, 252, 0.14);
@@ -2464,6 +2465,7 @@ button.github-toggle.active { border-color: var(--c-gh-accent); color: var(--c-g
 .modal.gh-panel { position: relative; width: min(1040px, 100%); max-height: calc(100vh - 48px); display: flex; flex-direction: column; }
 .gh-panel a { color: var(--c-link); }
 .gh-sub { margin: 4px 0 2px; }
+.gh-panel .gh-stale { color: var(--c-github-stale); cursor: help; }
 .gh-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; margin-top: 10px; min-height: 0; overflow-y: auto; }
 .gh-col h3 { font-size: 14px; margin: 0 0 8px; display: flex; align-items: center; gap: 8px; }
 .gh-count { color: var(--muted); font-weight: 500; }

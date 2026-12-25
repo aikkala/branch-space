@@ -4,6 +4,7 @@ import { Modal } from './Dialogs.jsx';
 import { NewIssueDialog } from './NewIssue.jsx';
 import { JOIN_WORDS } from './joinMethod.js';
 import { JoinButton } from './JoinMethod.jsx';
+import { failedOverview, githubStaleNote, keepGoodOverview } from './githubKeep.js';
 
 /** What each PR is waiting for, in the order they are shown (closest to being accepted first). */
 export const PR_STAGES = [
@@ -56,8 +57,9 @@ const sinceText = (at, now) => {
 
 /**
  * What is open on GitHub for this project, kept fresh every two minutes while `enabled`.
- * Resolves to { data, loading, refresh, set }; data is the server's { github, prs, issues, fetchedAt, error? }, and
- * `set(data)` puts in an answer the server gave some other way (for example right after making an issue).
+ * Resolves to { data, loading, refresh, set }; data is the server's { github, prs, issues, fetchedAt, goodAt, failedAt?,
+ * error? }, and `set(data)` puts in an answer the server gave some other way (for example right after making an issue).
+ * A failed refresh keeps the last lists GitHub gave (see githubKeep.js), so PRs don't vanish over one bad answer.
  */
 export function useGithubOverview(enabled) {
   const [data, setData] = useState(null);
@@ -65,8 +67,8 @@ export function useGithubOverview(enabled) {
   const load = useCallback((fresh) => {
     setLoading(true);
     return api(`/api/github${fresh ? '?fresh=1' : ''}`)
-      .then(setData)
-      .catch((err) => setData((d) => ({ ...(d ?? { prs: [], issues: [] }), error: err.message })))
+      .then((next) => setData((d) => keepGoodOverview(d, next)))
+      .catch((err) => setData((d) => failedOverview(d, err.message, Date.now())))
       .finally(() => setLoading(false));
   }, []);
   useEffect(() => {
@@ -90,7 +92,8 @@ export function useGithubOverview(enabled) {
     }, 20_000);
     return () => clearTimeout(t);
   }, [enabled, unknown, data, load]);
-  return { data, loading, refresh: () => load(true), set: setData };
+  const set = useCallback((next) => setData((d) => keepGoodOverview(d, next)), []);
+  return { data, loading, refresh: () => load(true), set };
 }
 
 /** One bar split into a segment per stage (width = how many), with a legend underneath that names every stage. */
@@ -300,6 +303,8 @@ export function GithubPanel({ overview, onClose, findBranch, onShowBranch, tasks
 
   const prs = data?.prs ?? [];
   const issues = data?.issues ?? [];
+  // The latest refresh failed and this is GitHub's earlier answer: said quietly, in hover text.
+  const stale = githubStaleNote(data);
   // One time scale for both lists, so bars can be compared across them.
   const oldest = Math.max(0, ...[...prs, ...issues].map((i) => (i.createdAt ? now - Date.parse(i.createdAt) : 0)));
 
@@ -312,7 +317,7 @@ export function GithubPanel({ overview, onClose, findBranch, onShowBranch, tasks
             <>
               Open proposals (PRs) and issues for{' '}
               <a href={`https://github.com/${data.github}`} target="_blank" rel="noreferrer">{data.github}</a>
-              {data.fetchedAt && <> · checked {sinceText(data.fetchedAt, now)}</>}
+              {data.fetchedAt && <> · <span className={stale ? 'gh-stale' : undefined} title={stale || undefined}>checked {sinceText(stale ? data.goodAt : data.fetchedAt, now)}</span></>}
               {' · '}
               <button className="link" onClick={refresh} disabled={loading}>{loading ? 'Checking…' : 'Check now'}</button>
               {' · '}
@@ -324,7 +329,9 @@ export function GithubPanel({ overview, onClose, findBranch, onShowBranch, tasks
             'Asking GitHub…'
           )}
         </p>
-        {data?.error && <p className="error small">Couldn't ask GitHub: {data.error}</p>}
+        {data?.error && (stale
+          ? <p className="muted small gh-stale" title={stale}>Couldn't ask GitHub just now, so this is its answer from {sinceText(data.goodAt, now)}: {data.error}</p>
+          : <p className="error small">Couldn't ask GitHub: {data.error}</p>)}
         {data?.github && (
           <>
             <p className="muted small">

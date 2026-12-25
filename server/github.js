@@ -445,6 +445,25 @@ export function acceptError(message) {
 /** How soon to ask GitHub again while it hasn't yet worked out whether a PR clashes. */
 export const UNKNOWN_RETRY_MS = 15_000;
 
+/**
+ * The overview to keep when asking GitHub for repository `github` failed at `at` with `error`: the lists GitHub last
+ * gave for that repository stay (a failed refresh says nothing about which PRs are open), with `goodAt` the time GitHub
+ * gave them (null, and empty lists, when it never has) and `failedAt` the time it didn't answer. `fetchedAt` is `at`, so
+ * the failure isn't retried at once.
+ */
+export function keptOverview(last, { github, at, error }) {
+  const same = last && last.github === github && last.goodAt != null;
+  return {
+    github,
+    prs: same ? last.prs : [],
+    issues: same ? last.issues : [],
+    fetchedAt: at,
+    goodAt: same ? last.goodAt : null,
+    failedAt: at,
+    error,
+  };
+}
+
 /** Does a GitHub overview (`{ prs }`) have a PR from this copy whose clashes GitHub hasn't worked out yet? */
 export function hasUnknownPr(overview) {
   return !overview?.error && (overview?.prs ?? []).some((p) => !p.fromFork && p.mergeable === 'UNKNOWN');
@@ -515,8 +534,9 @@ export class GithubOverview {
   }
 
   /**
-   * Resolves to { github, prs, issues, fetchedAt, error? }. `github` is "owner/name", or null when the project
-   * isn't on GitHub (then the lists are empty). Asks GitHub again when the last answer is older than `maxAgeMs`,
+   * Resolves to { github, prs, issues, fetchedAt, goodAt, failedAt?, error? }. `github` is "owner/name", or null when
+   * the project isn't on GitHub (then the lists are empty). When GitHub didn't answer (`error`), the lists are the ones it
+   * last gave, read at `goodAt` (see keptOverview). Asks GitHub again when the last answer is older than `maxAgeMs`,
    * or when `fresh` is set.
    */
   async view({ fresh = false } = {}) {
@@ -865,7 +885,8 @@ export class GithubOverview {
   async load() {
     const github = await this.githubRepo();
     if (!github) {
-      this.last = { github: null, prs: [], issues: [], fetchedAt: this.now() };
+      const at = this.now();
+      this.last = { github: null, prs: [], issues: [], fetchedAt: at, goodAt: at };
       return this.last;
     }
     try {
@@ -873,15 +894,16 @@ export class GithubOverview {
         this.gh(['pr', 'list', '--repo', github, '--state', 'open', '--limit', String(LIMIT), '--json', PR_FIELDS]),
         this.gh(['issue', 'list', '--repo', github, '--state', 'open', '--limit', String(LIMIT), '--json', ISSUE_FIELDS]),
       ]);
+      const at = this.now();
       this.last = {
         github,
         prs: JSON.parse(prs || '[]').map(shapePr).sort(oldestFirst),
         issues: JSON.parse(issues || '[]').map(shapeIssue).sort(oldestFirst),
-        fetchedAt: this.now(),
+        fetchedAt: at,
+        goodAt: at,
       };
     } catch (err) {
-      // Keep showing what we had before, with the reason it couldn't be refreshed.
-      this.last = { github, prs: this.last?.prs ?? [], issues: this.last?.issues ?? [], fetchedAt: this.now(), error: err.message };
+      this.last = keptOverview(this.last, { github, at: this.now(), error: err.message });
     }
     return this.last;
   }

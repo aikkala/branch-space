@@ -33,6 +33,7 @@ import { codeSpaceBranch } from './edgeSwitch.js';
 import { ChatPanel } from './ChatPanel.jsx';
 import { builtInChatWidth, loadPlacement, savePlacement } from './chatPlacement.js';
 import { GithubPanel, useGithubOverview } from './GithubPanel.jsx';
+import { githubStaleNote, knownGithubPrs } from './githubKeep.js';
 import { prBranchHere } from './reviewClash.js';
 import { ProjectSwitcher, ProjectClosed } from './Projects.jsx';
 import { youAreHereText, nearestCommit } from './youAreHere.js';
@@ -275,7 +276,10 @@ export default function App() {
   }, [toast]);
 
   // Open PRs' dashed lines run on along their branch's lane, so the layout keeps that stretch of the lane for them.
-  const githubPrList = githubOverview.data?.error ? null : githubOverview.data?.prs;
+  // GitHub's last good list stays while refreshes fail (see githubKeep.js); null only while it never answered.
+  const githubPrList = knownGithubPrs(githubOverview.data);
+  // "GitHub didn't answer at …; showing what it said at …" for hover text, '' while the list is fresh.
+  const githubStale = githubStaleNote(githubOverview.data);
   // The project's open issues as last read from GitHub: fill in the title of an issue a task is linked to by number.
   const githubIssueList = githubOverview.data?.issues ?? [];
   // An issue was just made from the page ("New issue"): the list of what is open on GitHub has it at once.
@@ -1640,7 +1644,7 @@ export default function App() {
     lines,
     forkLines: graph.forkLines,
     prs: state.prs,
-    githubPrs: githubOverview.data?.error ? [] : githubOverview.data?.prs,
+    githubPrs: githubPrList ?? [],
     goingIn,
     prVsBase: state.prVsBase,
     vsDefault: state.vsDefault,
@@ -1676,7 +1680,8 @@ export default function App() {
       : `The line for ${p.number != null ? `PR #${p.number}` : `the PR of ${p.branch}`} is hidden. Its branch's panel, or Settings, can show it again.`,
       'info', { label: 'Undo', run: () => setPrLineHidden(p, false) });
   };
-  const githubCheckedAt = githubOverview.data?.fetchedAt ?? null;
+  // When GitHub last really answered (an earlier time when the latest refresh failed).
+  const githubCheckedAt = githubOverview.data?.goodAt ?? githubOverview.data?.fetchedAt ?? null;
   // The branch here the reviewed PR is followed on, for the review view's clash box.
   const reviewHere = reviewing ? prHere(state, reviewing.number) : null;
   const hasRemote = remoteNames.size > 0;
@@ -1703,9 +1708,9 @@ export default function App() {
             <button
               className={`fit github-toggle${githubOpen ? ' active' : ''}`}
               onClick={() => (githubOpen ? showWindow('github') : setGithubOpen(true))}
-              title="See the open PRs and issues waiting on GitHub"
+              title={`See the open PRs and issues waiting on GitHub${githubStale ? `. ${githubStale}` : ''}`}
             >
-              {githubOverview.data && !githubOverview.data.error
+              {githubPrList
                 ? `GitHub: ${plural(githubOverview.data.prs.length, 'PR', 'PRs')} · ${plural(githubOverview.data.issues.length, 'issue', 'issues')}`
                 : 'GitHub: PRs & issues'}
             </button>
@@ -2066,7 +2071,7 @@ export default function App() {
                 <path className="hit" d={p.d} />
                 <path className="dash" d={p.d} />
                 {p.landing && <circle className="landing" cx={p.landing.x} cy={p.landing.y} r={5} />}
-                <title>{prLinkTitle(p, githubCheckedAt)}</title>
+                <title>{prLinkTitle(p, githubCheckedAt, githubStale)}</title>
               </g>
             ))}
 
@@ -2275,7 +2280,7 @@ export default function App() {
                        onClick={(e) => { e.stopPropagation(); setReviewing(prLinkReview(p)); }}>
                       <rect x={row.badgeX - pillWidth(badge) / 2} y={-9} width={pillWidth(badge)} height={18} rx={9} />
                       <text textAnchor="middle" x={row.badgeX} y={3.5}>{badge}</text>
-                      <title>{`Open PR #${p.number} (${p.fork ? `from ${p.owner ? `${p.owner}'s` : "someone's"} copy` : p.branch} into ${p.base}): what it changes, its comments, and where you can review or accept it.`}</title>
+                      <title>{`Open PR #${p.number} (${p.fork ? `from ${p.owner ? `${p.owner}'s` : "someone's"} copy` : p.branch} into ${p.base}): what it changes, its comments, and where you can review or accept it.${githubStale ? ` ${githubStale}` : ''}`}</title>
                     </g>
                   )}
                   {badge && mark && (
@@ -2952,7 +2957,7 @@ function Toast({ toast: t, onClose }) {
 }
 
 /** The hover text of a PR's dashed line: where it goes, whether it clashes, and how fresh GitHub's answer is. */
-function prLinkTitle(p, checkedAt) {
+function prLinkTitle(p, checkedAt, stale = '') {
   const pr = p.number != null ? ` (PR #${p.number}${p.title ? `: ${p.title}` : ''})` : '';
   const who = p.fork ? `The change from ${p.owner ? `${p.owner}'s` : "someone's"} copy` : p.branch;
   const parts = [`${who} is proposed to go into ${p.base}${pr}; the dashes run towards where it would go in. It goes in once the PR is accepted on GitHub.`];
@@ -2962,6 +2967,7 @@ function prLinkTitle(p, checkedAt) {
   if (p.githubSays === 'conflict') parts.push(`GitHub says it clashes${when}.`);
   else if (p.githubSays === 'clean') parts.push(`GitHub found no clashes${when}.`);
   else if (p.githubStale) parts.push(`GitHub's answer${when} is from before the latest changes, so it isn't counted.`);
+  if (stale) parts.push(stale);
   parts.push('Click for details, or to hide just this line.');
   return parts.join(' ');
 }
