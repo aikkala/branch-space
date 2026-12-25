@@ -1,0 +1,27 @@
+description: >-
+  Which notices at the bottom of the project page are on screen and which wait in line, kept apart from Toast in App.jsx so it can be tested. At most three show at once (one on a phone); errors and notices with a button go first, and a repeat of one on screen or waiting adds a count instead of a copy.
+symbols:
+  toastLimit:
+    description: "How many notices show at once: one on a phone, three otherwise."
+    fingerprint: 1b6ff4d2
+  urgentToast:
+    description: "Whether a notice goes ahead of ordinary ones in the line: an error, or one with a button."
+    fingerprint: b404aa2b
+  waitingCount:
+    description: "How many notices wait in line, for the \"+N\" badge."
+    fingerprint: cfec8828
+  fillToasts:
+    description: "Puts waiting notices on screen while there is room, urgent ones first; when an urgent one waits and the screen is full, the oldest ordinary notice starts leaving to make room."
+    fingerprint: abf731a7
+  addToast:
+    description: "Adds a notice, or counts one more on the same text and kind already on screen or waiting (restarting its timer and taking the newest button)."
+    fingerprint: 69d4f724
+  leaveToast:
+    description: "Starts closing a notice: one on screen is marked leaving so it can fade out and the next can show, a waiting one simply goes; closing twice changes nothing."
+    fingerprint: 28a4cb2c
+  removeToast:
+    description: "Removes a notice once its fade is over."
+    fingerprint: 8f60d508
+  badgeToastId:
+    description: "Which notice carries the \"+N\" badge: the newest one on screen that isn't leaving, while others wait."
+    fingerprint: f83a1387

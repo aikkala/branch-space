@@ -1206,6 +1206,11 @@ button.panel-activity-toggle .spinner { display: block; margin: 4px 2px 0 0; }
   --c-toast-ok-border: rgba(74, 222, 128, 0.5);
   --c-toast-error-border: rgba(248, 113, 113, 0.6);
   --c-toast-warn-border: rgba(251, 191, 36, 0.6);
+  --c-toast-count: var(--muted); /* "×3" on a notice said again */
+  --c-toast-more-bg: rgba(143, 180, 255, 0.14); /* "+2" on a notice while others wait */
+  --c-toast-more-hover: rgba(143, 180, 255, 0.26);
+  --c-toast-more-border: rgba(143, 180, 255, 0.35);
+  --c-toast-more-text: #dbe5ff;
   --c-danger-ink: #fff; /* the words on a red button while pointed at */
   --c-ok-mark-bg: rgba(74, 222, 128, 0.18); /* the round ✓ and ✗ marks of checks */
   --c-bad-mark-bg: rgba(248, 113, 113, 0.2);
@@ -1264,9 +1269,25 @@ button.wide { width: 100%; margin-top: 4px; }
 .pr-writing.failed { color: var(--c-warning); }
 .pr-writing button.link { color: var(--c-link); }
 
-.toasts { position: fixed; left: 50%; transform: translateX(-50%); bottom: 20px; z-index: 30; display: flex; flex-direction: column; gap: 8px; }
-.toast { background: var(--panel); border: 1px solid var(--border); padding: 10px 14px; border-radius: 10px; font-size: 14px; max-width: 420px; animation: slidein 0.2s; }
+/* Each notice sits in a slot whose height folds to nothing while it fades out (toastQueue.js waits TOAST_LEAVE_MS for
+   it), so the others glide into place. The gap is the slot's padding, so it folds away too. */
+.toasts { position: fixed; left: 50%; transform: translateX(-50%); bottom: 20px; z-index: 30; display: flex; flex-direction: column; }
+.toast-slot { display: grid; grid-template-rows: 1fr; padding-top: 8px; transition: grid-template-rows 0.2s ease, padding-top 0.2s ease; }
+.toast-slot:first-child { padding-top: 0; }
+.toast-clip { min-height: 0; }
+.toast-slot.leaving { grid-template-rows: 0fr; padding-top: 0; pointer-events: none; }
+.toast-slot.leaving > .toast-clip { overflow-x: visible; overflow-y: clip; }
+.toast { background: var(--panel); border: 1px solid var(--border); padding: 10px 14px; border-radius: 10px; font-size: 14px; max-width: 420px; animation: toast-in 0.25s ease-out; }
 .toast { transition: transform 0.15s, opacity 0.15s; transform-origin: bottom center; touch-action: pan-y; }
+.toast-slot.leaving .toast { animation: toast-out 0.2s ease-in forwards; }
+.toast-slot.leaving .toast.swiped { animation: toast-swipe-out 0.2s ease-out forwards; }
+.toast-count { margin-left: 8px; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--c-toast-count); }
+.toast-more {
+  margin-left: 10px; padding: 1px 7px; border-radius: 999px; border: 1px solid var(--c-toast-more-border);
+  background: var(--c-toast-more-bg); color: var(--c-toast-more-text); font-size: 12px; line-height: 1.4; cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+.toast-more:hover { background: var(--c-toast-more-hover); }
 .toast.closable { cursor: pointer; }
 .toast-close { margin-left: 12px; padding: 0 6px; font-size: 13px; line-height: 1.4; background: transparent; border: none; color: var(--muted, inherit); cursor: pointer; float: right; }
 .toast-close:hover { color: var(--text, inherit); }
@@ -1289,6 +1310,27 @@ button.link { background: none; border: none; padding: 0; color: var(--c-link); 
 button.link:hover { background: none; }
 .warning { color: var(--c-warning); }
 @keyframes slidein { from { transform: translateY(8px); opacity: 0; } }
+@keyframes toast-in { from { transform: translateY(14px); opacity: 0; } }
+@keyframes toast-out { to { transform: translateY(6px); opacity: 0; } }
+@keyframes toast-swipe-out {
+  from { transform: translateX(var(--swipe-x)); opacity: var(--swipe-o); }
+  to { transform: translateX(var(--swipe-to)); opacity: 0; }
+}
+@keyframes toast-swipe-fade {
+  from { transform: translateX(var(--swipe-x)); opacity: var(--swipe-o); }
+  to { transform: translateX(var(--swipe-x)); opacity: 0; }
+}
+@keyframes toast-fade { from { opacity: 0; } }
+@keyframes toast-fade-out { to { opacity: 0; } }
+/* Less motion: notices only fade in and out, in place, and their place goes when they do. */
+@media (prefers-reduced-motion: reduce) {
+  .toast { animation: toast-fade 0.15s; }
+  .toast-slot, .toast-slot.leaving { transition: none; grid-template-rows: 1fr; }
+  .toast-slot.leaving { padding-top: 8px; }
+  .toast-slot.leaving:first-child { padding-top: 0; }
+  .toast-slot.leaving .toast { animation: toast-fade-out 0.15s forwards; }
+  .toast-slot.leaving .toast.swiped { animation: toast-swipe-fade 0.15s forwards; }
+}
 
 /* ---- chat with Claude ---------------------------------------------------- */
 /* The chat's built-in width on a desktop (builtInChatWidth in chatPlacement.js does the same sum for the branch
@@ -3978,6 +4020,11 @@ button.cs-review-button { margin-top: 6px; }
   --c-toast-ok-border: rgba(22, 112, 52, 0.5);
   --c-toast-error-border: rgba(185, 28, 28, 0.6);
   --c-toast-warn-border: rgba(160, 74, 8, 0.6);
+  --c-toast-count: var(--muted);
+  --c-toast-more-bg: rgba(29, 78, 216, 0.08);
+  --c-toast-more-hover: rgba(29, 78, 216, 0.16);
+  --c-toast-more-border: rgba(29, 78, 216, 0.3);
+  --c-toast-more-text: #1d4ed8;
   --c-danger-ink: #ffffff;
   --c-ok-mark-bg: rgba(22, 112, 52, 0.18);
   --c-bad-mark-bg: rgba(185, 28, 28, 0.2);

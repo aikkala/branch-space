@@ -43,6 +43,7 @@ import { pictureHintDone, markPictureHintDone } from './pictureHint.js';
 import { depMergeWarnings, madeForMergeWarnings, depChips, chipRow, CHIP_ROW_MAX, CHIP_ROW_MAX_PHONE } from './linked.js';
 import { OPEN_PLACE_EVENT, placeFromSearch } from './notifications.js';
 import { TOAST_EVENT } from './copyTo.js';
+import { addToast, badgeToastId, fillToasts, leaveToast, removeToast, TOAST_LEAVE_MS, toastLimit, waitingCount } from './toastQueue.js';
 import { placePrBadges, pictureObstacles, prBadgeText, pillWidth, badgeRow } from './prBadges.js';
 import { claudeReviewSummary, prHere, prHeadFor } from './reviewedBy.js';
 import { forkPrText, forkLabelWidth, forkTitleMax, forkTagWidth, shownForkPrs, prLineKey, visiblePrLinks, saveShowPrLines } from './forkPrs.js';
@@ -186,7 +187,8 @@ export default function App() {
   const [drag, setDrag] = useState(null); // { source, from:{x,y}, pointer:{x,y}, over, moved }
   const [mergeability, setMergeability] = useState(null); // { source, results }
   const [pinDrag, setPinDrag] = useState(null); // { pointer:{x,y}, target: node | null, moved }: moving the "Your project folder" pin
-  const [toasts, setToasts] = useState([]);
+  const [toasts, setToasts] = useState([]); // on screen and waiting in line, see toastQueue.js
+  const toastMax = useRef(toastLimit(phone)); // how many notices show at once: fewer on a phone
   const [chatOpen, setChatOpen] = useState(false);
   const [chatBranch, setChatBranch] = useState(null); // whose conversation the chat shows (each branch has its own)
   const [chatPing, setChatPing] = useState(0); // counts the times the chat was asked to show itself (see ChatPanel's `ping`)
@@ -256,7 +258,7 @@ export default function App() {
     const id = Math.random();
     // GitHub wants a sign-in: the notice offers it right there (instead of "run gh auth login in a terminal").
     if (!action && kind === 'error' && needsGithubSignIn(text)) action = { label: 'Sign in to GitHub', run: () => setSignInOpen(true) };
-    setToasts((t) => [...t, { id, text, kind, action }]);
+    setToasts((t) => addToast(t, { id, text, kind, action }, toastMax.current));
   }, []);
   // Code Space glides in from the side: put it in place off-screen first, then move it in on the next frames.
   // A branch other than the main line opens showing what it changes (compared with where it started).
@@ -269,7 +271,15 @@ export default function App() {
     }));
     requestAnimationFrame(() => requestAnimationFrame(() => setCodeSpace((c) => c && { ...c, open: true })));
   }, [state?.defaultBranch]);
-  const closeToast = (id) => setToasts((t) => t.filter((x) => x.id !== id));
+  // Closing first lets the notice fade out (and the next in line show), then removes it (see toastQueue.js).
+  const closeToast = useCallback((id) => setToasts((t) => leaveToast(t, id, toastMax.current)), []);
+  const dropToast = useCallback((id) => setToasts((t) => removeToast(t, id, toastMax.current)), []);
+  // The phone/desktop limit follows the page: room made by a wider page lets waiting notices show.
+  useEffect(() => {
+    toastMax.current = toastLimit(phone);
+    setToasts((t) => fillToasts(t, toastMax.current));
+  }, [phone]);
+  const toastBadge = badgeToastId(toasts);
   // A toast asked for from deeper in the page, where `toast` isn't passed down (say, "Copied … to …", see copyTo.js).
   useEffect(() => {
     const show = (e) => e.detail?.text && toast(e.detail.text, e.detail.kind ?? 'info');
@@ -2893,8 +2903,9 @@ export default function App() {
       )}
 
       <div className="toasts">
-        {toasts.map((t) => (
-          <Toast key={t.id} toast={t} onClose={closeToast} />
+        {toasts.filter((t) => t.shown).map((t) => (
+          <Toast key={t.id} toast={t} onClose={closeToast} onGone={dropToast}
+            waiting={t.id === toastBadge ? waitingCount(toasts) : 0} />
         ))}
       </div>
     </div>
@@ -2906,33 +2917,64 @@ export default function App() {
 }
 
 /**
- * One notice at the bottom. It closes by itself (its own timer, paused while the mouse is over it). A click closes an
- * ordinary notice; an error stays so its text can be selected, and has a close button. On a phone any kind can be swiped away.
+ * One notice at the bottom. It closes by itself (its own timer, started once it is on screen and paused while the mouse
+ * is over it), except an error, which stays so its text can be selected and has a close button. A click closes an
+ * ordinary notice; on a phone any kind can be swiped away. Closing fades it out (a swiped one carries on the way it was
+ * swiped) while its place folds away, and only then is it removed (`onGone`). `waiting` (shown on the newest notice)
+ * counts those waiting in line: its "+N" closes this one so the next shows.
  */
-function Toast({ toast: t, onClose }) {
+function Toast({ toast: t, onClose, onGone, waiting = 0 }) {
   const [dx, setDx] = useState(0);
   const start = useRef(null);
-  const left = useRef(t.action ? ACTION_TOAST_MS : 5000); // time still to go before it closes by itself
+  const isError = t.kind === 'error';
+  const full = t.action ? ACTION_TOAST_MS : 5000;
+  const left = useRef(full); // time still to go before it closes by itself
   const timer = useRef(null);
   const since = useRef(0);
+  const hovered = useRef(false);
+  const closing = useRef(false); // set at the first close, so a second click, the timer or the action can't run again
+  const stop = () => { clearTimeout(timer.current); timer.current = null; };
   const pause = () => {
+    hovered.current = true;
     if (timer.current == null) return;
-    clearTimeout(timer.current);
-    timer.current = null;
+    stop();
     left.current = Math.max(1000, left.current - (Date.now() - since.current));
   };
   const resume = () => {
-    if (timer.current != null) return;
+    if (isError || closing.current || timer.current != null) return;
     since.current = Date.now();
-    timer.current = setTimeout(() => onClose(t.id), left.current);
+    timer.current = setTimeout(() => close(), left.current);
+  };
+  const close = () => {
+    if (closing.current || t.leaving) return false;
+    closing.current = true;
+    stop();
+    onClose(t.id);
+    return true;
   };
   useEffect(() => {
     resume();
-    return () => { clearTimeout(timer.current); timer.current = null; };
+    return stop;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const isError = t.kind === 'error';
-  const onTouchStart = (e) => { start.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, h: false }; };
+  // The same notice asked for again: its timer starts over.
+  useEffect(() => {
+    if (!t.bump || closing.current) return;
+    stop();
+    left.current = full;
+    if (!hovered.current) resume();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [t.bump]);
+  // Leaving (closed here, or pushed off screen to make room): removed once the fade is over.
+  useEffect(() => {
+    if (!t.leaving) return undefined;
+    closing.current = true;
+    stop();
+    const gone = setTimeout(() => onGone(t.id), TOAST_LEAVE_MS + 20);
+    return () => clearTimeout(gone);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [t.leaving]);
+  const onTouchStart = (e) => { if (!t.leaving) start.current = { x: e.touches[0].clientX, y: e.touches[0].clientY, h: false }; };
   const onTouchMove = (e) => {
     const s = start.current;
     if (!s) return;
@@ -2943,25 +2985,40 @@ function Toast({ toast: t, onClose }) {
   const onTouchEnd = () => {
     const s = start.current;
     start.current = null;
-    if (s?.h && Math.abs(dx) > 70) onClose(t.id); else setDx(0);
+    if (s?.h && Math.abs(dx) > 70) { if (!close()) setDx(0); } else setDx(0);
   };
-  const style = dx ? { transform: `translateX(${dx}px)`, opacity: Math.max(0.2, 1 - Math.abs(dx) / 200), transition: 'none' } : undefined;
+  const fade = Math.max(0.2, 1 - Math.abs(dx) / 200);
+  // While dragged it follows the finger; once swiped away it fades on from there (the .swiped animation in styles.css).
+  const swiped = t.leaving && dx !== 0;
+  const style = swiped
+    ? { '--swipe-x': `${dx}px`, '--swipe-to': `${dx + Math.sign(dx) * 120}px`, '--swipe-o': fade }
+    : dx ? { transform: `translateX(${dx}px)`, opacity: fade, transition: 'none' } : undefined;
   return (
-    <div
-      className={`toast ${t.kind}${isError ? '' : ' closable'}`}
-      style={style}
-      onClick={isError ? undefined : () => onClose(t.id)}
-      onMouseEnter={pause}
-      onMouseLeave={resume}
-      onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onTouchCancel={onTouchEnd}
-    >
-      {t.text}
-      {t.action && (
-        <button className="toast-action" onClick={(e) => { e.stopPropagation(); onClose(t.id); t.action.run(); }}>{t.action.label}</button>
-      )}
-      {isError && (
-        <button className="toast-close" title="Close" aria-label="Close" onClick={() => onClose(t.id)}>✕</button>
-      )}
+    <div className={`toast-slot${t.leaving ? ' leaving' : ''}`}>
+      <div className="toast-clip">
+        <div
+          className={`toast ${t.kind}${isError ? '' : ' closable'}${swiped ? ' swiped' : ''}`}
+          style={style}
+          onClick={isError ? undefined : close}
+          onMouseEnter={pause}
+          onMouseLeave={() => { hovered.current = false; resume(); }}
+          onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onTouchCancel={onTouchEnd}
+        >
+          {t.text}
+          {t.count > 1 && <span className="toast-count" title={`Said ${t.count} times`}>×{t.count}</span>}
+          {t.action && (
+            <button className="toast-action" onClick={(e) => { e.stopPropagation(); if (close()) t.action.run(); }}>{t.action.label}</button>
+          )}
+          {waiting > 0 && (
+            <button className="toast-more" title={`${waiting} more waiting: close this one to see the next`}
+              aria-label={`Close this notice: ${waiting} more waiting`}
+              onClick={(e) => { e.stopPropagation(); close(); }} onTouchStart={(e) => e.stopPropagation()}>+{waiting}</button>
+          )}
+          {isError && (
+            <button className="toast-close" title="Close" aria-label="Close" onClick={close}>✕</button>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
