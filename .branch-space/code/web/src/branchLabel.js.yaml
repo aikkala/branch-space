@@ -21,6 +21,9 @@ symbols:
     description: >
       Every line of small text drawn under a branch's name: how a remote branch relates to the one here, "Claude working · …" (its longest version, so the picture doesn't jump), unfinished work, the note that its PR clashes, or that Claude is thinking of ideas.
     fingerprint: 4f0e475b
+  labelSubWidth:
+    description: How wide the small text under a branch's name is (nothing when there is none), so a PR line curving off its newest commit can keep off a status line on a row it crosses.
+    fingerprint: c63e699c
   labelSubText:
     description: The longest of the lines of small text under a branch's name (or nothing), for keeping PR badges off it.
     fingerprint: 65cd12a2

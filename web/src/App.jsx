@@ -59,7 +59,7 @@ import { MyVersionButtons, MyVersionTag, TestCopyTag } from './MyVersion.jsx';
 import { TryingButton, useTry } from './Trying.jsx';
 import { SuggestButtons, useSuggest } from './Suggest.jsx';
 import { branchSuggestion, branchTag } from './suggestions.js';
-import { labelWidth, labelSubText, commitCountText, remoteSyncText, remoteSubText, prClashOf, prClashText, unfinishedSubText, shownBranchName, CHIPS_GAP } from './branchLabel.js';
+import { labelWidth, labelSubText, labelSubWidth, commitCountText, remoteSyncText, remoteSubText, prClashOf, prClashText, unfinishedSubText, shownBranchName, CHIPS_GAP } from './branchLabel.js';
 import { UsageLimits } from './Limits.jsx';
 import { shareLimits } from './ModelPick.jsx';
 import { limitsView } from './limits.js';
@@ -322,10 +322,11 @@ export default function App() {
     () => (state ? layout({
       ...state, recent, pullRequests: openPrs, keep: state.checkout ? [state.checkout.sha] : [], pinned: state.checkout ? [herePinSpace(state)] : [],
       labelWidth: (name, { remote, nameRow }) => labelWidth(name, remote, state, { nameRow, chips: chipsFor(name, remote).width }),
+      subWidth: (name, { remote }) => labelSubWidth(name, remote, state), shape: theme.shape,
       forkPrs, forkLabelWidth: (pr) => forkLabelWidth(pr, { maxTitle: forkTitleMax(phone) }),
       lanes: laneMemory.current.lanes,
     }) : null),
-    [state, recent, openPrs, chipsFor, forkPrs, phone],
+    [state, recent, openPrs, chipsFor, forkPrs, phone, theme.shape],
   );
   // Remember the rows as drawn now (only lines still drawn, so removed branches are forgotten). When a line did change
   // rows, the picture slides it there for a moment (`lanes-slide` in styles.css) instead of jumping.
@@ -1653,6 +1654,7 @@ export default function App() {
     mergedInto: state.mergedInto,
     defaultBranch: state.defaultBranch,
     labelWidth: (name, { remote, nameRow }) => labelWidth(name, remote, state, { nameRow, chips: chipsFor(name, remote).width }),
+    subWidth: (name, { remote }) => labelSubWidth(name, remote, state),
     shape: theme.shape,
   });
   // (All of them can be turned off in Settings, and single ones hidden by clicking the line, then "Hide this line".)
@@ -3058,7 +3060,7 @@ function Legend({ dragging, defaultBranch, hasRemote, hasProposed, hasClashingPr
         </span>
       )}
       {hasProposed && (
-        <span title="A dashed line from a branch, with its PR's number and where it goes (PR #6 → main), curves into the branch it is proposed to go into on GitHub: into its end, or, when the PR's newest commit is newer, onto a small ring just past that end, joined to it by a short plain stub in the branch's own colour (where its next commit would be). It goes in once someone accepts the PR there. A red line means its changes clash with that branch, so they need sorting out before the PR can be accepted. Click the PR number on the line to open the PR, or click the line for a menu (open the PR, look at the branch, or hide just that line).">
+        <span title="A dashed line from a branch, with its PR's number and where it goes (PR #6 → main), curves into the branch it is proposed to go into on GitHub: into its end, or, when the PR's newest commit is newer, onto a small ring just past that end, joined to it by a short plain stub in the branch's own colour (where its next commit would be). Where curving off its newest commit would take it behind another branch's name or notes, it runs on past its own name first. It goes in once someone accepts the PR there. A red line means its changes clash with that branch, so they need sorting out before the PR can be accepted. Click the PR number on the line to open the PR, or click the line for a menu (open the PR, look at the branch, or hide just that line).">
           <i className="pr-swatch" />proposed (PR waiting)
         </span>
       )}
