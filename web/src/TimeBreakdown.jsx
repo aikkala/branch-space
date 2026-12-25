@@ -36,8 +36,8 @@ export function TimeBreakdown({ totals, note = null }) {
 }
 
 /**
- * The branch panel's "Where the time went", at its very end: folded to start with, and only once Claude has finished
- * a run that kept its times. With several attempts, each can be looked at alone or all together.
+ * The branch panel's "Where the time went", in Claude's task card right under the line with how long it took: folded
+ * to start with, and only once Claude has finished a run that kept its times. With several attempts, each can be looked at alone or all together.
  */
 export function BranchTime({ job }) {
   const [open, setOpen] = useState(false);

@@ -12,7 +12,7 @@ import { Window, useWindow } from './Window.jsx';
 import { MarkdownField } from './MarkdownField.jsx';
 import { Markdown } from './Markdown.jsx';
 import { JOIN_WORDS, joinButtonText } from './joinMethod.js';
-import { JoinSwitch } from './JoinMethod.jsx';
+import { JoinButton } from './JoinMethod.jsx';
 import { isSendKey } from './sendKey.js';
 import { SendKeyHint } from './SendKeyHint.jsx';
 import { planProgress } from './planProgress.js';
@@ -376,12 +376,9 @@ export function MergeConfirmDialog({ source, target, preview, warnings = [], unf
       <p className="muted small">Nothing is sent anywhere. You can undo it for a short while from the message that appears afterwards.</p>
       <div className="actions">
         <button ref={ref} onClick={onCancel} title={running ? 'Merge later, once it has finished' : undefined}>{running ? 'Wait' : 'Cancel'}</button>
-        <button className={unfinished ? 'danger' : 'primary'} onClick={merge} disabled={busy}
-                title={method ? JOIN_WORDS[method].hint : undefined}>
-          {busy ? (method === 'squash' ? 'Squashing…' : 'Merging…') : joinButtonText('Merge', target, method, { anyway: !!(unfinished || running) })}
-        </button>
+        <JoinButton method={method} onChange={setMethod} onClick={merge} disabled={busy} variant={unfinished ? 'danger' : 'primary'}
+                    label={busy ? (method === 'squash' ? 'Squashing…' : 'Merging…') : joinButtonText('Merge', target, method, { anyway: !!(unfinished || running) })} />
       </div>
-      {method && <JoinSwitch method={method} onChange={setMethod} disabled={busy} />}
     </Modal>
   );
 }
@@ -558,15 +555,14 @@ export function MergeHereDialog({ source, target, advice, join = null, unfinishe
       </label>
       <div className="actions">
         <button onClick={onCancel}>Cancel</button>
-        <button onClick={mergeHere} disabled={busy} title={mergeHereTitle(kind, target, method)}>
-          {busy ? 'Merging…' : method ? `Merge here anyway · ${JOIN_WORDS[method].short}` : 'Merge here anyway'}
-        </button>
+        <JoinButton method={method} onChange={setMethod} onClick={mergeHere} disabled={busy}
+                    title={mergeHereTitle(kind, target, method)}
+                    label={busy ? (method === 'squash' ? 'Squashing…' : 'Merging…') : `${method === 'squash' ? 'Squash' : 'Merge'} here anyway`} />
         {kind === 'create' && <button className={unfinished ? '' : 'primary'} onClick={onCreatePr}>⇪ Create a PR…</button>}
         {kind === 'open' && (
           <button className={unfinished ? '' : 'primary'} onClick={() => { window.open(pr.url, '_blank', 'noreferrer'); onCancel(); }}>Open the PR on GitHub</button>
         )}
       </div>
-      {method && <JoinSwitch method={method} onChange={setMethod} disabled={busy} />}
     </Modal>
   );
 }

@@ -192,6 +192,8 @@
   --c-send-main: #67e8f9;
   --c-clear-merged: #a3a8b8;
   --c-pr-open: #c4b5fd;
+  --pr-stub-width-scale: 0.55; /* a PR's landing stub: how thick, next to its branch's own line (solid, in the branch's colour) */
+  --pr-stub-opacity: 0.6;
   --c-pr-proposed: #c4b5fd; /* dashed line from a branch with an open PR to where it would go in */
   --c-pr-badge-bg: #1c1833;
   --c-pr-going-in: #ddd6fe; /* an accepted PR's line while it goes into the main line here (fading, pulsing) */
@@ -542,9 +544,6 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
 .combined-mark .stem { stroke: var(--c-combined); stroke-width: 1.2; opacity: 0.6; }
 .combined-mark .name { fill: var(--c-combined); font-size: 11px; font-weight: 500; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; }
 .combined-mark.selected .ring, .combined-mark:hover .ring { stroke-width: 3; }
-.join-switch { margin: 6px 0 0; text-align: right; }
-.join-switch-button { padding: 3px 10px; font-size: 12.5px; margin-left: 4px; }
-.gh-confirm .join-switch, .rv-confirm .join-switch { flex-basis: 100%; text-align: left; margin: 2px 0 0; }
 .join-options { display: flex; flex-direction: column; gap: 8px; }
 .combined-steps { margin: 4px 0 0; }
 /* The "Your project folder" pin: the point the project's own folder has open. */
@@ -735,7 +734,7 @@ p.dep-unsaved { margin: 4px 0 0; }
    changes too (new steps) simply jump. */
 @media (prefers-reduced-motion: no-preference) {
   .lanes-slide .line path { transition: stroke 0.25s, opacity 0.25s, d 0.3s ease; }
-  .lanes-slide .merge-strand, .lanes-slide .combined-link path, .lanes-slide .pr-link path { transition: d 0.3s ease; }
+  .lanes-slide .merge-strand, .lanes-slide .combined-link path, .lanes-slide .pr-link path, .lanes-slide .pr-stub path { transition: d 0.3s ease; }
   .lanes-slide .commit { transition: r 0.15s, cx 0.3s ease, cy 0.3s ease; }
   .lanes-slide .combined-link .from, .lanes-slide .pr-link .landing { transition: cx 0.3s ease, cy 0.3s ease; }
   .lanes-slide .line .leaf, .lanes-slide .head, .lanes-slide .remote-mark, .lanes-slide .combined-mark,
@@ -745,6 +744,10 @@ p.dep-unsaved { margin: 4px 0 0; }
 .drag-ghost { fill: none; stroke: var(--c-source); stroke-width: 3; stroke-dasharray: 8 6; animation: flow 0.6s linear infinite; pointer-events: none; }
 .drag-ghost.clean { stroke: var(--c-clean); }
 .drag-ghost.conflict { stroke: var(--c-conflict); }
+
+/* Where open PRs would land: the short solid stub from the target branch's latest commit to the ring(s), in the
+   branch's own colour but thinner and fainter than the line itself, never dashed or purple. */
+.pr-stub path { fill: none; stroke: var(--c); stroke-width: calc(var(--line-core-width) * var(--pr-stub-width-scale)); stroke-linecap: var(--line-cap); opacity: var(--pr-stub-opacity); pointer-events: none; }
 
 /* Open PRs: a proposed merge, drawn as a slowly flowing dashed line with a "PR #N" badge. */
 .pr-link { cursor: pointer; }
@@ -901,6 +904,12 @@ p.dep-unsaved { margin: 4px 0 0; }
 .panel .side-card > p:first-of-type { margin-top: 0; }
 .panel .side-card > :last-child { margin-bottom: 0; }
 .panel .side-card .side-consoles { margin-top: 12px; }
+/* What changed, at the top of "Check the work": the commits since main (the rest folded), then its buttons. */
+.panel .side-check .side-changes { margin: 0 0 10px; }
+.panel .side-changes h4 { margin: 0 0 2px; font-size: 12px; color: var(--muted); font-weight: 600; }
+.panel .side-changes .commits-more { display: block; margin-top: 4px; }
+/* "Where the time went", folded, right under the task's details line at the end of Claude's task. */
+.panel .side-card .side-time { margin-top: 4px; }
 /* (Claude's steps in the card Claude works on keep the panel's width: their box reaches out to the card's edges.) */
 .panel .side-card .build-steps { margin-left: -6px; margin-right: -6px; }
 .panel .side-card.hide-empty:not(:has(button, p, li, a)) { display: none; }
@@ -5362,3 +5371,5 @@ button.force-stop-btn:hover:not(:disabled) { background: color-mix(in srgb, var(
   padding: 7px 12px; border-radius: 10px;
 }
 @media (max-width: 760px) { .signed-out-notice { top: auto; bottom: 128px; } }
+/* The merge split button (JoinMethod.jsx) in its red and amber looks: the ▾ keeps a thin divider. */
+.split-button > .split-arrow.danger, .split-button > .split-arrow.warning { box-shadow: inset 1px 0 0 currentColor; }

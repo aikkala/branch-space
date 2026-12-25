@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import { Logo } from './Logo.jsx';
 import { SignedOutNotice } from './SignedOutNotice.jsx';
 import { planProgress, workingText } from './planProgress.js';
-import { layout, flowPath, mergePath, mainDropLine, combinedMarkTitle, combinedLinkTitle, labelOffsetY, textWidth, prLinks, prLinkReview, openPrList, newerRemoteCopy, DX, RECENT_COMMITS, HISTORY_STEP } from './layout.js';
+import { layout, flowPath, mergePath, mainDropLine, combinedMarkTitle, combinedLinkTitle, labelOffsetY, textWidth, prLinks, prStubs, prLinkReview, openPrList, newerRemoteCopy, DX, RECENT_COMMITS, HISTORY_STEP } from './layout.js';
 import { api, useLiveState, projectPage, projectIdFromPath } from './api.js';
 import { loadLanes, saveLanes } from './laneMemory.js';
 import { canKeepWorking } from './keepWorking.js';
@@ -1649,6 +1649,7 @@ export default function App() {
   });
   // (All of them can be turned off in Settings, and single ones hidden by clicking the line, then "Hide this line".)
   const proposed = showPrLines ? visiblePrLinks(proposedAll, hiddenPrLines) : [];
+  const prStubList = prStubs(proposed, lines);
   // What Claude's review of each open PR says, for the small mark beside its badge and in the open-PRs list (see
   // reviewedBy.js): null for a PR Claude hasn't reviewed.
   const claudeMarkFor = (number, branch) => (number == null || !state.reviews?.[number] ? null : claudeReviewSummary({
@@ -2045,6 +2046,14 @@ export default function App() {
                 <title>Hide the older changes again, so the picture shows only recent work.</title>
               </g>
             )}
+
+            {/* where the shown PRs would land: a short plain stub on from the target branch's latest commit to the
+                ring(s), in that branch's own colour, so the ring doesn't float in empty space */}
+            {prStubList.map((s) => (
+              <g key={`pr-stub-${s.key}`} className="pr-stub" data-branch={s.line} style={{ '--c': STATUS_COLOR[statusOf(s.line)] }}>
+                <path d={s.d} />
+              </g>
+            ))}
 
             {/* proposed merges (open PRs); their badges are drawn further down, on top of everything */}
             {proposed.map((p) => (
@@ -3038,7 +3047,7 @@ function Legend({ dragging, defaultBranch, hasRemote, hasProposed, hasClashingPr
         </span>
       )}
       {hasProposed && (
-        <span title="A dashed line from a branch's end, with its PR's number and where it goes (PR #6 → main), arrows into the branch it is proposed to go into on GitHub. It goes in once someone accepts the PR there. A red line means its changes clash with that branch, so they need sorting out before the PR can be accepted. Click the PR number on the line to open the PR, or click the line for a menu (open the PR, look at the branch, or hide just that line).">
+        <span title="A dashed line from a branch's end, with its PR's number and where it goes (PR #6 → main), arrows into a small ring where it is proposed to go in on GitHub: just past the branch's latest commit, joined to it by a short plain stub in the branch's own colour (where its next commit would be). It goes in once someone accepts the PR there. A red line means its changes clash with that branch, so they need sorting out before the PR can be accepted. Click the PR number on the line to open the PR, or click the line for a menu (open the PR, look at the branch, or hide just that line).">
           <i className="pr-swatch" />proposed (PR waiting)
         </span>
       )}

@@ -6,7 +6,7 @@ import { PR_STAGES, acceptConfirmText } from './GithubPanel.jsx';
 import { reviewClash, acceptHold } from './reviewClash.js';
 import { reviewFix } from './reviewFix.js';
 import { JOIN_WORDS } from './joinMethod.js';
-import { JoinSwitch } from './JoinMethod.jsx';
+import { JoinButton } from './JoinMethod.jsx';
 import { usePhone } from './Window.jsx';
 import { peopleReviews, claudeReviewSummary, PERSON_VERDICT } from './reviewedBy.js';
 
@@ -517,11 +517,15 @@ function Reply({ draft, setDraft, ownPr, acceptOff = null, open, base, join = nu
             {confirm === 'accept' ? acceptConfirmText(base) : ACTIONS[confirm].confirm}
             {confirm === 'accept' && draft.trim() && ' The text in the box is not posted; post it as a comment first if you want it seen.'}
           </span>
-          <button className={confirm === 'changes' ? 'danger' : confirm === 'accept' ? 'warning' : 'primary'} onClick={post} disabled={posting}>
-            {posting ? (confirm === 'accept' ? 'Accepting…' : 'Posting…') : confirm === 'accept' ? (method ? `Yes, accept it · ${JOIN_WORDS[method].short}` : 'Yes, accept it') : `Yes, ${ACTIONS[confirm].button.toLowerCase()}`}
-          </button>
+          {confirm === 'accept' ? (
+            <JoinButton method={method} onChange={setMethod} onClick={post} disabled={posting} variant="warning"
+                        label={posting ? 'Accepting…' : method ? `Yes, accept it · ${JOIN_WORDS[method].short}` : 'Yes, accept it'} />
+          ) : (
+            <button className={confirm === 'changes' ? 'danger' : 'primary'} onClick={post} disabled={posting}>
+              {posting ? 'Posting…' : `Yes, ${ACTIONS[confirm].button.toLowerCase()}`}
+            </button>
+          )}
           <button onClick={() => setConfirm(null)} disabled={posting}>Cancel</button>
-          {confirm === 'accept' && method && <JoinSwitch method={method} onChange={setMethod} disabled={posting} />}
         </div>
       ) : (
         <div className="row rv-reply-actions">

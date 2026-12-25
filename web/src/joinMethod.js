@@ -54,8 +54,18 @@ export function isRemoteCopyOf(source, target, remotes = null) {
   return names.some((r) => r && String(source) === `${r}/${target}`);
 }
 
-/** The merge button's words: "Merge into main" (perhaps "… anyway"), with how it joins when there is a choice. */
+/** The merge button's words, saying what will happen: "Merge into main" or "Squash into main" (perhaps "… anyway"). */
 export function joinButtonText(verb, target, method, { anyway = false } = {}) {
-  const words = `${verb} into ${target}${anyway ? ' anyway' : ''}`;
-  return method ? `${words} · ${JOIN_WORDS[normalJoin(method)].short}` : words;
+  const word = method && normalJoin(method) === 'squash' ? 'Squash' : verb;
+  return `${word} into ${target}${anyway ? ' anyway' : ''}`;
+}
+
+/** The ▾ menu's one item: the other way to join, for this merge only. */
+export function otherJoinLabel(method) {
+  return `${JOIN_WORDS[otherJoin(method)].name} (just this merge)`;
+}
+
+/** Its hover text. */
+export function otherJoinTitle(method) {
+  return `${JOIN_WORDS[otherJoin(method)].hint} Just for this one; Settings → Project sets the usual way.`;
 }

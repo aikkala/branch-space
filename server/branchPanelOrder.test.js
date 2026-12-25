@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { anchoredScroll, branchPanelOrder, claudeStepsPart, isWorking, TASK_TEXT_LINES } from '../web/src/branchPanelOrder.js';
+import { alreadyInMain, anchoredScroll, branchPanelOrder, claudeStepsPart, COMMITS_SHOWN, foldCommits, isWorking, TASK_TEXT_LINES } from '../web/src/branchPanelOrder.js';
 
 const source = fs.readFileSync(new URL('../web/src/SidePanel.jsx', import.meta.url), 'utf8');
 const sidePanel = source.slice(source.indexOf('export function SidePanel('), source.indexOf('\nfunction TaskText('));
@@ -19,23 +19,23 @@ function panelParts() {
   return out;
 }
 
-test('a branch Claude worked on reads top to bottom: needs you, the task, what changed, the actions, then what is only to look at', () => {
+test('a branch Claude worked on reads top to bottom: needs you, the task (with its time), checking the work, the actions, then what is only to look at', () => {
   assert.deepEqual(branchPanelOrder({ task: true }),
-    ['header', 'remoteCopy', 'now', 'task', 'changes', 'check', 'mainLine', 'sendIn', 'buildMore', 'remove', 'details', 'picture', 'time']);
+    ['header', 'remoteCopy', 'now', 'task', 'check', 'mainLine', 'sendIn', 'buildMore', 'remove', 'details', 'picture']);
 });
 
-test('the main line and branches without a task start with the main line\'s pieces and what changed; no "New branch" part of their own', () => {
+test('branches without a task start with the main line\'s pieces and checking the work; no "New branch" part of their own', () => {
   assert.deepEqual(branchPanelOrder({ task: false }),
-    ['header', 'remoteCopy', 'mainLine', 'changes', 'check', 'sendIn', 'buildMore', 'remove', 'details', 'picture']);
+    ['header', 'remoteCopy', 'mainLine', 'check', 'sendIn', 'buildMore', 'remove', 'details', 'picture']);
   assert.deepEqual(branchPanelOrder(), branchPanelOrder({ task: false }));
   for (const task of [true, false]) for (const openPr of [true, false]) assert.ok(!branchPanelOrder({ task, openPr }).includes('newBranch'));
 });
 
 test('a branch with an open PR has its PR high up: under what needs you now, or right under the header', () => {
   assert.deepEqual(branchPanelOrder({ task: true, openPr: true }),
-    ['header', 'remoteCopy', 'now', 'pr', 'task', 'changes', 'check', 'mainLine', 'sendIn', 'buildMore', 'remove', 'details', 'picture', 'time']);
+    ['header', 'remoteCopy', 'now', 'pr', 'task', 'check', 'mainLine', 'sendIn', 'buildMore', 'remove', 'details', 'picture']);
   assert.deepEqual(branchPanelOrder({ task: false, openPr: true }),
-    ['header', 'remoteCopy', 'pr', 'mainLine', 'changes', 'check', 'sendIn', 'buildMore', 'remove', 'details', 'picture']);
+    ['header', 'remoteCopy', 'pr', 'mainLine', 'check', 'sendIn', 'buildMore', 'remove', 'details', 'picture']);
   const p = panelParts();
   assert.match(p.pr, /^\s*pr: prCard,/);
   assert.match(sidePanel, /const openPr = !isDefault && pr\?\.state === 'open';/);
@@ -49,10 +49,14 @@ test('every part the order names is built, and the panel renders them in that or
   const parts = panelParts();
   for (const task of [true, false]) {
     for (const openPr of [true, false]) {
-      for (const working of [true, false]) for (const name of branchPanelOrder({ task, openPr, working })) assert.ok(parts[name], name);
+      for (const working of [true, false]) {
+        for (const inMain of [true, false]) {
+          for (const main of [true, false]) for (const name of branchPanelOrder({ task, openPr, working, inMain, main })) assert.ok(parts[name], name);
+        }
+      }
     }
   }
-  assert.match(sidePanel, /branchPanelOrder\(\{ task: !!job, openPr, working \}\)\.map\(\(part\) => <Fragment key=\{part\}>\{parts\[part\]\}<\/Fragment>\)/);
+  assert.match(sidePanel, /branchPanelOrder\(\{ task: !!job, openPr, working, inMain, main: isDefault \}\)\.map\(\(part\) => <Fragment key=\{part\}>\{parts\[part\]\}<\/Fragment>\)/);
 });
 
 test('each part holds what the task asks for', () => {
@@ -66,10 +70,13 @@ test('each part holds what the task asks for', () => {
   assert.match(p.now, /<StopTask /);
   assert.match(p.now, /\{running && <h3>\{taskHeading\}<\/h3>\}\s*\{running && <TaskLine key=\{`task-line-\$\{job\.id\}`\} text=\{taskText\} \/>\}\s*\{running && <PlanProgress /);
   assert.match(p.now, /unfinished-note/);
-  for (const piece of ['<FixesIssues ', '<TaskText ', 'packages-note', 'className="summary md-box"', '<SinceThen ', '<ContinueStopped ',
-    '<HeldByAutopilot ', '<EarlierQuestions ', '<EarlierAttempts ', '<EarlierTasks ', 'Continues an earlier attempt', 'at API prices']) {
+  for (const piece of ['{taskIssues}', '<TaskText ', 'packages-note', 'className="summary md-box"', '<SinceThen ', '<ContinueStopped ',
+    '<HeldByAutopilot ', '<EarlierQuestions ', '<EarlierAttempts ', '<EarlierTasks ', 'Continues an earlier attempt', '{taskRunDeps}', '{taskMeta}', '<BranchTime ']) {
     assert.ok(p.task.includes(piece), piece);
   }
+  assert.match(sidePanel, /const taskMeta = job && \([\s\S]*from \{job\.base\} · \{duration\(job\)\}[\s\S]*at API prices/);
+  assert.match(sidePanel, /const taskIssues = job && \(\s*<FixesIssues /);
+  assert.match(sidePanel, /const taskRunDeps = job && \([\s\S]*<RunDepsLine deps=\{job\.runDeps\} what="task"/);
   assert.match(p.check, /<TryButton /);
   assert.match(p.check, /<ReviewButton /);
   assert.match(p.check, /\{job && !running && chatButton\}/);
@@ -84,18 +91,22 @@ test('each part holds what the task asks for', () => {
   assert.match(into, /⇪ Create a PR…/);
   // The PR's dashed line is a matter of the picture: its own small card near the end, away from what can be done with
   // the branch and from the list of changes.
-  for (const part of ['sendIn', 'details', 'changes', 'pr']) assert.doesNotMatch(p[part], /<PrLineChoice /, part);
+  for (const part of ['sendIn', 'details', 'changes', 'check', 'pr']) assert.doesNotMatch(p[part], /<PrLineChoice /, part);
   assert.match(p.picture, /picture: prLink && prLine && \(\s*<section className="side-card side-picture">\s*<h3>In the picture<\/h3>\s*<PrLineChoice link=\{prLink\} prLine=\{prLine\} inCard \/>/);
   assert.match(p.buildMore, /\{newBranchButton\(isDefault\)\}/);
   assert.match(p.buildMore, /New task on this branch/);
   assert.doesNotMatch(source, /Add more work/);
   assert.match(p.buildMore, /<SuggestBranch /);
-  assert.match(p.buildMore, /View in Code Space/);
+  // Code Space only views code: it is in "Check the work" (on the main line, with its recent commits), not "Build more".
+  assert.doesNotMatch(p.buildMore, /View in Code Space|codeSpaceRow/);
+  assert.match(sidePanel, /const codeSpaceRow = onCodeSpace && \([\s\S]*title=\{CODE_SPACE_TITLE\}>\s*✦ View in Code Space/);
+  assert.equal(sidePanel.split('View in Code Space').length - 1, 1, 'built once');
   for (const piece of ["{stepsIn === 'details' && steps}", '<BranchPackages ', '<KeptOutputs ', '<MadeForSection ', '<h3>Uses</h3>', '<BranchRunDeps ']) {
     assert.ok(p.details.includes(piece), piece);
   }
   assert.match(p.remove, /Remove branch…/);
-  assert.match(p.time, /<BranchTime key=\{job\.id\} job=\{job\} \/>/);
+  assert.equal(p.time, undefined, 'no separate "Where the time went" part');
+  assert.match(p.task, /<BranchTime key=\{job\.id\} job=\{job\} \/>/);
 });
 
 test('"New branch from here" is in "Build more" on every kind of branch, the main button only on the main line', () => {
@@ -267,7 +278,7 @@ test('no explanatory notes under buttons: what a button does is in its hover tex
   // On a branch Claude didn't finish, its hover text says it starts new work, not the stopped task.
   assert.match(p, /<button onClick=\{\(\) => onKeepWorking\(branch\)\} title=\{canContinue\(job\) \? MORE_WORK_UNFINISHED_TITLE : MORE_WORK_TITLE\}>\s*New task on this branch/);
   assert.match(source, /const MORE_WORK_UNFINISHED_TITLE = `\$\{MORE_WORK_TITLE\} This starts new work; to let Claude finish the task it stopped, use the Continue button/);
-  assert.match(p, /title=\{CODE_SPACE_TITLE\}>\s*✦ View in Code Space/);
+  assert.match(sidePanel, /title=\{CODE_SPACE_TITLE\}>\s*✦ View in Code Space/);
 });
 
 test('each section is a card on a faint background set for every theme, whose buttons share a row and wrap on a phone', () => {
@@ -282,9 +293,9 @@ test('each section is a card on a faint background set for every theme, whose bu
   // Each button is as wide as its label (so the row wraps rather than cut a label short), and grows to fill its row.
   assert.match(css, /\.panel \.card-row > button \{ flex: 1 1 max-content;[^}]*max-width: 100%;[^}]*white-space: nowrap;/);
   const p = panelParts();
-  for (const part of ['now', 'task', 'check', 'buildMore', 'picture']) assert.match(p[part], /side-card/, part);
-  assert.match(p.changes, /<ChangesCard /);
-  assert.match(source, /<section className="side-card side-changes">/);
+  for (const part of ['now', 'task', 'check', 'buildMore', 'picture', 'changes']) assert.match(p[part], /side-card/, part);
+  assert.match(p.check, /<ChangesList /);
+  assert.match(p.changes, /<ChangesList /);
   const kept = fs.readFileSync(new URL('../web/src/KeptOutputs.jsx', import.meta.url), 'utf8');
   assert.match(kept, /<section className="side-card kept-outputs">/);
 });
@@ -310,9 +321,10 @@ test('the chip under the name is about the branch compared with the main line, n
 test('while Claude works, the panel has its working layout: only what can be followed or done now', () => {
   for (const openPr of [true, false]) {
     const order = branchPanelOrder({ task: true, openPr, working: true });
-    assert.deepEqual(order, ['header', 'now', ...(openPr ? ['pr'] : []), 'task', 'remove']);
-    // Everything that only makes sense once Claude is done is gone, Code Space and "New branch from here" included.
-    for (const gone of ['check', 'changes', 'sendIn', 'buildMore', 'details', 'picture', 'mainLine', 'newBranch', 'remoteCopy', 'time']) assert.ok(!order.includes(gone), gone);
+    assert.deepEqual(order, ['header', 'now', ...(openPr ? ['pr'] : []), 'remove']);
+    // Everything that only makes sense once Claude is done is gone, Code Space and "New branch from here" included, and
+    // no separate "Task details" card: those are a line in the card Claude works on.
+    for (const gone of ['task', 'check', 'changes', 'sendIn', 'buildMore', 'details', 'picture', 'mainLine', 'newBranch', 'remoteCopy', 'time']) assert.ok(!order.includes(gone), gone);
   }
   // Without a task there is no run, so no working layout; and the full layout never has the working-only parts.
   assert.deepEqual(branchPanelOrder({ task: false, working: true }), branchPanelOrder({ task: false }));
@@ -384,15 +396,16 @@ test('"Claude is working" is said once, by the header\'s chip: not again as the 
   const section = source.slice(source.indexOf('function ConsoleSection('), source.indexOf('export function SidePanel('));
   assert.doesNotMatch(section, /Claude is working/);
   assert.match(section, /<span className="console-arrow">\{open \? '▾' : '▸'\}<\/span> Claude's steps\n/);
-  // While Claude works the task card is only its details, with no "running" status of its own.
+  // The task card shows only once Claude is not running, with its status; no "Task details" heading anywhere.
   const p = panelParts();
-  assert.match(p.task, /<h3>\{running \? 'Task details' : <>\{taskHeading\} <span className=\{`job-status /);
+  assert.match(p.task, /<h3>\{taskHeading\} <span className=\{`job-status /);
+  assert.doesNotMatch(source, /Task details/);
 });
 
 test("while Claude works, its task is in the card with its progress, as one line that unfolds, and not again below", () => {
   const p = panelParts();
   assert.match(p.now, /<h3>\{taskHeading\}<\/h3>[\s\S]*<TaskLine [\s\S]*<PlanProgress /);
-  assert.match(p.task, /\{!running && <TaskText key=\{`task-text-\$\{job\.id\}`\} text=\{taskText\} \/>\}/);
+  assert.match(p.task, /<TaskText key=\{`task-text-\$\{job\.id\}`\} text=\{taskText\} \/>/);
   const line = source.slice(source.indexOf('\nfunction TaskLine('), source.indexOf('\nfunction EarlierAttempts('));
   assert.match(line, /const first = firstLinePlain\(text\);/);
   assert.match(line, /className="task-line-text">\{first\}<\/span>/);
@@ -415,18 +428,21 @@ test("on a finished branch Claude's summary comes right under the task; its own 
   assert.equal(sidePanel.split('<BranchPackages ').length - 1, 1);
 });
 
-test('what changed: the commits right after the task, with "See the diff" opening the review at its line-by-line step', () => {
+test('what changed: the commits at the top of "Check the work", right after the task, with "See the diff" opening the review at its line-by-line step', () => {
   const order = branchPanelOrder({ task: true });
-  assert.equal(order.indexOf('changes'), order.indexOf('task') + 1);
+  assert.equal(order.indexOf('check'), order.indexOf('task') + 1);
   const p = panelParts();
-  assert.match(p.changes, /changes: details\?\.branch === branch && \(\s*<ChangesCard details=\{details\} onDiff=\{!isDefault && onReviewBranch \? \(\) => onReviewBranch\(branch, 'diffs'\) : null\} \/>/);
-  const card = source.slice(source.indexOf('\nfunction ChangesCard('), source.indexOf('\nfunction RemotePanel('));
+  assert.match(p.check, /<h3>\{isDefault \? 'Try it' : 'Check the work'\}<\/h3>\s*\{!isDefault && details\?\.branch === branch && \(\s*<ChangesList key=\{`changes-\$\{branch\}`\} details=\{details\} fold heading\s*onDiff=\{onReviewBranch \? \(\) => onReviewBranch\(branch, 'diffs'\) : null\} \/>/);
+  const card = source.slice(source.indexOf('\nexport function ChangesList('), source.indexOf('\nfunction RemotePanel('));
   assert.match(card, /Changes since \$\{details\.comparedTo\}/);
   assert.match(card, /± See the diff/);
   assert.match(card, /!details\.unreviewable/);
   // The list of changed files stays out of the panel (it is in the review): only the commits.
   assert.doesNotMatch(card, /className="files"|diffstat/);
   for (const name of ['task', 'check', 'details', 'changes']) assert.doesNotMatch(p[name], /className="files"/, name);
+  // Many commits: the first few show, "Show N more commits" unfolds the rest.
+  assert.match(card, /const \{ first, rest \} = fold \? foldCommits\(details\.commits\)/);
+  assert.match(card, /`Show \$\{rest\.length\} more commits`/);
   // The review opens at that step: its section's id is "rl-diffs".
   const review = fs.readFileSync(new URL('../web/src/ReviewView.jsx', import.meta.url), 'utf8');
   assert.match(review, /<section id="rl-diffs" className="rl-section">/);
@@ -444,7 +460,7 @@ test('"Remove branch…" is the last of the actions, away from what is only ther
     for (const openPr of [true, false]) {
       const order = branchPanelOrder({ task, openPr });
       assert.equal(order.indexOf('remove'), order.indexOf('buildMore') + 1);
-      for (const info of ['details', 'picture', 'time']) {
+      for (const info of ['details', 'picture']) {
         if (order.includes(info)) assert.ok(order.indexOf(info) > order.indexOf('remove'), info);
       }
     }
@@ -470,4 +486,74 @@ test("the branch's \"running now\" line says it counts something else than the �
   assert.match(section, /`\$\{running\} commands or jobs are running`\} on this branch now/);
   assert.match(section, /title=\{RUNNING_NOW_TITLE\}/);
   assert.match(source, /The ▶ badge on a commit in the picture counts something else: every run kept in the Console on that commit, finished ones too\./);
+});
+
+test('"Check the work" holds what changed, then Try it / Review / Chat, then Code Space; on the main line it stays "Try it"', () => {
+  const p = panelParts();
+  const at = (piece) => { const i = p.check.indexOf(piece); assert.ok(i > 0, piece); return i; };
+  assert.ok(at('<ChangesList ') < at('<TryButton '));
+  assert.ok(at('<TryButton ') < at('<ReviewButton '));
+  assert.ok(at('&& chatButton}') < at('{!isDefault && codeSpaceRow}'));
+  // The main line has no changes list in its "Try it" card: its recent commits keep a card of their own, with Code Space.
+  assert.match(p.check, /\{!isDefault && details\?\.branch === branch && \(/);
+  assert.match(p.changes, /changes: isDefault && \(/);
+  assert.match(p.changes, /<ChangesList details=\{details\} \/>\}\s*\{codeSpaceRow\}/);
+  for (const task of [true, false]) {
+    assert.ok(!branchPanelOrder({ task }).includes('changes'), 'branches: changes are inside check');
+    const main = branchPanelOrder({ task, main: true });
+    assert.equal(main.indexOf('check'), main.indexOf('changes') + 1, 'main line: its recent changes, then "Try it"');
+  }
+});
+
+test('long commit lists fold after the first few, never hiding just one', () => {
+  const commits = (n) => Array.from({ length: n }, (_, i) => ({ sha: `c${i}` }));
+  assert.equal(COMMITS_SHOWN, 5);
+  assert.deepEqual(foldCommits(commits(3)), { first: commits(3), rest: [] });
+  assert.deepEqual(foldCommits(commits(6)), { first: commits(6), rest: [] }, 'one more is simply shown');
+  const many = foldCommits(commits(12));
+  assert.equal(many.first.length, 5);
+  assert.equal(many.rest.length, 7);
+  assert.deepEqual([...many.first, ...many.rest], commits(12));
+  assert.deepEqual(foldCommits(undefined), { first: [], rest: [] });
+  assert.deepEqual(foldCommits(null), { first: [], rest: [] });
+});
+
+test('no "Into main" card once everything on the branch is in the main line, unless it has an open PR', () => {
+  assert.equal(alreadyInMain({ vs: { status: 'merged', files: [] } }), true);
+  assert.equal(alreadyInMain({ vs: { status: 'merged', files: [], combined: 'abc1234' } }), true, 'squashed into main');
+  assert.equal(alreadyInMain({ vs: { status: 'merged' }, openPr: true }), false);
+  // Newer commits after a merge: the comparison with main is "clean" (or a clash) again, and the card is back.
+  for (const status of ['clean', 'conflict', 'unknown']) assert.equal(alreadyInMain({ vs: { status } }), false, status);
+  assert.equal(alreadyInMain({ vs: null }), false);
+  assert.equal(alreadyInMain(), false);
+  for (const task of [true, false]) {
+    assert.ok(!branchPanelOrder({ task, inMain: true }).includes('sendIn'));
+    assert.ok(branchPanelOrder({ task, inMain: true, openPr: true }).includes('sendIn'));
+    assert.ok(branchPanelOrder({ task, inMain: false }).includes('sendIn'));
+  }
+  // Compared with the main line itself (vsDefault), not the picture's "merged into some branch" status.
+  assert.match(sidePanel, /const inMain = !isDefault && alreadyInMain\(\{ vs, openPr \}\);/);
+  assert.match(sidePanel, /const vs = state\.vsDefault\[branch\];/);
+  // "Remove branch…" then says on hover that nothing is lost.
+  assert.match(panelParts().remove, /: vs\?\.status === 'merged' \? `Everything on this branch is already in \$\{state\.defaultBranch\}, so removing it loses nothing/);
+});
+
+test("while Claude works, the task's details are a small muted line under its progress, in the same card", () => {
+  const p = panelParts();
+  assert.match(p.now, /<PlanProgress [\s\S]*panel-activity[\s\S]*\{running && taskMeta\}\s*\{running && taskIssues\}\s*\{running && taskRunDeps\}[\s\S]*\{chatButton\}/);
+  assert.match(sidePanel, /<p className="muted small task-facts">/);
+  // Built once, shown in one place for each state: the `now` card while running, the task card otherwise.
+  assert.equal(sidePanel.split('from {job.base}').length - 1, 1);
+  assert.equal(sidePanel.split('<FixesIssues ').length - 1, 1);
+  assert.equal(sidePanel.split('<RunDepsLine ').length - 1, 1);
+  // The scroll anchor is the `now` part, in both layouts.
+  for (const working of [true, false]) assert.ok(branchPanelOrder({ task: true, working }).includes('now'));
+});
+
+test('"Where the time went" is folded inside the task card, right under its details line', () => {
+  const p = panelParts();
+  assert.match(p.task, /\{taskMeta\}\s*\{\/\*[^*]*\*\/\}\s*<BranchTime key=\{job\.id\} job=\{job\} \/>\s*<\/section>/);
+  for (const task of [true, false]) for (const working of [true, false]) assert.ok(!branchPanelOrder({ task, working }).includes('time'));
+  const time = fs.readFileSync(new URL('../web/src/TimeBreakdown.jsx', import.meta.url), 'utf8');
+  assert.match(time, /const \[open, setOpen\] = useState\(false\);/);
 });

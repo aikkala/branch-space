@@ -46,7 +46,7 @@ symbols:
   Legend:
     description: >
       The key to the line colours, a small box floating in the picture's bottom-left corner (above the task list's button, apart from the top bar), which changes while a branch is being dragged. It explains PR lines, including the red ones for PRs that clash, the rows of PRs from someone else's copy (a line fading in to a hollow dot), and the dotted line to a step a branch was combined into.
-    fingerprint: 1ca29f9d
+    fingerprint: e6d5de09
   herePinSpace:
     description: How much room the "Your project folder" pin's text takes, so release flags are placed clear of it.
     fingerprint: 4dacdb69
