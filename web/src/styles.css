@@ -1270,6 +1270,7 @@ button.wide { width: 100%; margin-top: 4px; }
 .toast.closable { cursor: pointer; }
 .toast-close { margin-left: 12px; padding: 0 6px; font-size: 13px; line-height: 1.4; background: transparent; border: none; color: var(--muted, inherit); cursor: pointer; float: right; }
 .toast-close:hover { color: var(--text, inherit); }
+@media (pointer: coarse), (max-width: 700px) { .toast-close { min-width: 44px; min-height: 44px; padding: 0 12px; font-size: 16px; margin: -8px -8px -8px 8px; } }
 .toast.ok { border-color: var(--c-toast-ok-border); }
 .toast.error { border-color: var(--c-toast-error-border); }
 .toast.warn { border-color: var(--c-toast-warn-border); }
