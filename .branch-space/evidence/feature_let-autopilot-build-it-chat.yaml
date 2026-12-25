@@ -1,0 +1,18 @@
+done:
+  - While autopilot runs and a chat-added task waits, its chat card offers "Let autopilot build it" first and "Start work on this now" second
+  - Once autopilot builds it the card says "Autopilot will build it" and offers "Leave it out"; it uses the task list's own state, so both places agree
+  - A task another built task needs shows the button disabled with the list's hover text
+  - No change when autopilot is off or the task is not waiting
+  - The switch rule is shared with the task list and tested
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The card's autopilot button and state come from one shared helper that the task list also uses
+    done: [2, 3, 4, 5]
+    files: [web/src/autopilotScope.js, web/src/TasksPanel.jsx, web/src/ChatPanel.jsx, web/src/App.jsx]
+    evidence:
+      - { kind: test, what: taskSwitch and switchTitle tests, test: server/chatAutopilotSwitch.test.js }
+  - claim: The card shows the new buttons while autopilot runs and keeps one primary button
+    done: [1, 2, 4]
+    files: [web/src/ChatPanel.jsx, scripts/phone-tour.mjs]
+    evidence:
+      - { kind: command, what: Phone tour screens for the two states at phone and desktop sizes, command: "npm run phone-tour -- --out /tmp/tour --only chat-task-autopilot,chat-task-autopilot-on --phone-only", result: "no layout failures on the new rows; the row's third button goes under the first two (data-tour-stack) because three do not fit one line at 309px" }

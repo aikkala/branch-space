@@ -12,5 +12,5 @@ symbols:
     description: The note a branch's chat starts with when it was opened from the chat where its task was added, showing which chat it came from, the task's title, what was talked about there and, folded away, the task's description.
     fingerprint: 93ec479c
   ChatTaskButtons:
-    description: The buttons under a task Claude added in the chat - start work on it now, show its branch, show the task list - with a note on how the task stands. When the task has a model of its own (usually the one Claude suggested in the chat), it shows it briefly, such as "Opus · high reasoning", and the start button's tooltip says it builds with that model.
-    fingerprint: 2ff626ab
+    description: The buttons under a task Claude added in the chat - start work on it now, show its branch, show the task list - with a note on how the task stands. While autopilot runs and the task waits, "Let autopilot build it" comes first (and "Leave it out" once autopilot builds it, disabled when a task autopilot builds needs it), the same switch as the task list's. When the task has a model of its own (usually the one Claude suggested in the chat), it shows it briefly, such as "Opus · high reasoning", and the start button's tooltip says it builds with that model.
+    fingerprint: 09aa1a30

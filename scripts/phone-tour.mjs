@@ -555,6 +555,8 @@ export const SCREENS = [
   // "Stop Claude" buttons, and the question each asks: stop the task too, or only autopilot / only Claude.
   { name: 'tasks-autopilot-building', page: 'autopilot', situation: 'Autopilot is building a task and the person looks at the task list, to see what it is doing and how to stop it.', steps: [tap('Tasks')], shows: ['Stop autopilot', 'Greet people by the time of day'] },
   { name: 'tasks-stop-autopilot', page: 'autopilot', situation: 'The person pressed Stop autopilot while it builds a task, and chooses between stopping the task too and letting it finish.', steps: [tap('Tasks'), tap('Stop autopilot')], shows: ['Autopilot is building Greet people by the time of day. Stop it too?', 'Cancel', 'Only autopilot', 'Stop both'] },
+  { name: 'chat-task-autopilot', page: 'autopilot', situation: 'Autopilot is building one task and Claude added another from a chat; the person decides whether autopilot builds it too or whether to start it right now.', steps: [tap('Chat'), js(`document.querySelectorAll('.msg-task-buttons')[0]?.scrollIntoView({ block: 'center' })`)], shows: ['Add a farewell function', 'Let autopilot build it', 'Start work on this now', 'Show the task list'] },
+  { name: 'chat-task-autopilot-on', page: 'autopilot', situation: 'The person already let autopilot build a task Claude added from a chat; the card says so and offers to leave it out again.', steps: [tap('Chat'), js(`document.querySelectorAll('.msg-task-buttons')[1]?.scrollIntoView({ block: 'center' })`)], shows: ['Add a goodbye message', 'Autopilot will build it', 'Leave it out'] },
   { name: 'branch-stop-autopilot', page: 'autopilot', situation: "The person pressed Stop Claude on the branch autopilot is building, and chooses between stopping autopilot too and letting it move on to the next task.", steps: [branch(WORKING_BRANCH), tap('Stop Claude')], shows: ['Autopilot is building this task. Stop autopilot too?', 'Cancel', 'Only this branch', 'Stop both'] },
   // (The model line's own "change": the closed chat keeps a "Change" link of its own for a job's variables.)
   { name: 'new-task-model', page: 'project', situation: 'The person wants to choose which Claude model builds a new task.', steps: [tap('New task'), pressText('.new-task-window .model-pick-line button', 'change')], shows: ['css:.model-pick select'] },
@@ -887,7 +889,22 @@ function seedAutopilotProject(dataDir, repoPath, env) {
   const job = seedWorkingJob(dataDir, at);
   fs.writeFileSync(path.join(dataDir, 'jobs.json'), JSON.stringify([job], null, 2));
   const task = { id: '1', title: 'Greet people by the time of day', prompt: job.prompt, status: 'building', branch: WORKING_BRANCH, base: 'main', deps: null, dependsOn: null, why: null, note: null, createdAt: at(15) };
-  fs.writeFileSync(path.join(dataDir, 'tasks.json'), JSON.stringify({ tasks: [task], nextId: 2, autopilot: { on: true, gather: false, since: at(15) } }, null, 2));
+  // A second task Claude added from a chat while autopilot builds only the first: waiting, and left out until switched on.
+  const added = { id: '2', title: 'Add a farewell function', prompt: 'Add farewell(name) next to greet(name), with a test.', status: 'waiting', branch: null, base: 'main', deps: null, dependsOn: null, why: null, note: null, createdAt: at(5) };
+  // And a third that the person already switched on for autopilot (so no screen has to press the button, which would change the others).
+  const switchedOn = { id: '3', title: 'Add a goodbye message', prompt: 'Add goodbye(name) with a test.', status: 'waiting', branch: null, base: 'main', deps: null, dependsOn: null, why: null, note: null, createdAt: at(4) };
+  fs.writeFileSync(path.join(dataDir, 'tasks.json'), JSON.stringify({ tasks: [task, added, switchedOn], nextId: 4, autopilot: { on: true, gather: false, since: at(15), only: ['1', '3'] } }, null, 2));
+  const chat = {
+    id: 'tour-autopilot-chat', branch: 'main', status: 'idle', sessionId: null, folder: null, fromBuild: false, buildUnavailable: false,
+    messages: [
+      { role: 'user', text: 'Please add a farewell function too.', branch: 'main', at: at(6) },
+      { role: 'claude', text: 'I have put the farewell function on the task list.', branch: 'main', at: at(5) },
+      { role: 'task', taskId: '2', title: added.title, prompt: added.prompt, text: 'Added the task "Add a farewell function" to the task list', branch: 'main', at: at(5) },
+      { role: 'task', taskId: '3', title: switchedOn.title, prompt: switchedOn.prompt, text: 'Added the task "Add a goodbye message" to the task list', branch: 'main', at: at(4) },
+    ],
+    activity: null, error: null, defaultBranch: 'main', sideTurn: false, sideSessionId: null, sideFolder: null,
+  };
+  fs.writeFileSync(path.join(dataDir, 'chats.json'), JSON.stringify({ main: chat }, null, 2));
 }
 
 /** Files attached in the sample chat (kept as server/attachments.js keeps them): a picture and a text file. */
