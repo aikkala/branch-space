@@ -134,7 +134,9 @@ test('only the secret id claims the cookie: never the display code, and approvin
     assert.deepEqual(await (await poll(made.id)).json(), { state: 'pending' }, 'still waiting, not approved');
     await approver('approve', made.code);
     // The code in the id's place claims nothing (and is no id at all).
-    for (const wrong of [made.code, made.code.replace('-', ''), `${made.id.slice(0, -1)}x`]) {
+    // A last character that differs from the id's own last character (the id is base64url, so it may already end in x).
+    const otherLast = made.id.endsWith('x') ? 'y' : 'x';
+    for (const wrong of [made.code, made.code.replace('-', ''), `${made.id.slice(0, -1)}${otherLast}`]) {
       const res = await poll(encodeURIComponent(wrong));
       assert.notEqual((await res.json()).state, 'approved', wrong);
       assert.deepEqual(res.headers.getSetCookie(), []);
