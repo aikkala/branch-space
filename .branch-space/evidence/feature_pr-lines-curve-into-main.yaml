@@ -1,0 +1,68 @@
+done:
+  - "An open PR whose newest commit is newer than the target's end curves off that commit (mergePath-style S-curve) and lands one column later, with the stub and ring at that much closer point"
+  - "An open PR whose target moved on runs from its end-dot past its name and curves into the target's end-dot, with no ring or stub"
+  - "When the name reaches past the target's end less a column, the line still runs past the name and lands just past the target's end on a ring and stub"
+  - "No arrowhead; colour (purple / clash red), moving dashes, badge, clicks, hover text, behindHere, goingIn and fork rows keep working; the bend follows the theme's shape (curve, trace, pipe)"
+  - "The lane reservation, picture width, prStubs and badge position follow the new shape; prPath is gone"
+  - "Doc comments, tests, Code Space descriptions and in-app texts describe the new shape"
+  - "The phone tour's demo shows both cases, with PR branches above and below main, and the screenshots show the new shape"
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: prRoute decides where a PR line starts and lands (off the newest commit one column later, or from the end-dot past the name into the target's end-dot, or past the name onto a ring), and prLinePath draws it like mergePath in the theme's shape, with no arrowhead
+    done: [1, 2, 3, 4, 5]
+    files: [web/src/layout.js, web/src/prBadges.js]
+    evidence:
+      - { kind: test, what: The three cases, prRoute, theme shapes, badge spot and the lane left free in case 1, test: server/prLinks.test.js }
+      - { kind: test, what: Case 1 lands one column after the newest commit, so main's stub is short, test: server/prStubs.test.js }
+      - { kind: test, what: A long name's shortened label still makes the line bend sooner (case 3), test: server/branchLabel.test.js }
+      - kind: command
+        what: The PR-line, stub, fork and label tests
+        command: node --test server/prLinks.test.js server/prStubs.test.js server/forkPrs.test.js server/branchLabel.test.js server/prBadges.test.js
+        result: 66 pass, 0 fail (the new tests fail on the old layout.js)
+  - claim: Fork PR rows get the same shape; they curve off just before their end-dot only when that curve stays clear of the labels of the rows above and the rows it rises past, otherwise they run past their label and nest as before
+    done: [4]
+    files: [web/src/layout.js, server/forkPrs.test.js]
+    evidence:
+      - { kind: test, what: Fork row curving off, the row under it nesting round it, and no curve through a branch row's label, test: server/forkPrs.test.js }
+  - claim: The picture draws the new line without an arrowhead in every theme, and the hover text, legend and Settings hint no longer talk about an arrow
+    done: [4, 6]
+    files: [web/src/App.jsx, web/src/Settings.jsx, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: Before - PR #6 runs past main's end onto a far ring with an arrowhead, file: before-pr-lines-1920.png }
+      - { kind: picture, what: After - PR #9 (feature/shout, above main, newer than main) curves off its commit onto a ring just past main's end; PR #10 (feature/formal, above) and PR #6 (feature/farewell, below) run past their names and curve into main; no arrowheads, file: after-pr-lines-1920.png }
+      - { kind: picture, what: After on a phone, file: after-pr-lines-phone.png }
+      - { kind: picture, what: After with feature/farewell selected (badge and panel), file: after-pr-line-badge-1280.png }
+      - { kind: picture, what: Circuit theme - square bends (trace), file: after-pr-lines-circuit-1920.png }
+      - { kind: picture, what: Sewer theme - square bends (pipe), file: after-pr-lines-sewer-1920.png }
+      - { kind: command, what: Lint (rules of hooks), command: npm run lint }
+      - { kind: command, what: Page builds, command: npx vite build, expect: built in }
+  - claim: The phone tour's demo has two more sample PRs (feature/shout and feature/formal) and pins the times of the commits it makes, so the picture always shows both shapes, above and below main
+    done: [7]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - kind: command
+        what: The PR-line screens at phone and desktop sizes
+        command: npm run phone-tour -- --out /tmp/pr-lines-tour --only pr-line-picture,pr-line-badge
+        expect: Phone tour passed
+        result: Passed; screenshots as listed above
+      - kind: text
+        what: Screens that count the PRs (more, github-prs, pr-review*) at phone sizes
+        text: "npm run phone-tour -- --only more,github-prs,pr-review,main --phone-only passed with no failing checks; the list shows PRs #6, #7, #9 and #10."
+  - claim: Doc comments, Code Space descriptions and system.yaml describe the new shape (docs/ had no description of the PR line to update)
+    done: [6]
+    files: [.branch-space/code/, .branch-space/system.yaml, .branch-space/evidence/feature_pr-lines-curve-into-main.yaml]
+    evidence:
+      - { kind: command, what: Updated entries confirmed, command: node bin/branch-space.js map status, result: "layout.js, App.jsx, Settings.jsx and phone-tour.mjs entries touched here are no longer listed" }
+  - claim: "Known limit: a case-1 curve passes the rows between its branch and main near its newest commit, so it can run behind the notes after another branch's name (main's \"5 commits\", feature/excited's status line in the demo); branch names themselves stay clear, and labels are drawn over the line with their halo"
+    done: []
+    files: []
+    evidence:
+      - { kind: picture, what: PR #9 passing behind main's notes and feature/excited's status line, file: after-pr-lines-1920.png }
+  - claim: The full phone tour passes apart from one screen whose failure was already there before this branch and is fixed on main
+    done: [7]
+    files: []
+    evidence:
+      - kind: text
+        what: Full phone tour (all screens, phone and desktop)
+        text: "npm run phone-tour (8 min 36 s): one failing check, branch-main 360x740, 'New branch from here' below the fold. It fails the same way with every change of this branch to the tour switched off, and passes with main's newer tour script (commit 8ca5772e scrolls the panel to that button), also with this branch's page code. No other failing checks."
+        result: Not caused by this change; fixed once main's tour script is merged in
