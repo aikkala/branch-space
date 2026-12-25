@@ -291,15 +291,15 @@ test("a logged-in browser's cookie is set again when it loads a page, at most on
   });
 });
 
-test('the login page lists the ways in as "Any one of these", with the device option first', async () => {
+test('the login page lists the other ways in (under the pairing code), with the QR code first', async () => {
   await withApp(async ({ go }) => {
     const page = await (await go('/api/login')).text();
     assert.match(page, /Any one of these:/);
     assert.doesNotMatch(page, /<ol>/);
-    const device = page.indexOf("On a browser that's already logged in, open Settings → App → Log in another device and scan the QR code (or open its link here).");
+    const device = page.indexOf("Scan a QR code: on a browser that's already logged in, open Settings → App → Log in another device → Show a QR code (or open its link here).");
     const printed = page.indexOf('the link the <code>branch-space</code> command printed');
     const pasted = page.indexOf('Paste the token below');
-    assert.ok(device > 0 && printed > device && pasted > printed, 'device, then the printed link, then the pasted token');
+    assert.ok(device > 0 && printed > device && pasted > printed, 'the QR code, then the printed link, then the pasted token');
     assert.match(page, /<ul>[\s\S]*<li>[\s\S]*cat /);
     assert.doesNotMatch(page, /Settings → Log in another device/);
   });
