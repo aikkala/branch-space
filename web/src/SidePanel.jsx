@@ -1454,8 +1454,7 @@ function SharedCopy({ branch, cmp, sending, onSend }) {
 /**
  * A branch's own copy on GitHub (or another shared copy), sent without a PR: to keep it there, carry on from another
  * computer or show it to someone, without proposing it for the main line. A small extra at the end of the "Into main"
- * card: one state line at most and a small button, its explanation (and who will see it) on hover; only a public
- * project's warning stays in sight. Nothing to offer when an open PR already carries the branch ("Send the newest
+ * card: one state line at most and a small button, its explanation (and who will see it) on hover. Nothing to offer when an open PR already carries the branch ("Send the newest
  * changes"), when its work is in the main line already, or when only the copy there is newer (the panel's top offers to
  * take that). `cmp` (from the branch's details) is as of the last download from GitHub, so the part asks GitHub what it
  * has of the branch now (and who can see the project there) before offering to send it.
@@ -1509,7 +1508,6 @@ export function BranchCopy({ branch, cmp, state, onSend }) {
     : `Send the ${plural(fresh.ahead, 'commit', 'commits')} ${where}'s copy of this branch doesn't have yet; nothing there is overwritten`;
   return (
     <div className="branch-copy">
-      {asked?.visibility === 'public' && <WhoSeesBranch visibility="public" where={where} />}
       <button className="small branch-copy-send" onClick={send} disabled={sending || !asked}
               title={`${what}. Unlike "Create a PR…", no PR is opened: nobody is asked to review it and it doesn't go into ${state.defaultBranch}. ${whoSeesText(asked?.visibility, where)}`}>
         {sending
@@ -1522,30 +1520,12 @@ export function BranchCopy({ branch, cmp, state, onSend }) {
   );
 }
 
-/** Who will see a branch sent to `where`, in a sentence (see WhoSeesBranch). */
+/** Who will see a branch sent to `where`, in a sentence, for the send button's hover text. */
 function whoSeesText(visibility, where) {
   if (visibility === 'public') return `This project is public on ${where}: once sent, anyone on the internet can see this branch there.`;
   return visibility === 'private'
     ? `This project is private on ${where}: only people who can see the project there will see this branch.`
     : `Once sent, everyone who can see the project on ${where} can see this branch there.`;
-}
-
-/** Who will see a branch sent to `where` ("GitHub"): on a public project anyone, said as a warning. */
-export function WhoSeesBranch({ visibility, where }) {
-  if (visibility === 'public') {
-    return (
-      <p className="small branch-copy-public">
-        This project is <b>public</b> on {where}: once sent, anyone on the internet can see this branch there.
-      </p>
-    );
-  }
-  return (
-    <p className="muted small">
-      {visibility === 'private'
-        ? `This project is private on ${where}: only people who can see the project there will see this branch.`
-        : `Once sent, everyone who can see the project on ${where} can see this branch there.`}
-    </p>
-  );
 }
 
 const PR_STATE_TEXT = { open: 'waiting to be accepted', merged: 'accepted', closed: 'closed without being accepted' };

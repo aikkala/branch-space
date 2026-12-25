@@ -190,7 +190,7 @@ test('the shared copy can\'t be reached: the panel falls back to the last downlo
   });
 });
 
-/** The panel's BranchCopy and WhoSeesBranch rendered to HTML (null when the development packages aren't installed). */
+/** The panel's BranchCopy rendered to HTML (null when the development packages aren't installed). */
 async function render(list) {
   let vite;
   try {
@@ -217,25 +217,18 @@ async function render(list) {
   }
 }
 
-test('the panel\'s words: spaces kept, who will see it said, and no send before GitHub has been asked', async (t) => {
+test('the panel\'s words: spaces kept and no send before GitHub has been asked', async (t) => {
   const state = { defaultBranch: 'main', prs: {}, vsDefault: {} };
   const cmp = (extra) => ({ remote: 'origin', label: 'GitHub', ahead: 0, behind: 0, missing: false, ...extra });
   const html = await render([
     ['BranchCopy', { branch: 'idea', cmp: cmp({ ahead: 1, behind: 2 }), state, onSend() {} }],
     ['BranchCopy', { branch: 'idea', cmp: cmp({ missing: true }), state, onSend() {} }],
-    ['WhoSeesBranch', { visibility: 'public', where: 'GitHub' }],
-    ['WhoSeesBranch', { visibility: 'private', where: 'GitHub' }],
-    ['WhoSeesBranch', { visibility: null, where: 'GitHub' }],
   ]);
   if (!html) return t.skip('the development packages are not installed');
   const text = (h) => h.replace(/<[^>]+>/g, '').replace(/&#x27;/g, "'");
-  const [diverged, missing, pub, priv, unknown] = html;
+  const [diverged, missing] = html;
   assert.match(text(diverged), /press Bring in GitHub's changes at the top before sending it/);
   assert.doesNotMatch(diverged, /<button/, 'both sides changed: nothing to send');
   assert.match(text(missing), /Checking GitHub…/);
   assert.match(missing, /<button[^>]*disabled/, 'not sent before GitHub has been asked what it has');
-  assert.match(text(pub), /public on GitHub: once sent, anyone on the internet can see this branch/);
-  assert.match(pub, /branch-copy-public/);
-  assert.match(text(priv), /only people who can see the project there/);
-  assert.match(text(unknown), /everyone who can see the project on GitHub/);
 });

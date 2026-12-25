@@ -1,0 +1,12 @@
+done:
+  - BranchCopy no longer shows the visible public-project warning line
+  - The send button's hover text still says who will see the branch
+  - WhoSeesBranch, .branch-copy-public, stale comments and descriptions are removed
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The public-project warning above the send button is gone; the hover text keeps the visibility sentence.
+    done: [1, 2, 3]
+    files: [web/src/SidePanel.jsx, web/src/styles.css, server/sendBranchRoute.test.js, .branch-space/code/web/src/SidePanel.jsx.yaml]
+    evidence:
+      - { kind: test, what: Panel render test no longer expects the warning, test: server/sendBranchRoute.test.js }
+      - { kind: command, what: Warning component and rule are gone, command: "! grep -rn 'WhoSeesBranch\\|branch-copy-public' web server" }
