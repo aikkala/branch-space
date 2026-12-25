@@ -49,6 +49,13 @@ claims:
         command: "npm run phone-tour -- --out .branch-space-run/tour-device --only settings-app-device --phone-only"
         expect: "Phone tour passed"
         result: Passed; the only findings are the "Tasks · …" and "+ New task" ellipses in the background, seen on every Settings screen already.
+      - kind: text
+        what: Full phone tour (all screens, phone and desktop sizes), because styles.css changed
+        text: |
+          163 screens. Only failing check: branch-main 360x740 "Didn't reach it" (no "New branch from here" on screen).
+          The same screen fails the same way on an export of main (--app), so it was there before this branch: the button sits below the fold of the branch panel at 360x740.
+          settings-app-device and settings-app-device-code: ok at 1280x800 and 1920x1080; at phone sizes only the background ellipses seen on every screen.
+        result: Nothing in the tour fails because of this change.
   - claim: docs/security.md (login token, phones and proxies) and docs/running.md (login token, On a phone) explain the device codes, their single use and 5-minute life, and the cookie renewal; Code Space descriptions and system.yaml cover the new files
     done: [7]
     files: [docs/security.md, docs/running.md, .branch-space/system.yaml, .branch-space/code/server/loginToken.js.yaml, .branch-space/code/web/src/Settings.jsx.yaml, .branch-space/code/web/src/DeviceLogin.jsx.yaml, .branch-space/code/web/src/deviceLogin.js.yaml, .branch-space/evidence/feature_log-another-device-qr-code.yaml]
