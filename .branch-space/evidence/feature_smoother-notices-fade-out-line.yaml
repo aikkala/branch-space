@@ -1,0 +1,40 @@
+done:
+  - Closing a notice (timer, click, ✕, action button, swipe) fades it out over ~200 ms while its place folds away, then removes it; a swiped one carries on sideways; a leaving notice can't be closed twice or run its action again
+  - Notices fade in over ~250 ms, ease-out, from lower than before (14 px instead of 8 px)
+  - Under prefers-reduced-motion both enter and exit are a short opacity fade, with no movement or height animation
+  - At most 1 notice on phones and 3 on desktop; the rest wait in order, their timer starting only once shown; the newest visible one shows "+N", which closes it without its own click behaviour
+  - Errors and notices with a button skip the line; a screen full of ordinary notices gives up its oldest one (with the fade)
+  - A repeat (same text and kind) on screen or waiting adds no copy, restarts its timer and shows "×N"
+  - toast(text, kind, action) and TOAST_EVENT unchanged; errors stay until closed, clicks close ordinary notices, swipe works, dock and safe-area offsets kept
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The line of notices (limit, priority, bumping, merging, leaving and removal) lives in a pure module with unit tests
+    done: [4, 5, 6]
+    files: [web/src/toastQueue.js, server/toastQueue.test.js]
+    evidence:
+      - { kind: test, what: Queue and merge tests, test: server/toastQueue.test.js, result: 14 pass }
+  - claim: Toast in App.jsx uses the queue, fades notices out before removing them, starts timers only on screen, restarts them on a repeat, shows "+N" and "×N", and keeps errors until closed
+    done: [1, 4, 6, 7]
+    files: [web/src/App.jsx]
+    evidence:
+      - { kind: picture, what: "Phone: the error first with +4", file: tour/notices-390x844.png, result: "Only the error shows, with a +4 badge" }
+      - { kind: picture, what: "Phone: after pressing +4", file: tour/notices-next-390x844.png, result: "\"Copied notes.txt to ~/Documents ×3\" with +3" }
+      - { kind: picture, what: "Desktop: three notices, +2 on the newest", file: tour-desktop/notices-1280x800.png, result: "Error, the ×3 notice and 'Added to the task list +2'" }
+      - { kind: command, what: "Tour check of closing: marked leaving at once, the next shows, its height folds and opacity drops mid-fade, a second close does nothing, gone after the fade", command: "npm run phone-tour -- --out .branch-space-run/tour-close --only notices-close", expect: "Phone tour passed", result: "Passed at 360x740, 390x844, 1280x800 and 1920x1080" }
+  - claim: Styles give the softer fade-in, the fade-out with folding height and swipe exit, the reduced-motion fades and the badge and count colours as CSS variables in both the dark and light layers
+    done: [1, 2, 3]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: command, what: Production build, command: "npx vite build", result: built }
+      - { kind: text, what: Reduced motion, text: "Checked by reading the @media (prefers-reduced-motion: reduce) block only; the headless tour can't switch that setting on, so it was not seen running." }
+  - claim: The phone tour has three notice screens (notices, notices-next, notices-close) to look at and check notices
+    done: [1, 4, 6]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: command, what: Phone-size tour of the notice screens, command: "npm run phone-tour -- --out .branch-space-run/tour-notices --only notices --phone-only", expect: "Phone tour passed", result: passed }
+      - { kind: test, what: Tour wording still in the app, test: server/tourWording.test.js, result: pass }
+  - claim: Code Space descriptions cover the new module and the changed Toast
+    done: [7]
+    files: [.branch-space/code/web/src/toastQueue.js.yaml, .branch-space/code/web/src/App.jsx.yaml, .branch-space/system.yaml, .branch-space/evidence/feature_smoother-notices-fade-out-line.yaml]
+    evidence:
+      - { kind: command, what: No toast descriptions out of date, command: "node bin/branch-space.js map status", result: "Nothing listed for toastQueue.js or App.jsx#Toast" }
