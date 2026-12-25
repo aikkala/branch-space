@@ -58,3 +58,11 @@ claims:
     files: []
     evidence:
       - { kind: picture, what: PR #9 passing behind main's notes and feature/excited's status line, file: after-pr-lines-1920.png }
+  - claim: The full phone tour passes apart from one screen whose failure was already there before this branch and is fixed on main
+    done: [7]
+    files: []
+    evidence:
+      - kind: text
+        what: Full phone tour (all screens, phone and desktop)
+        text: "npm run phone-tour (8 min 36 s): one failing check, branch-main 360x740, 'New branch from here' below the fold. It fails the same way with every change of this branch to the tour switched off, and passes with main's newer tour script (commit 8ca5772e scrolls the panel to that button), also with this branch's page code. No other failing checks."
+        result: Not caused by this change; fixed once main's tour script is merged in
