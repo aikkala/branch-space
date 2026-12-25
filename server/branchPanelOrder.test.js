@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { alreadyInMain, anchoredScroll, branchPanelOrder, claudeStepsPart, COMMITS_SHOWN, foldCommits, isWorking, TASK_TEXT_LINES } from '../web/src/branchPanelOrder.js';
+import { alreadyInMain, anchoredScroll, branchPanelOrder, claudeLogPart, COMMITS_SHOWN, foldCommits, isWorking, TASK_TEXT_LINES } from '../web/src/branchPanelOrder.js';
 
 const source = fs.readFileSync(new URL('../web/src/SidePanel.jsx', import.meta.url), 'utf8');
 const sidePanel = source.slice(source.indexOf('export function SidePanel('), source.indexOf('\nfunction TaskText('));
@@ -103,7 +103,7 @@ test('each part holds what the task asks for', () => {
   assert.match(sidePanel, /const codeSpaceButton = onCodeSpace && \(\s*<button className="codespace-button"[\s\S]*title=\{CODE_SPACE_TITLE\}>\s*✦ View in Code Space/);
   assert.match(sidePanel, /const codeSpaceRow = codeSpaceButton && <div className="card-row">\{codeSpaceButton\}<\/div>;/);
   assert.equal(sidePanel.split('View in Code Space').length - 1, 1, 'built once');
-  for (const piece of ["{stepsIn === 'details' && steps}", '<BranchPackages ', '<KeptOutputs ', '<MadeForSection ', '<h3>Uses</h3>', '<BranchRunDeps ']) {
+  for (const piece of ["{logIn === 'details' && log}", '<BranchPackages ', '<KeptOutputs ', '<MadeForSection ', '<h3>Uses</h3>', '<BranchRunDeps ']) {
     assert.ok(p.details.includes(piece), piece);
   }
   assert.match(p.remove, /Remove branch…/);
@@ -148,28 +148,43 @@ test('the remote, commit and fork PR panels are not reordered with it', () => {
   }
 });
 
-test("Claude's steps sit right under its progress while it works, and under its summary, folded, once it is done", () => {
-  assert.equal(claudeStepsPart({ status: 'running' }), 'now');
-  for (const status of ['done', 'failed', 'stopped', 'interrupted', 'question', 'skipped', 'limit']) assert.equal(claudeStepsPart({ status }), 'task', status);
-  assert.equal(claudeStepsPart(null), 'details');
-  assert.equal(claudeStepsPart(undefined), 'details');
+test("Claude's log sits under the activity line that opens it while Claude works, and under its summary, folded, once it is done", () => {
+  assert.equal(claudeLogPart({ status: 'running' }), 'now');
+  for (const status of ['done', 'failed', 'stopped', 'interrupted', 'question', 'skipped', 'limit']) assert.equal(claudeLogPart({ status }), 'task', status);
+  assert.equal(claudeLogPart(null), 'details');
+  assert.equal(claudeLogPart(undefined), 'details');
   const p = panelParts();
-  // Under PlanProgress, the activity line and the row of Chat and Stop, before the "unfinished" note.
-  assert.match(p.now, /<PlanProgress [\s\S]*className="activity panel-activity"[\s\S]*\{chatButton\}\s*<StopTask [\s\S]*\{stepsIn === 'now' && steps\}[\s\S]*unfinished-note/);
+  // While working: the task, its plan's progress, the activity line with the log, the task's details, then Chat and Stop
+  // as the card's last row, before the "unfinished" note.
+  assert.match(p.now, /<h3>\{taskHeading\}<\/h3>[\s\S]*<TaskLine [\s\S]*<PlanProgress [\s\S]*\{logIn === 'now' && \(log \|\| activityLine\(job\.activity\)\)\}[\s\S]*\{running && taskMeta\}[\s\S]*\{chatButton\}\s*<StopTask [^\n]*\n\s*<\/div>\s*\)\}\s*\{\/\*[^\n]*\*\/\}\s*\{unfinishedWork\(job\)[^\n]*unfinished-note/);
   // Once done: right under Claude's summary (and the packages it added), before the chat since then.
-  assert.match(p.task, /className="summary md-box"[\s\S]*packages-note[\s\S]*\{stepsIn === 'task' && steps\}[\s\S]*<SinceThen /);
-  assert.match(p.details, /\{stepsIn === 'details' && steps\}/);
-  assert.match(sidePanel, /const stepsIn = claudeStepsPart\(job\);/);
-  // Folded there by default (the same fold toggle), open while Claude works; a fresh section for each place and job.
-  assert.match(sidePanel, /<ConsoleSection key=\{`steps-\$\{stepsIn\}-[^`]*`\} [^>]*folded=\{stepsIn === 'task'\}/);
-  assert.match(source, /useState\(\(\) => !folded && localStorage\.getItem\(CONSOLE_OPEN_KEY\) !== '0'\)/);
+  assert.match(p.task, /className="summary md-box"[\s\S]*packages-note[\s\S]*\{logIn === 'task' && log\}[\s\S]*<SinceThen /);
+  assert.match(p.details, /\{logIn === 'details' && log\}/);
+  assert.match(sidePanel, /const logIn = claudeLogPart\(job\);/);
+  // A fresh section for each place and job; while working it gets the activity line, which becomes its toggle.
+  assert.match(sidePanel, /<ConsoleSection key=\{`log-\$\{logIn\}-[^`]*`\} [^>]*folded=\{logIn === 'task'\} activity=\{logIn === 'now' \? \(job\.activity \?\? ''\) : null\}/);
+  // Folded by default, also while working; opening it while working is remembered for later visits.
+  assert.match(source, /useState\(\(\) => !folded && localStorage\.getItem\(CONSOLE_OPEN_KEY\) === '1'\)/);
   // Never twice: the section is built once, and each place shows it only for its own answer.
   assert.equal(sidePanel.split('<ConsoleSection ').length - 1, 1);
-  assert.equal(sidePanel.split('&& steps}').length - 1, 3);
-  // Its folding is kept as it was, remembered across both places.
+  assert.equal(sidePanel.split('&& log}').length - 1, 2);
+  assert.equal(sidePanel.split("logIn === 'now' && (log").length - 1, 1);
   const section = source.slice(source.indexOf('function ConsoleSection('), source.indexOf('export function SidePanel('));
-  assert.match(section, /localStorage\.getItem\(CONSOLE_OPEN_KEY\) !== '0'/);
-  assert.match(section, /localStorage\.setItem\(CONSOLE_OPEN_KEY/);
+  assert.match(section, /if \(!folded\) localStorage\.setItem\(CONSOLE_OPEN_KEY, o \? '0' : '1'\)/);
+});
+
+test("while Claude works, its activity line is a real button that opens Claude's log right under it, with no heading of its own", () => {
+  const section = source.slice(source.indexOf('function ConsoleSection('), source.indexOf('export function SidePanel('));
+  assert.match(section, /<button type="button" className="activity panel-activity panel-activity-toggle" aria-expanded=\{open\} onClick=\{toggle\}/);
+  assert.match(section, /\{arrow\}<span className="spinner" \/><span className="panel-activity-text">\{activity\}<\/span>\s*<\/button>/);
+  // The heading "Claude's log" only once Claude is done; while it works the activity line is the toggle.
+  assert.match(section, /\{!working && job\?\.log && \(\s*<h3>/);
+  // The log, then the "running now" line, below the log area.
+  assert.match(section, /\{open && job\?\.log && <BuildSteps [^\n]*\n\s*\{running > 0 && \(/);
+  const css = fs.readFileSync(new URL('../web/src/styles.css', import.meta.url), 'utf8');
+  assert.match(css, /button\.panel-activity-toggle \{[^}]*width: 100%[^}]*background: none; border: 0;[^}]*text-align: left/);
+  // The log right under its toggle, without the panel's usual 20px between sections.
+  assert.match(css, /\.panel \.side-card \.side-consoles \.build-steps \{ margin-top: 4px; \}/);
 });
 
 test('while Claude works on the branch, Review and "New branch from here" are greyed out with a plain reason', () => {
@@ -216,7 +231,7 @@ test('the branch panel activity line keeps two lines of room, clamped, without t
   const { readFileSync } = await import('node:fs');
   const css = readFileSync(new URL('../web/src/styles.css', import.meta.url), 'utf8');
   const jsx = readFileSync(new URL('../web/src/SidePanel.jsx', import.meta.url), 'utf8');
-  assert.match(jsx, /panel-activity" title=\{job\.activity/);
+  assert.match(jsx, /panel-activity" title=\{text \|\| undefined\}/);
   assert.match(css, /\.panel-activity-text \{[^}]*-webkit-line-clamp: 2[^}]*min-height: calc\(2 \* 1\.4em\)/);
   assert.match(css, /\.panel-activity \{[^}]*min-height: calc\(2 \* 1\.4em\)/);
   assert.match(css, /^\.activity \{ color: var\(--muted\); font-size: 13px !important; display: flex; gap: 8px; align-items: flex-start; word-break: break-word; \}$/m);
@@ -381,7 +396,7 @@ test('when Claude finishes, the panel keeps the header and what is happening now
   assert.equal(anchoredScroll({ scrollTop: 0, nowBefore: 60, nowAt: 90, headHeight: 50 }), 0);
   // "Now" in view: keeps its place in the view.
   assert.equal(anchoredScroll({ scrollTop: 40, nowBefore: 70, nowAt: 110, headHeight: 50 }), 40);
-  // Scrolled far down Claude's steps (which move down to the details): "now" comes back right under the header.
+  // Scrolled far down Claude's log (which moves down under the summary): "now" comes back right under the header.
   assert.equal(anchoredScroll({ scrollTop: 900, nowBefore: -800, nowAt: 100, headHeight: 50 }), 50);
   // Never above the top.
   assert.equal(anchoredScroll({ scrollTop: 10, nowBefore: 200, nowAt: 60, headHeight: 50 }), 0);
@@ -392,12 +407,13 @@ test('when Claude finishes, the panel keeps the header and what is happening now
   assert.match(panelParts().now, /<div className=\{`side-group side-now\$\{running \? ' side-card working-card' : ''\}`\} ref=\{nowRef\}>/);
 });
 
-test('"Claude is working" is said once, by the header\'s chip: not again as the card\'s heading, the steps\' heading or the task\'s status', () => {
+test('"Claude is working" is said once, by the header\'s chip: not again as the card\'s heading, the log\'s heading or the task\'s status', () => {
   assert.equal(sidePanel.split('Claude is working').length - 1, 0, 'only in STATUS_TEXT, outside SidePanel itself');
   assert.match(source, /running: 'Claude is working',/);
   const section = source.slice(source.indexOf('function ConsoleSection('), source.indexOf('export function SidePanel('));
   assert.doesNotMatch(section, /Claude is working/);
-  assert.match(section, /<span className="console-arrow">\{open \? '▾' : '▸'\}<\/span> Claude's steps\n/);
+  assert.match(section, /\{arrow\} Claude's log\n/);
+  assert.match(section, /const arrow = <span className="console-arrow">\{open \? '▾' : '▸'\}<\/span>;/);
   // The task card shows only once Claude is not running, with its status; no "Task details" heading anywhere.
   const p = panelParts();
   assert.match(p.task, /<h3>\{taskHeading\} <span className=\{`job-status /);
@@ -547,7 +563,7 @@ test('no "Into main" card once everything on the branch is in the main line, unl
 
 test("while Claude works, the task's details are a small muted line under its progress, in the same card", () => {
   const p = panelParts();
-  assert.match(p.now, /<PlanProgress [\s\S]*panel-activity[\s\S]*\{running && taskMeta\}\s*\{running && taskIssues\}\s*\{running && taskRunDeps\}[\s\S]*\{chatButton\}/);
+  assert.match(p.now, /<PlanProgress [\s\S]*activityLine\(job\.activity\)[\s\S]*\{running && taskMeta\}\s*\{running && taskIssues\}\s*\{running && taskRunDeps\}[\s\S]*\{chatButton\}/);
   assert.match(sidePanel, /<p className="muted small task-facts">/);
   // Built once, shown in one place for each state: the `now` card while running, the task card otherwise.
   assert.equal(sidePanel.split('from {job.base}').length - 1, 1);

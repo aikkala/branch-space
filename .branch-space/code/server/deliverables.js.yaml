@@ -2,7 +2,7 @@ description: "Files Claude makes for the person by itself (a PowerPoint deck, a 
 symbols:
   Deliverables:
     description: "The files Claude made for one project: starts and stops runs (one at a time for each), keeps the record and the finished files across restarts, marks a run cut off by a restart, and says when something changes. However many runs or deliverables there are, none is dropped by itself."
-    fingerprint: 3146f3d1
+    fingerprint: aa401a20
   Deliverables.create:
     description: "Something new to make, which the person approved on its card: its first run starts."
     fingerprint: 4f9186da

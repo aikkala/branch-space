@@ -850,7 +850,7 @@ export class Deliverables extends EventEmitter {
     }
   }
 
-  /** Claude's steps in run `n` of `id`, for "What Claude did" (see console.js). */
+  /** Claude's log in run `n` of `id`, for "What Claude did" (see console.js). */
   steps(id, n) {
     const d = this.mustGet(id);
     return stepsFromLog(this.log(d, this.mustGetRun(d, n).n));

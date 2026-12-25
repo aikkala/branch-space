@@ -1,7 +1,7 @@
 // The order of the parts of a branch's panel (SidePanel in SidePanel.jsx), top to bottom.
 //
 // A branch Claude worked on reads as a story: what needs the person now, what was asked and what Claude did (its
-// summary right under the task, then its steps and "Where the time went", both folded), checking the work (the
+// summary right under the task, then its log and "Where the time went", both folded), checking the work (the
 // commits since the main line with a way to the diff, then Try it, Review and the chat, then Code Space), sending it
 // in (left out once everything on it is in the main line already), building more, removing it as the last of those
 // actions, and then only what is there to look at: the details and the picture's own controls. Each section is a card
@@ -14,8 +14,8 @@
 //
 // While Claude works on the branch (its job's status is "running"), most of that can't be used yet: the panel then has
 // a "working" layout of the same parts, with only what the person can follow or do now: the card with Claude's task (as
-// one line that unfolds), its progress, the task's details as a small line, the chat about the work beside Stop and
-// Claude's live steps; and removing the branch.
+// one line that unfolds), its plan's progress, its activity line (which opens Claude's log under it), the task's details
+// as a small line, and last the chat about the work beside Stop; and removing the branch.
 
 /**
  * The panel's parts, top to bottom:
@@ -23,12 +23,13 @@
  *   "Claude is working")
  * - `remoteCopy`: the "newer copy on GitHub" notice, or GitHub's changes to bring in (their buttons wait for Claude)
  * - `now`: what needs the person or is happening now: Claude's question; while it works, the card with Claude's task as
- *   one line, its progress, the task's details as a small muted line ("from main · 12 min · model", with the issues it
- *   fixes and what other projects its commands used), "Chat about this work" beside Stop, then Claude's steps (see
- *   claudeStepsPart); the "unfinished" note
+ *   one line, its plan's progress ("3 of 7 steps done"), its activity line, which opens and folds Claude's log right
+ *   under it (folded at first, see claudeLogPart), the task's details as a small muted line ("from main · 12 min ·
+ *   model", with the issues it fixes and what other projects its commands used), and last "Chat about this work" beside
+ *   Stop; the "unfinished" note
  * - `pr`: its open PR's card, how it stands on GitHub, with merging here as a second way in (only with `openPr`)
- * - `task`: what was asked and what Claude did (its summary right under the task), then Claude's steps under it, folded
- *   (see claudeStepsPart), the task's details line and "Where the time went" right under it, folded; only once Claude
+ * - `task`: what was asked and what Claude did (its summary right under the task), then Claude's log under it, folded
+ *   (see claudeLogPart), the task's details line and "Where the time went" right under it, folded; only once Claude
  *   is not running (finished, stopped, waiting for an answer)
  * - `changes`: only on the main line (`main`): its recent commits, with Code Space
  * - `check`: "Check the work": the commits since the main line (the first COMMITS_SHOWN, the rest folded) with "See the
@@ -88,7 +89,7 @@ export function isWorking(job) {
  * switch; `nowBefore`: the top of the `now` part in the panel's view before it (px below the view's top); `nowAt`: where
  * the `now` part starts in the panel's content after it; `headHeight`: the height of the header kept in view at the top.
  * At the very top it stays there. Otherwise the `now` part keeps its place in the view, or, when it had been scrolled
- * up out of sight (as while following Claude's steps, which then move under Claude's summary, folded), it comes back
+ * up out of sight (as while following Claude's log, which then moves under Claude's summary, folded), it comes back
  * right under the header.
  */
 export function anchoredScroll({ scrollTop, nowBefore, nowAt, headHeight = 0 }) {
@@ -97,13 +98,14 @@ export function anchoredScroll({ scrollTop, nowBefore, nowAt, headHeight = 0 }) 
 }
 
 /**
- * Which part of the panel shows "Claude's steps": `now`, in the card with Claude's task, under its progress, Chat and
- * Stop, open, while Claude works on the branch, so what it does is in sight; `task`, folded, right under Claude's
- * summary of the work once it is not running (finished, stopped, failed, waiting for an answer), so the summary and
- * what to do next come first and the steps stay beside the summary they belong to; `details` without a task of
- * Claude's (only what runs there from a chat or the Console). It shows in only one of them.
+ * Which part of the panel shows "Claude's log" (the commands Claude ran and the files it read and changed): `now`, in
+ * the card with Claude's task, while Claude works on the branch, under its activity line (the log's newest entry), which
+ * opens and folds it; `task`, folded, right under Claude's summary of the work once it is not running (finished,
+ * stopped, failed, waiting for an answer), so the summary and what to do next come first and the log stays beside the
+ * summary it belongs to; `details` without a task of Claude's (only what runs there from a chat or the Console). It
+ * shows in only one of them.
  */
-export function claudeStepsPart(job) {
+export function claudeLogPart(job) {
   if (!job) return 'details';
   return job.status === 'running' ? 'now' : 'task';
 }

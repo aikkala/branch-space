@@ -81,7 +81,7 @@ export async function uploadAttachment(file, name = file.name) {
 /** The address to show or open an attached file at. */
 export const attachmentUrl = (a) => apiUrl(`/api/attachments/${encodeURIComponent(a.id)}`);
 
-/** The window event that carries Claude's steps while building a branch (and their live output) to the branch panel (BuildSteps.jsx). */
+/** The window event that carries Claude's log while building a branch (and its live output) to the branch panel (BuildSteps.jsx). */
 export const CONSOLE_EVENT = 'branch-space:console';
 /** What a job (a command approved in a chat) printed next: { id, at, data } (see JobOutput in JobCard.jsx). */
 export const JOB_OUTPUT_EVENT = 'branch-space:job-output';
