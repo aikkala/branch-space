@@ -28,7 +28,7 @@ symbols:
       - Gather finished work on autopilot's branch
       - Say once when autopilot stopped by itself and why (all done, stuck behind an unfinished task, the usage limit, or an error), for notifications
     notes: Saved in the project's data folder, so the list and autopilot's state survive a restart.
-    fingerprint: "19cbe45a"
+    fingerprint: "8986a0d9"
   Tasks.removeKeeping:
     description: >
       Removes a task still waiting (or a draft) for a chat card's approval and returns a plain-data copy of what Undo needs: the task itself, its place in the list, the tasks that built on it, its place in autopilot's picked list and any suggestion to combine it.
@@ -213,10 +213,14 @@ symbols:
     description: >
       "Stop autopilot and its tasks": switches autopilot off and marks the tasks being built, so that when their stopped work ends they go back on the list to carry on from their branches instead of counting as failed. Returns the branches whose jobs to stop.
     fingerprint: 33bda81f
+  Tasks.stopAutopilotWithTask:
+    description: >
+      The branch panel's "Stop Claude and autopilot": switches autopilot off and marks only the task being built on that branch, so it goes back on the list to carry on from its branch, as with "Stop autopilot and its tasks", while other tasks being built finish.
+    fingerprint: 7508e0f6
   Tasks.jobEnded:
     description: >
-      Claude's work on a task's branch ended: the task becomes done, didn't-finish, skipped or waiting for an answer. Work stopped by the usage limit, a sign-out or "Stop autopilot and its tasks" isn't the task's fault, so the task goes back on the list to carry on from its branch instead; a single branch's Stop marks it as didn't-finish.
-    fingerprint: 5ccd1431
+      Claude's work on a task's branch ended: the task becomes done, didn't-finish, skipped or waiting for an answer. Work stopped by the usage limit, a sign-out or stopping it together with autopilot (from the task list or the branch panel) isn't the task's fault, so the task goes back on the list to carry on from its branch instead; a single branch's Stop marks it as didn't-finish.
+    fingerprint: "92166095"
   Tasks.retry:
     description: >
       Puts a task that didn't finish, or was skipped, back on the list to start over (a fresh branch, or its own branch again when it continued one), optionally with a clearer description. With carryOn ("Put back to continue"), a failed task with a branch of its own instead waits to carry on from the work there.

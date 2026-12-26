@@ -46,7 +46,7 @@ export function stopClaudeAsk(building) {
     title: 'Stop Claude?',
     text: 'Autopilot is building this task. Stop autopilot too?',
     both: 'Stop both',
-    bothTitle: 'Autopilot is switched off first, then Claude stops now, so no other task starts. The work done so far is kept',
+    bothTitle: 'Switch autopilot off, then stop Claude now, so no other task starts. The task goes back on the list with its commits, and carries on from its branch when autopilot is started again',
     only: 'Only this branch',
     onlyTitle: 'Claude stops now and the work done so far is kept. Autopilot stays on and moves on to the next task',
   };

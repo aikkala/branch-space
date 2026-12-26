@@ -1239,9 +1239,17 @@ export async function openProject(repoArg, opts = {}) {
   // it can be continued above or started over from another branch below.
   router.post('/branches/stop', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
-    // "Stop Claude and autopilot": autopilot goes off first, so no new task starts when this one ends.
-    if (req.body.andAutopilot && tasks.autopilot.on) tasks.setAutopilot({ on: false });
-    const job = jobs.stop(branch);
+    // "Stop Claude and autopilot": autopilot goes off first, so no new task starts when this one ends. As with the task
+    // list's "Stop both", the branch's task isn't marked failed: it goes back to the queue to carry on from its branch
+    // when autopilot is started again (see Tasks.stopAutopilotWithTask and jobEnded).
+    const marked = req.body.andAutopilot ? tasks.stopAutopilotWithTask(branch) : null;
+    let job;
+    try {
+      job = jobs.stop(branch);
+    } catch (err) {
+      if (marked) delete marked.stopWithAutopilot; // nothing was stopped: the mark mustn't catch a later ending
+      throw err;
+    }
     res.json({ job, ...(req.body.andAutopilot ? { tasks: tasks.view() } : {}) });
   }));
 

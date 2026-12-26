@@ -14,7 +14,7 @@ symbols:
     fingerprint: fdce4905
   stopClaudeAsk:
     description: "Whether the branch panel's Stop Claude asks (only when autopilot builds this branch's task) and what the question and its answers say."
-    fingerprint: 31837dd8
+    fingerprint: c6bd94f9
   stopClaudeArgs:
     description: "What each answer to the branch panel's question passes on to stop the job (the branch, and whether autopilot is switched off first)."
     fingerprint: 2f3f7779

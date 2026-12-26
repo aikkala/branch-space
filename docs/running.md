@@ -95,7 +95,11 @@ Two switches next to the table, saved for each project, explain themselves in th
   waiting tasks or picked ones) carries them on from their branches, as after a usage limit. Each can also be
   continued by hand from its branch.
 
-Stopping one branch's work with its own **Stop** marks its task as didn't-finish ("You stopped this task"). Its window
+**Stop Claude** in the branch panel asks the same while autopilot builds that branch's task: **Only this branch**
+(autopilot stays on and moves on to the next task) or **Stop both** (autopilot goes off, then that branch's work is
+stopped; its task goes back on the list to carry on from its branch, as above, while any other tasks being built finish).
+
+Stopping one branch's work with its own **Stop** (or **Only this branch**) marks its task as didn't-finish ("You stopped this task"). Its window
 offers **Continue this task** (now, outside autopilot), **Put back to continue** (back on the list to carry on from its
 branch when autopilot gets to it), **Put back in the list** (start over on a new branch) and **Remove task**. A task
 that continued an existing branch has no **Put back to continue**: putting it back in the list already runs it there.
