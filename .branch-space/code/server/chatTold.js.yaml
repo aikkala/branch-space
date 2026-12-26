@@ -6,6 +6,9 @@ symbols:
   unchangedLine:
     description: "The one line that stands for the sections left out, naming them, so Claude relies on what it was told earlier."
     fingerprint: 945d04a7
+  howToTold:
+    description: "Whether a conversation that continues the build session gets the chat's whole how-to this turn: on its first turn, then every HOW_TO_EVERY turns, with a one-line reminder in between; the turns since it was last told are kept with the told keys, so a compacted or new conversation is told in full again."
+    fingerprint: f79a7073
   taskListTold:
     description: "The task list for one turn: the whole note first, nothing when no listed task changed, else only the new, changed and removed tasks, or the whole note when that is shorter. A task pushed out of the list's window is not called removed."
     fingerprint: c092e23e

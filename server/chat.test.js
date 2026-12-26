@@ -7,7 +7,7 @@ import path from 'node:path';
 import { once } from 'node:events';
 import { git } from './git.js';
 import { Repo } from './repo.js';
-import { Chats, THINKING, turnPrompt, chatSystemPrompt, chatStandingSections, takeTasks, taskBlock, taskHowTo, taskModelHowTo, otherProjectHowTo, duringBuildSystemPrompt, duringBuildPrompt } from './chat.js';
+import { Chats, THINKING, turnPrompt, BUILD_REMINDER, chatSystemPrompt, chatStandingSections, takeTasks, taskBlock, taskHowTo, taskModelHowTo, otherProjectHowTo, duringBuildSystemPrompt, duringBuildPrompt } from './chat.js';
 
 // What a chat is told with a message about what can change between turns (see chatStandingSections), all of it.
 const standing = (o) => chatStandingSections(o).map((s) => s.text).join('');
@@ -79,13 +79,21 @@ test('the request says the build is done, or repeats what was built and the chat
   assert.match(chatSystemPrompt({ branch: 'main', defaultBranch: 'main' }), /do not change anything/);
 });
 
-test('a chat that continues the session that built the branch is reminded every message how to add tasks', () => {
+test('a chat that continues the session that built the branch is told how to add tasks, or reminded in one line', () => {
   assert.doesNotMatch(turnPrompt({ text: 'Hi', branch: 'main' }), /```task/, 'a fresh chat has it in its standing instructions');
   const first = turnPrompt({ text: 'Add it as a task', branch: 'b', fromBuild: true });
   assert.match(first, /```task\nTitle:/);
   assert.match(first, /new branch made from `b`/);
   assert.ok(first.endsWith('Add it as a task'));
   assert.match(turnPrompt({ text: 'And this too', branch: 'b', continuesBuild: true }), /```task\nTitle:/);
+  // Between the full how-tos, one line still names the task block, so the builder doesn't say it can't add tasks.
+  const reminded = turnPrompt({ text: 'And this too', branch: 'b', continuesBuild: true, remindOnly: true });
+  assert.doesNotMatch(reminded, /```task\nTitle:/);
+  assert.ok(reminded.startsWith(BUILD_REMINDER));
+  assert.match(BUILD_REMINDER, /```task block/);
+  assert.match(BUILD_REMINDER, /never say you can't add tasks/);
+  assert.ok(BUILD_REMINDER.length < 400);
+  assert.doesNotMatch(turnPrompt({ text: 'Hi', branch: 'main', remindOnly: true }), /Branch Space's chat/, 'only for the build session');
   assert.match(chatSystemPrompt({ branch: 'b', defaultBranch: 'main' }), /```task\nTitle:/);
 });
 
@@ -135,7 +143,8 @@ test('each branch has its own chat; a built branch continues the session that bu
     const second = runs(dir)[1];
     assert.match(second, /--resume s1/);
     assert.doesNotMatch(second, /--fork-session/);
-    assert.match(second.split('stdin:')[1], /```task/, 'later messages in that session are reminded too');
+    assert.doesNotMatch(second.split('stdin:')[1], /```task\nTitle:/, 'the whole how-to is not repeated in the next message');
+    assert.match(second.split('stdin:')[1], /We are still in Branch Space's chat[\s\S]*```task block/, 'later messages in that session are reminded in one line');
     assert.equal(cwdOf(second), buildFolder);
     assert.equal(view.fromBuild, true);
 
