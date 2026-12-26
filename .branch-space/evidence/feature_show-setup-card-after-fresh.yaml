@@ -1,0 +1,11 @@
+done:
+  - On a fresh install (no models.json) the card shows for the first project opened, whatever its history, and for others until answered
+  - Answering the card writes models.json, so later projects with history stay hidden (today's rule)
+  - An existing install keeps today's behaviour; a fresh-install card writes no 'history' marker
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The card decision depends on whether models.json exists, and answering the card writes it
+    done: [1, 2, 3]
+    files: [server/setupCard.js, server/models.js, server/project.js, .branch-space/code/server/setupCard.js.yaml, .branch-space/code/server/models.js.yaml]
+    evidence:
+      - { kind: test, what: Fresh install, answered, existing install, and route tests, test: server/setupCard.test.js }

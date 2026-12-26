@@ -1,6 +1,7 @@
 description: >-
   Whether a project's page shows the "Set up this project" card: shown the first time a project is opened, until the person answers it, kept per project in setup.json in its data folder so it doesn't come back on another device or after a restart.
 notes:
+  - "On a fresh install (no models.json in the app's home folder yet, e.g. after --uninstall) every project shows the card, whatever its history, and nothing is written for it until it is answered; answering writes models.json, after which the rules below apply."
   - "A project already in use (tasks, Claude's or the Console's jobs, squashed branches, or a commit with a Release-note or Branch-Space-Tags line in its main line) counts as set up; that answer is written down the first time, as is a new project's \"not set up yet\"."
 symbols:
   readSetup:
@@ -16,8 +17,8 @@ symbols:
     description: "The card's state for one project: works out once whether it shows, and remembers its dismissal."
     fingerprint: 99cf2f40
   SetupCard.show:
-    description: "Whether the card shows; the first time, asks the project's history once and writes the answer down."
-    fingerprint: 64756edb
+    description: "Whether the card shows: always on a fresh install; otherwise the first time asks the project's history once and writes the answer down."
+    fingerprint: ab072656
   SetupCard.dismiss:
-    description: "Records that the person answered the card (Looks good, × or Open Settings), so it never shows again for this project."
-    fingerprint: a44fdf87
+    description: "Records that the person answered the card (Looks good, × or Open Settings), so it never shows again for this project, and confirms the global model settings by writing models.json."
+    fingerprint: 8e5e04f2
