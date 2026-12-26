@@ -4,8 +4,24 @@
 # Running it again (or `branch-space --update`) picks up a newer version after `git pull`.
 # A copy just downloaded first moves to the newest release (a version such as v1.4), so new installs get only
 # released versions: see scripts/start-on-release.mjs. Updates and version switches install the copy as it is.
+#
+# --every-change: install the version downloaded (the tip of main) instead, and have later updates follow every
+# change ("Every change" in Settings → App updates), saved as your own choice.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+
+usage() {
+  echo "Usage: scripts/install.sh [--every-change]"
+  echo "  --every-change   Install the newest change instead of the latest release, and have updates follow every change"
+}
+every_change=0
+for arg in "$@"; do
+  case "$arg" in
+    --every-change) every_change=1 ;;
+    -h|--help) usage; exit 0 ;;
+    *) echo "Unknown option: $arg" >&2; usage >&2; exit 2 ;;
+  esac
+done
 
 need() {
   command -v "$1" >/dev/null 2>&1 || { echo "Branch Space needs $1. $2" >&2; exit 1; }
@@ -18,8 +34,12 @@ if ! node -e 'const [a, b] = process.versions.node.split(".").map(Number); proce
   exit 1
 fi
 
-# Fresh download: start on the newest release, then run that release's own install script.
-if [ -z "${BRANCH_SPACE_STARTED_ON_RELEASE:-}" ]; then
+# Fresh download: start on the newest release, then run that release's own install script (passing the options on).
+# BRANCH_SPACE_STARTED_ON_RELEASE is only this script's own guard against moving twice. With --every-change it stays
+# where it is and saves the choice.
+if [ "$every_change" = 1 ]; then
+  node scripts/start-on-release.mjs --every-change || true
+elif [ -z "${BRANCH_SPACE_STARTED_ON_RELEASE:-}" ]; then
   moved=0
   node scripts/start-on-release.mjs || moved=$?
   if [ "$moved" = 10 ]; then

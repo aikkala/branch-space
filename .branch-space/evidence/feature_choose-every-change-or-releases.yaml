@@ -1,0 +1,52 @@
+done:
+  - "`scripts/install.sh --every-change` installs the cloned commit (tip of main) instead of moving to the latest release, and saves releasesOnly false as the person's own choice; unknown options print a short usage message"
+  - "`branch-space --update --every-change` / `--releases-only` save the choice (as the Settings switch does), say what was chosen, then run the normal update; plain `--update` follows the saved choice; test copies and tried branches keep their rules"
+  - Switching to releases only while on a commit newer than the newest release doesn't move backwards and says the next release comes when it is out
+  - A running Branch Space shows the new choice in Settings → App updates
+  - "`--help`, README Install section and docs/running.md → Updates describe it"
+  - Tests cover the install flag, the two --update options and not moving backwards
+  - Code Space descriptions updated
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: "`install.sh --every-change` skips the move to the newest release, installs the commit cloned and saves \"Every change\" as the person's own choice (no byDefault); BRANCH_SPACE_STARTED_ON_RELEASE stays only the script's internal guard, options are passed on when it re-runs itself, and unknown options give a usage message"
+    done: [1]
+    files: [scripts/install.sh, scripts/start-on-release.mjs, server/selfupdate.js]
+    evidence:
+      - { kind: test, what: install.sh end to end with a stand-in npm, fresh clone and release tag, test: server/updateChoiceTerminal.test.js }
+      - { kind: test, what: The release move without the flag still works, test: server/startOnRelease.test.js }
+      - { kind: command, what: Unknown option gives usage, command: "bash scripts/install.sh --bogus 2>&1; test $? -eq 2", expect: "Usage: scripts/install.sh [--every-change]" }
+  - claim: "`branch-space --update --every-change` and `--update --releases-only` save the choice, print e.g. \"Updates now follow every change.\" and then update; they need --update, only one may be given, and a test copy (--home) refuses without saving"
+    done: [2]
+    files: [bin/branch-space.js, server/selfupdate.js]
+    evidence:
+      - { kind: test, what: The real branch-space command run against temporary git repos with a temporary HOME, test: server/updateChoiceTerminal.test.js }
+      - { kind: command, what: Help lists the options, command: "node bin/branch-space.js --help", expect: "--update --every-change" }
+  - claim: "With releases only, a copy on a commit newer than the newest release stays where it is; updateInstalledCopy reports it as `ahead` and `branch-space --update` says the next release will be installed when it comes out (before, it said \"already up to date\")"
+    done: [3]
+    files: [server/selfupdate.js, bin/branch-space.js]
+    evidence:
+      - { kind: test, what: Ahead of v1.0 stays put, then moves to v1.1 when released, test: server/updateChoiceTerminal.test.js }
+      - { kind: test, what: Existing release-only update tests still pass, test: server/selfupdate.test.js }
+  - claim: "A running Branch Space notices a choice changed from the terminal within about 20 seconds: it fetches the tags and tells open pages to ask again, so Settings → App updates shows it"
+    done: [4]
+    files: [server/index.js]
+    evidence:
+      - kind: text
+        what: Checked by reading the code (no automated test)
+        text: "The server never cached the choice: releasesOnly() reads updates.json on every request (updateState → checkUpdate). But open pages only re-ask when told, so the existing 20-second disk check in server/index.js now also compares the saved choice and, when it changed, runs fetchLatest() (tags for releases only) and emits 'status', which makes every project broadcast 'graph' and the page reload its update state. Not covered by a test: it needs a supervised installed server and a 20 s timer."
+  - claim: The help text, README's Install section (one line) and docs/running.md → Updates describe the terminal options and the no-moving-back rule
+    done: [5]
+    files: [README.md, docs/running.md, bin/branch-space.js]
+    evidence:
+      - { kind: test, what: README still clones over HTTPS, test: server/installInstructions.test.js }
+      - { kind: command, what: README mentions the flag, command: "grep -c -- '--every-change' README.md", expect: "1" }
+  - claim: New tests for the install flag, the two --update options and not moving backwards
+    done: [6]
+    files: [server/updateChoiceTerminal.test.js]
+    evidence:
+      - { kind: test, what: 8 new tests, test: server/updateChoiceTerminal.test.js }
+  - claim: Code Space descriptions updated for the changed and added functions
+    done: [7]
+    files: [.branch-space/code/server/selfupdate.js.yaml, .branch-space/code/bin/branch-space.js.yaml, .branch-space/code/scripts/start-on-release.mjs.yaml, .branch-space/evidence/feature_choose-every-change-or-releases.yaml]
+    evidence:
+      - { kind: command, what: No stale descriptions in the touched files, command: "node bin/branch-space.js map status | grep -E 'selfupdate|bin/branch-space|start-on-release' ; test $? -eq 1" }
