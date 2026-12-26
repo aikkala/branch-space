@@ -552,14 +552,16 @@ label.setup-card-row { cursor: pointer; }
 .line.over .core { stroke-width: calc(var(--line-core-width) + 3px); }
 .line.over .glow { stroke: var(--line-glow-stroke-on, var(--line-glow-stroke, var(--c))); opacity: 0.85; stroke-width: calc(var(--line-glow-width) + 12px); }
 /* While a branch is dragged, the main line reaches on faintly to the picture's right edge: dropping there merges into
-   the main line. Lit up like the main line itself when the drag is over it. */
-:root, [data-theme] { --c-main-reach: rgba(160, 168, 190, 0.38); }
+   the main line. Lit up like the main line itself when the drag is over it. Drawn in the same style as a PR's landing
+   stub (.pr-stub: main's colour, solid, thinner and fainter than the line, same --pr-stub-* variables), a little fainter
+   still (--main-reach-opacity-scale) because it is much longer. Never dashed: dashes mean remote, proposed or dragged. */
+:root { --main-reach-opacity-scale: 0.7; }
 .main-reach path { fill: none; stroke-linecap: round; transition: stroke 0.25s, opacity 0.25s; }
 .main-reach .hit { stroke: transparent; }
-/* Faint but always about 2 screen pixels wide, however far the picture is zoomed out; lit up, it zooms like the main line. */
-.main-reach .core { stroke: var(--c-main-reach); stroke-width: 2; stroke-dasharray: 6 7; vector-effect: non-scaling-stroke; pointer-events: none; }
+/* The stub's width and opacity, but in screen pixels (non-scaling), so it stays visible however far the picture is zoomed out; lit up, it zooms like the main line. */
+.main-reach .core { stroke: var(--c); stroke-width: calc(var(--line-core-width) * var(--pr-stub-width-scale)); stroke-linecap: var(--line-cap); opacity: calc(var(--pr-stub-opacity) * var(--main-reach-opacity-scale)); vector-effect: non-scaling-stroke; pointer-events: none; }
 .main-reach .glow { stroke: var(--line-glow-stroke-on, var(--line-glow-stroke, var(--c))); stroke-width: calc(var(--line-glow-width) + 12px); opacity: 0; filter: var(--line-glow-filter); pointer-events: none; }
-.main-reach.over .core { stroke: var(--c); stroke-width: calc(var(--line-core-width) + 3px); stroke-dasharray: none; vector-effect: none; }
+.main-reach.over .core { stroke: var(--c); stroke-width: calc(var(--line-core-width) + 3px); opacity: 1; vector-effect: none; }
 .main-reach.over .glow { opacity: 0.85; }
 .line.running path.core, .line.running path.glow { animation: pulse 1.4s ease-in-out infinite; }
 .line.running .flow { animation-duration: 0.7s; }
@@ -793,7 +795,8 @@ p.dep-unsaved { margin: 4px 0 0; }
 .drag-ghost.conflict { stroke: var(--c-conflict); }
 
 /* Where open PRs would land: the short solid stub from the target branch's latest commit to the ring(s), in the
-   branch's own colour but thinner and fainter than the line itself, never dashed or purple. */
+   branch's own colour but thinner and fainter than the line itself, never dashed or purple. The drop area on main
+   while dragging (.main-reach) shares this style. */
 .pr-stub path { fill: none; stroke: var(--c); stroke-width: calc(var(--line-core-width) * var(--pr-stub-width-scale)); stroke-linecap: var(--line-cap); opacity: var(--pr-stub-opacity); pointer-events: none; }
 
 /* Open PRs: a proposed merge, drawn as a slowly flowing dashed line with a "PR #N" badge. */
@@ -4105,7 +4108,6 @@ button.cs-review-button { margin-top: 6px; }
   --c-grey-soft: #5f6e64;
   --c-grey-faint: #8a998f;
   --c-history-hover: rgba(79, 99, 87, 0.08);
-  --c-main-reach: rgba(60, 80, 68, 0.38);
   --c-cs-selected: #0f1a14;
   --c-console-text: #1f2f25;
   --c-console-bg: #f1f6f0;
@@ -4136,7 +4138,6 @@ button.cs-review-button { margin-top: 6px; }
   --c-grey-soft: #5c6580;
   --c-grey-faint: #8a92aa;
   --c-history-hover: rgba(75, 85, 115, 0.08);
-  --c-main-reach: rgba(64, 74, 106, 0.38);
   --c-cs-selected: #0f1424;
   --c-console-text: #1d263f;
   --c-console-bg: #f1f3fb;
@@ -4162,7 +4163,6 @@ button.cs-review-button { margin-top: 6px; }
   --c-grey-soft: #5d6c53;
   --c-grey-faint: #88977f;
   --c-history-hover: rgba(74, 93, 64, 0.08);
-  --c-main-reach: rgba(62, 82, 52, 0.38);
   --c-cs-selected: #0e1a0a;
   --c-console-text: #1e2f17;
   --c-console-bg: #f0f6ea;
@@ -4190,7 +4190,6 @@ button.cs-review-button { margin-top: 6px; }
   --c-grey-soft: #665d52;
   --c-grey-faint: #958b7e;
   --c-history-hover: rgba(90, 80, 68, 0.08);
-  --c-main-reach: rgba(84, 72, 58, 0.38);
   --c-cs-selected: #19140e;
   --c-console-text: #2b241b;
   --c-console-bg: #f5f2ec;
