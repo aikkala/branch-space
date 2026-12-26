@@ -409,6 +409,8 @@ export const SCREENS = [
   { name: 'pr-review-claude-end', page: 'project', situation: "Having read Claude's review, the person wants Claude to fix the problems it found, or to reply to the author.", steps: [...prReview(), tap("Claude's review"), scrollEnd], wait: 3000, shows: ['Fix these with Claude'] },
   { name: 'pr-review-said', page: 'project', situation: 'The person wants to read what other people said about a proposed change on GitHub.', steps: [...prReview(), tap('What people said')], wait: 3000, shows: ['Could the list live in a separate file'] },
   { name: 'chat', page: 'project', situation: 'The person wants to ask Claude something or talk an idea over, typing at the bottom.', steps: [tap('Chat')], shows: ['css:.chat-input textarea'], typing: CHAT_BOX },
+  // A reply's numbers, unfolded: how long it took and how many tokens it used (closed by default; for the curious).
+  { name: 'chat-reply-details', page: 'project', situation: 'The person wondered why a reply was slow and opened its Details to see how long each part took and how many tokens it used.', steps: [tap('Chat'), js(`const d = [...document.querySelectorAll('.msg-details')].at(-1); if (d) { d.open = true; d.scrollIntoView({ block: 'center' }); }`)], shows: ['Tokens read', 'Context 702k / 1M'] },
   { name: 'chat-top', page: 'project', situation: 'The person scrolled to the start of the chat to see how the conversation began.', steps: [tap('Chat'), scrollTop], shows: ['Can you add a farewell function'] },
   { name: 'chat-middle', page: 'project', situation: 'The person is reading back through a longer chat with Claude.', steps: [tap('Chat'), js(`document.querySelectorAll('*').forEach((el) => { if (el.scrollHeight > el.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(el).overflowY)) el.scrollTop = el.scrollHeight / 2 - el.clientHeight / 2; })`)], shows: ['css:.chat-input'] },
   // "Earlier chats": "New chat" and the chat on show at the top, then the main line's set-aside chats, and further down
@@ -1089,10 +1091,19 @@ function seedProject(dataDir) {
     { role: 'task', taskId: '6', title: 'Greeting card page from the sketch', prompt: 'Add a greeting card page laid out like the attached sketch.', base: 'main', attachments: [TOUR_FILES.sketch, TOUR_FILES.notes], filesOff: [TOUR_FILES.notes.id], text: 'Added the task "Greeting card page from the sketch" to the task list', branch: 'main', at: at(26) },
     { role: 'claude', text: 'Here is a longer answer with a table, to see how wide content fits:\n\n| File | What changed | Lines |\n| --- | --- | --- |\n| greet.js | The greeting itself, made warmer for people coming back | 12 |\n| farewell.js | New | 3 |\n\nAnd a long word: `averyveryveryverylongfunctionnamethatdoesnotbreakanywhere_on_a_phone_screen()`.', branch: 'main', at: at(28) },
   ];
+  // The latest reply's numbers (folded under "Details") and the chat's context size, long enough for the warning and
+  // "Start a new chat" by the message box (see server/chatStats.js).
+  const last = messages.findLast((m) => m.role === 'claude');
+  last.stats = {
+    at: last.at - 14200, spawnMs: 120, firstEventMs: 430, firstTextMs: 6400, totalMs: 14200, prepMs: { folder: 86, branches: 3, resolve: 2 },
+    inputTokens: 10, cacheReadTokens: 1_910_400, cacheWriteTokens: 5880, outputTokens: 728, durationMs: 13900, apiMs: 12800,
+    costUsd: 1.2731, steps: 3, model: 'claude-opus-5-5', contextTokens: 702_300, contextLimit: 1_000_000, resumed: true,
+  };
   const chat = {
     // No folder: a chat's folder is its own scratch copy, which the app clears before Claude replies there.
     id: 'tour-chat-main', branch: 'main', status: 'idle', sessionId: null, folder: null, fromBuild: false, buildUnavailable: false,
     messages, activity: null, error: null, defaultBranch: 'main', sideTurn: false, sideSessionId: null, sideFolder: null,
+    context: { tokens: last.stats.contextTokens, limit: last.stats.contextLimit, model: last.stats.model, at: last.stats.at },
   };
   // Enough set-aside chats ("closed" in the code) that the list of earlier chats has to scroll: some with the short
   // topic title Claude writes for a chat (see server/chatTopic.js), some without one yet, which show the first thing
