@@ -1,0 +1,39 @@
+done:
+  - A PR push to an https GitHub remote that fails because git can't sign in is retried once with gh's credential helper (github.com only), without changing the git config
+  - Every other push / remote removal on GitHub over https (send branch, releases, removing and restoring merged branches, Put it on GitHub) gets the same retry from one shared helper in server/git.js
+  - A real "no permission" after the retry still leads to the fork path; a sign-in failure does not
+  - When the retry also can't sign in, a clear message (Sign in to GitHub, gh auth setup-git, or SSH) replaces git's raw text, and the page offers its Sign in to GitHub window
+  - SSH remotes and other hosts behave as before (no gh retry)
+  - Docs and Code Space descriptions mention the fallback
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: One shared helper, runWithGithubSignIn, retries a remote git command with gh auth git-credential only for https github.com remotes that failed for want of a sign-in, and marks the result when git still couldn't sign in.
+    done: [1, 2, 5]
+    files: [server/git.js]
+    evidence:
+      - { kind: test, what: Retry rules (https GitHub only, sign-in failures only, 403 then sign-in keeps the 403), test: server/githubPushSignIn.test.js }
+      - { kind: command, what: New tests, command: "node --test server/githubPushSignIn.test.js", expect: "fail 0" }
+  - claim: Creating a PR, sending newer changes to it and pushing to a fork use the retry; a sign-in failure shows the clear message, never goes to the fork and doesn't mark an open PR as refusing changes, while a real 403 still goes to the fork.
+    done: [1, 3, 4]
+    files: [server/prs.js]
+    evidence:
+      - { kind: test, what: "PR push retried and made; 403 still forks; both fail gives the clear message, no fork; SSH not retried", test: server/githubPushSignIn.test.js }
+      - { kind: test, what: Existing PR and fork tests still pass, test: server/prs.test.js }
+  - claim: Sending a branch, sharing and removing a release mark, removing and putting back branches on GitHub, and sending the branch after Put it on GitHub use the same retry and clear message.
+    done: [2, 4]
+    files: [server/publish.js, server/releases.js, server/cleanup.js, server/newProject.js]
+    evidence:
+      - { kind: test, what: Send branch, release, remove branch work via gh's sign-in and give the clear message when both fail, test: server/githubPushSignIn.test.js }
+      - { kind: test, what: Existing publish/release/cleanup/putOnGithub tests, test: [server/publish.test.js, server/releases.test.js, server/cleanup.test.js, server/putOnGithub.test.js] }
+      - { kind: text, what: Put it on GitHub coverage, text: "putOnGithub's branch push uses the helper but has no new test of its own (it calls git directly, so the sign-in gate used in the other tests can't wrap it); its existing tests pass." }
+  - claim: The page offers its Sign in to GitHub window for the new message.
+    done: [4]
+    files: [web/src/githubSignInHint.js]
+    evidence:
+      - { kind: test, what: needsGithubSignIn matches the new message, test: server/githubPushSignIn.test.js }
+  - claim: docs/running.md describes the fallback, and the Code Space descriptions cover the new and changed functions.
+    done: [6]
+    files: [docs/running.md, .branch-space/code/, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Full suite, command: "npm test", expect: "fail 0", result: "2830 tests, 2824 pass, 0 fail, 6 skipped" }
+      - { kind: command, what: Lint and build, command: "npm run lint && npx vite build", result: "clean" }

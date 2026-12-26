@@ -23,7 +23,7 @@ symbols:
   putOnGithub:
     description: Makes the project's GitHub copy (private or public) with the GitHub command-line tool, connects it and sends main there. Used by the start screen and by "Put it on GitHub…" in an open project's menu, where it sends the main line even when the folder has another branch open.
     notes: If the copy is made but sending the branch fails, it still counts as done and says to send the branch again later.
-    fingerprint: 6ffe1bc5
+    fingerprint: 6b593dfc
   githubNameFor:
     description: The name suggested for a project's GitHub copy, its folder name with spaces and other odd characters turned into dashes.
     fingerprint: d92d9668

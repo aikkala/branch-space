@@ -33,7 +33,7 @@ symbols:
     fingerprint: 44974b81
   shareRelease:
     description: Sends one release mark to the shared copy, never replacing one of the same name there.
-    fingerprint: de988af8
+    fingerprint: cce9dcb6
   explainTagRefusal:
     description: Turns git's reason for refusing to send a release mark into plain advice.
     fingerprint: f4a7a0cc
@@ -42,7 +42,7 @@ symbols:
     fingerprint: 38db1891
   removeRelease:
     description: Takes a release mark away, here and optionally on the shared copy; the commits stay as they are.
-    fingerprint: 0ac08e14
+    fingerprint: b7780e80
   fixName:
     description: Suggests the name for a fixed version of a release, adding or counting up a third number (v1.4 becomes v1.4.1, v1.4.1 becomes v1.4.2).
     fingerprint: 05d98f74

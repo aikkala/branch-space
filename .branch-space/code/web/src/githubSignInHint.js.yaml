@@ -3,5 +3,5 @@ description: >
 symbols:
   needsGithubSignIn:
     description: >
-      True when an error text says GitHub doesn't know who the person is yet.
-    fingerprint: "02722394"
+      True when an error text says GitHub doesn't know who the person is yet, or that git couldn't sign in to GitHub.
+    fingerprint: "d1c489da"

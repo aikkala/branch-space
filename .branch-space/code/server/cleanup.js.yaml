@@ -1,3 +1,11 @@
 description: >
-  Finds branches whose work is already in the main line, here or on the shared copy (also ones combined into one step there, from Branch Space's record), so they can be cleared away,
-  and removes or puts back branches on the shared copy.
+  Finds branches whose work is already in the main line, here or on the shared copy (also ones combined into one step there, from Branch Space's record), so they can be cleared away, and removes or puts back branches on the shared copy.
+symbols:
+  removeRemoteBranch:
+    description: Removes a branch from the remote, but only if it is still where it was seen there, explaining a refusal in plain words.
+    notes: On an https GitHub remote, borrows the GitHub CLI's sign-in when git has none (runWithGithubSignIn).
+    fingerprint: 885f4f9b
+  restoreRemoteBranch:
+    description: Puts back a branch removed from the remote, unless a branch of that name is there again.
+    notes: On an https GitHub remote, borrows the GitHub CLI's sign-in when git has none (runWithGithubSignIn).
+    fingerprint: 8d0f89e7

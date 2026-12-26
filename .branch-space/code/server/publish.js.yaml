@@ -19,3 +19,7 @@ symbols:
     notes: >
       A clash, a branch open with unsaved changes, nothing to bring in, or no connection change nothing and are told apart in its answer; when only the copy has changed it says so, so the caller can take the newest version instead.
     fingerprint: 30ac9001
+  sendBranch:
+    description: Sends a branch to the shared copy with a normal push that never overwrites anything there, and explains a refusal in plain words.
+    notes: A push to GitHub over https that git can't sign in for is tried once more with the GitHub CLI's sign-in (runWithGithubSignIn).
+    fingerprint: 17800c1e

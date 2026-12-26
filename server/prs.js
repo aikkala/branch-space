@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events';
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { git } from './git.js';
+import { git, runWithGithubSignIn, githubSignInHelp } from './git.js';
 import { scrubCredentials } from './remote.js';
 
 /**
@@ -147,12 +147,17 @@ export class PullRequests extends EventEmitter {
   }
 
   /**
-   * Push `branch` to `remote` (as `remoteBranch` there, normally the same name). Resolves to null, or to the error
-   * text when the push was refused.
+   * Push `branch` to `remote` (as `remoteBranch` there, normally the same name). Resolves to null, or to
+   * { text, signIn } when the push was refused. A push to GitHub over https that git can't sign in for is tried once
+   * more with the GitHub CLI's sign-in (runWithGithubSignIn); if that can't sign in either, `signIn` is true and
+   * `text` says how to fix it (not git's own words).
    */
   async push(remote, branch, remoteBranch = branch) {
-    const r = await this.repo.run(['push', '--quiet', remote, `refs/heads/${branch}:refs/heads/${remoteBranch}`], { allowFail: true });
-    return r.code === 0 ? null : scrubCredentials(r.stderr.trim() || 'the push failed');
+    const args = ['push', '--quiet', remote, `refs/heads/${branch}:refs/heads/${remoteBranch}`];
+    const r = await runWithGithubSignIn((a) => this.repo.run(a, { allowFail: true }), args, remote);
+    if (r.code === 0) return null;
+    if (r.signIn) return { text: githubSignInHelp(`${branch} wasn't sent`), signIn: true };
+    return { text: scrubCredentials((r.stderr || r.stdout || '').trim() || 'the push failed'), signIn: false };
   }
 
   /** Push to the user's own fork on GitHub (made if needed). Resolves to { remote, owner }. */
@@ -168,7 +173,8 @@ export class PullRequests extends EventEmitter {
       throw new Error(`This project already has a remote called "fork" that points somewhere else (${scrubCredentials(existing)})`);
     }
     const refused = await this.push(remote, branch);
-    if (refused) throw new Error(`Couldn't send the branch to your copy on GitHub: ${refused}`);
+    if (refused?.signIn) throw new Error(refused.text);
+    if (refused) throw new Error(`Couldn't send the branch to your copy on GitHub: ${refused.text}`);
     return { remote, owner };
   }
 
@@ -201,7 +207,9 @@ export class PullRequests extends EventEmitter {
       let head = branch;
       const refused = await this.push('origin', branch);
       if (refused) {
-        if (!looksLikeNoPermission(refused)) throw new Error(`Couldn't send the branch to GitHub: ${refused}`);
+        // Only a real "no permission" goes to a fork; git not being able to sign in is said as it is.
+        if (refused.signIn) throw new Error(refused.text);
+        if (!looksLikeNoPermission(refused.text)) throw new Error(`Couldn't send the branch to GitHub: ${refused.text}`);
         const fork = await this.pushToFork(upstream, branch);
         remote = fork.remote;
         head = `${fork.owner}:${branch}`;
@@ -276,10 +284,12 @@ export class PullRequests extends EventEmitter {
     const headSha = await this.repo.resolve(`refs/heads/${branch}`);
     if (headSha === pr.headSha) return { branch, ...pr };
     const refused = await this.push(pr.remote, branch, pr.headBranch ?? branch);
+    // Not signed in isn't GitHub refusing this PR: nothing is remembered, so the same PR takes the changes once signed in.
+    if (refused?.signIn) throw new Error(refused.text);
     if (refused) {
-      this.set(branch, { ...pr, sendError: refused });
+      this.set(branch, { ...pr, sendError: refused.text });
       throw new Error(
-        `GitHub didn't let the newest changes be sent to this PR (${refused}). ` +
+        `GitHub didn't let the newest changes be sent to this PR (${refused.text}). ` +
           'You can make a new PR from this branch instead; the old one stays as it is on GitHub.',
       );
     }

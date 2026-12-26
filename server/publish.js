@@ -1,5 +1,6 @@
 import { githubRepoFromUrl } from './prs.js';
 import { scrubCredentials } from './remote.js';
+import { runWithGithubSignIn, githubSignInHelp } from './git.js';
 
 /**
  * Sending the main line (the default branch), or another branch on its own, to the shared copy (`origin`, usually on GitHub).
@@ -86,10 +87,12 @@ export async function sendBranch(repo, branch, remote = 'origin', { customisatio
     }
     return { sent: 0, ...before };
   }
-  const r = await repo.run(['push', '--quiet', remote, `refs/heads/${branch}:refs/heads/${branch}`], { allowFail: true });
+  const push = ['push', '--quiet', remote, `refs/heads/${branch}:refs/heads/${branch}`];
+  const r = await runWithGithubSignIn((a) => repo.run(a, { allowFail: true }), push, remote);
+  if (r.signIn) throw new Error(githubSignInHelp(`${branch} wasn't sent`));
   if (r.code !== 0) {
     // Download what the remote has, so the graph shows what got in the way.
-    await repo.run(['fetch', '--quiet', remote, `+refs/heads/${branch}:refs/remotes/${remote}/${branch}`], { allowFail: true });
+    await runWithGithubSignIn((a) => repo.run(a, { allowFail: true }), ['fetch', '--quiet', remote, `+refs/heads/${branch}:refs/remotes/${remote}/${branch}`], remote);
     throw new Error(explainRefusal(r.stderr || r.stdout, { branch, label, remote, customisation, ownBranch }));
   }
   // Make sure the remote-tracking copy reflects the push (git usually does this itself).
