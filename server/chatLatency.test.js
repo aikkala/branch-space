@@ -290,3 +290,27 @@ test('in a real chat: the same system prompt on every turn, the task list once, 
   assert.doesNotMatch(fresh.input, /Unchanged since an earlier message/);
   assert.equal(systemOf(fresh), systemOf(first));
 });
+
+test('the context indicator: hidden before a reply, quiet below 65% of the limit, a warning past it', async () => {
+  const { contextView, detailRows, tokensShort, CONTEXT_WARN_AT } = await import('../web/src/chatStats.js');
+  assert.equal(contextView(null), null, 'nothing until the first reply has finished');
+  const quiet = contextView({ tokens: 84_321, limit: 200_000 });
+  assert.equal(quiet.text, 'Context 84k / 200k');
+  assert.equal(quiet.warn, false);
+  assert.match(quiet.title, /re-reads with every reply/);
+  assert.match(quiet.title, /slower and uses more of your usage limit; starting a new chat resets it/);
+  assert.equal(CONTEXT_WARN_AT, 0.65);
+  assert.equal(contextView({ tokens: 130_000, limit: 200_000 }).warn, true);
+  assert.equal(contextView({ tokens: 40_316, limit: 1_000_000 }).text, 'Context 40k / 1M');
+  assert.equal(tokensShort(1_500_000), '1.5M');
+  // The Details rows: timings and tokens, each explained in its hover text.
+  const rows = detailRows(replyStats(RESULT, { times: { at: 0, spawnedAt: 120, firstEventAt: 430, firstTextAt: 6400, endedAt: 8500 }, prepMs: { folder: 86 } }));
+  const by = Object.fromEntries(rows.map((r) => [r.label, r]));
+  assert.equal(by['Claude started'].value, 'after 0.12 s');
+  assert.match(by['Claude started'].title, /folder 86 ms/);
+  assert.equal(by['First words'].value, 'after 6.4 s');
+  assert.equal(by['Tokens read'].value, '145,984 from cache · 5,880 new · 10 uncached');
+  assert.equal(by.Context.value, '40,316 of 1,000,000');
+  assert.ok(rows.every((r) => r.title));
+  assert.deepEqual(detailRows(null), []);
+});

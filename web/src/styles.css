@@ -146,6 +146,7 @@
   --c-browser-bg: #ffffff; /* the web page shown beside the consoles */
   --c-field-bg: rgba(0, 0, 0, 0.3); /* behind the boxes one types into: the chat's, a job's answer line and the Console's */
   --c-send-key: #8a92b0; /* "⇧Enter sends · Enter newline" by a box where a message to Claude is typed */
+  --c-context-warn: var(--c-warning); /* the chat's context size once it is long (ChatPanel.jsx: ContextSize) */
   --c-slot-offer: #fcd34d; /* a free slot's chip in the Console when a waiting job could move there */
   --c-kbd-bg: rgba(255, 255, 255, 0.08); /* a key drawn as a key (<kbd>) */
   --c-kbd-border: rgba(255, 255, 255, 0.28);
@@ -1775,6 +1776,13 @@ button.link:hover { background: none; }
 @media (prefers-reduced-motion: reduce) { .thinking-word { animation: none; } }
 .msg.claude.during-build { border-left-style: dashed; }
 .msg-during-build { display: block; font-size: 11px; opacity: 0.7; margin-bottom: 3px; white-space: normal; }
+/* A reply's numbers, folded away under "Details" (ChatPanel.jsx: ReplyDetails): small, for the curious. */
+.msg-details { margin-top: 4px; font-size: 11px; color: var(--muted); }
+.msg-details > summary { cursor: pointer; width: fit-content; opacity: 0.75; }
+.msg-details > summary:hover { opacity: 1; }
+.msg-details dl { display: grid; grid-template-columns: max-content 1fr; gap: 1px 10px; margin: 4px 0 0; }
+.msg-details dt { opacity: 0.8; }
+.msg-details dd { margin: 0; overflow-wrap: anywhere; }
 .msg-auto-reply { display: block; font-size: 11px; opacity: 0.7; margin-bottom: 3px; white-space: normal; font-style: italic; }
 .msg code { font-size: 12.5px; color: var(--c-default); }
 /* Claude's replies, formatted from Markdown. */
@@ -1868,19 +1876,26 @@ button.link:hover { background: none; }
    the row of the box's buttons (flat keys). Hidden on touch screens without a keyboard, where the button sends. */
 .send-key-hint { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; line-height: 1.4; color: var(--c-send-key); }
 .send-key-hint kbd { display: inline-block; padding: 0 3px; font: inherit; line-height: 1.3; color: inherit; background: none; border: 1px solid var(--c-kbd-border); border-radius: 3px; }
-.chat-actions .send-key-hint { margin-left: auto; align-self: center; }
-.chat-actions .send-key-hint + button[type="submit"] { margin-left: 0; }
-/* Too narrow for the hint beside the buttons (the built-in chat is 380px to 560px, so always): it takes a small row of its own above them rather than squeezing them. */
+/* The hint shares a quiet spot with the chat's context size (ChatPanel.jsx: ContextSize), beside the buttons. */
+.chat-actions .chat-input-meta { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 0 1 auto; margin-left: auto; align-self: center; }
+.chat-actions .chat-input-meta + button[type="submit"] { margin-left: 0; }
+/* Too narrow for them beside the buttons (the built-in chat is 380px to 560px, so always): a small row of its own above them
+   rather than squeezing them, the context size on the left and the hint on the right. */
 @container (max-width: 620px) {
   .chat-actions { flex-wrap: wrap; }
-  .chat-actions .send-key-hint { order: -1; flex: 1 0 100%; margin: 0 0 -2px; text-align: right; }
+  .chat-actions .chat-input-meta { order: -1; flex: 1 0 100%; margin: 0 0 -2px; justify-content: flex-end; }
 }
+/* The chat's context size: quiet, in the warning colour (with "Start a new chat") once it is long. */
+.chat-context { margin-right: auto; font-size: 11px; line-height: 1.4; color: var(--c-send-key); white-space: nowrap; }
+.chat-context.warn { color: var(--c-context-warn); }
+.chat-context button.link { font-size: 11px; padding: 0; color: inherit; text-decoration: underline; }
 .question-buttons .send-key-hint, .msg-task-buttons .send-key-hint { align-self: center; }
 .question-buttons .send-key-hint { margin-right: auto; }
 .msg-task-buttons .send-key-hint { margin-left: auto; }
 .report-input-buttons .send-key-hint { margin: 0 auto 0 0; align-self: center; }
 @media (hover: none) and (pointer: coarse) {
   .send-key-hint { display: none; }
+  .chat-input-meta:not(:has(.chat-context)) { display: none; }
   .md-footer:has(> .send-key-hint:only-child) { display: none; }
 }
 /* Under a task Claude added from the chat: start it now, see the task list. */
@@ -3859,6 +3874,7 @@ button.cs-review-button { margin-top: 6px; }
   --c-browser-bg: #ffffff;
   --c-field-bg: #ffffff;
   --c-send-key: var(--c-grey);
+  --c-context-warn: var(--c-warning);
   --c-slot-offer: #8f5706;
   --c-kbd-bg: rgba(var(--c-ink-rgb), 0.072);
   --c-kbd-border: rgba(var(--c-ink-rgb), 0.35);
