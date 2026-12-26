@@ -99,7 +99,8 @@ Branch Space only answers requests that carry the random token in `~/.branch-spa
 other accounts on the computer can't use it. The address `branch-space` prints ends in `?token=…`, and the browser keeps
 the token in a cookie once that address is opened. `--background` prints the same kind of address. A browser that
 doesn't have the token yet shows a login page with a short code: type it into Settings → App → Log in another device
-on a browser that has it and approve it (or scan a QR code from there, or paste the token; see [On a phone](#on-a-phone)). For `curl` and scripts, send
+on a browser that has it and approve it, or approve it in the terminal with `branch-space --approve <code>` (or scan a QR
+code from a logged-in browser, or paste the token; see [On a phone](#on-a-phone)). For `curl` and scripts, send
 `Authorization: Bearer $(cat ~/.branch-space/token)`. See [Security](security.md#the-login-token).
 
 ## In the background and at login
@@ -158,9 +159,19 @@ The phone's page asks you to log in once. The easiest way: it shows a short code
 that is logged in already, open Settings → App → **Log in another device**, type that code, check which browser asked
 ("Chrome on Android, from …") and press **Approve**. The phone's page then opens by itself. This works on any address the
 phone reaches, with no public address set. Approve only a code you see on your own phone. The code is good for 5
-minutes; the phone's page gets a new one by itself. Or press **Or show a QR code** there and scan it with the phone (or
-copy or share the link): it logs in one browser, once, within 5 minutes, and needs the public address when the page is at
-`localhost`. Or paste the token from `~/.branch-space/token`, or the whole address
+minutes; the phone's page gets a new one by itself.
+
+**No browser is logged in yet** (a fresh install on a headless machine reached over SSH, where the phone is the first
+device): run `branch-space --approve K7QF-2MX` on that machine, with the code the phone's page shows (the login page
+prints the command with its code filled in). It says which browser asked ("Chrome on Android, from …") and asks
+`Approve? [y/N]`; the default is no, and answering no denies the request. Where nobody can answer (no terminal, for
+example in a script) it approves nothing unless you add `--yes`. The code may be typed any way (`k7qf2mx`, `K7QF 2MX`).
+It needs the Branch Space that is running (`--port <n>` if it is not on 3001 or the next ports, `--home <folder>` for a
+test copy) and exits with 0 only when the device was approved. Unknown or expired code: the phone's page makes a new one
+by itself, so use the code it shows now.
+
+Or, from a logged-in browser, press **Or show a QR code** in Settings and scan it with the phone (or copy or share the
+link): it logs in one browser, once, within 5 minutes, and needs the public address when the page is at `localhost`. Or paste the token from `~/.branch-space/token`, or the whole address
 `branch-space` printed. The phone then stays logged in as long as you use it at least once every 400 days. Once the page
 opens on your phone, **Add to Home Screen** gives it an icon. On Android it opens full-screen only over `https://`.
 

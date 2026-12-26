@@ -5,6 +5,7 @@
 //   branch-space <folder|url>    open that project straight away
 //   branch-space --background    the same, without keeping the terminal open (see server/background.js)
 //   branch-space --stop          end the running one
+//   branch-space --approve <code>  approve a device's login code from the terminal (see server/approveDevice.js)
 //   branch-space --uninstall     remove Branch Space from the computer (see server/uninstall.js)
 //
 // It runs the Branch Space server (server/index.js) as a child process. One server keeps several projects open at
@@ -24,6 +25,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { inspectFolder, rememberProject, STATE_DIR } from '../server/projects.js';
 import { homeOption, isTestCopy, runningHome, sameHome, TEST_COPY_NOTE } from '../server/home.js';
+import { approveDevice } from '../server/approveDevice.js';
 import { askInTerminal, startApart, startedText, stopHint, stopRunning } from '../server/background.js';
 import { alreadyRunning, findRunning, hello, noteRunning, PORT_SPAN, STARTING_NOTE, tokenHeaders, urlFor } from '../server/running.js';
 import { ensureToken, withToken } from '../server/loginToken.js';
@@ -69,12 +71,18 @@ Options:
   --stop         Stop the Branch Space that is running, however it was started. If Claude is working or commands are
                  running, it asks first. With --home <folder> it stops that test copy, and only that one; without it,
                  never a test copy.
+  --approve <code>
+                 Log in a device (a phone, say) by the code its login page shows, when no browser is logged in yet
+                 (for example over SSH). Says which browser asked and asks "Approve?" (no is the default; with
+                 nobody to answer, nothing is approved unless you add --yes). The code may be typed any way:
+                 k7qf2mx, "K7QF 2MX". Needs the same access as reading ~/.branch-space/token.
+  --yes          With --approve: approve without asking
   --uninstall    Remove Branch Space from this computer: first lists what goes and what stays and asks, then turns
                  off starting at login, stops it, has your projects forget Claude's worktrees, removes the
                  branch-space command and deletes ~/.branch-space (chats, task records, logs). Your projects and
                  their branches stay. With --home <folder> it removes only that test copy.
   --force        With --stop or --uninstall: don't ask, also when that interrupts Claude or a command
-  --port <n>     Port to use (default 3001, or the next free one); with --stop: stop only the one on this port
+  --port <n>     Port to use (default 3001, or the next free one); with --stop or --approve: only the one on this port
   --no-open      Don't open the browser
   --home <folder>
                  Run a separate test copy of Branch Space that keeps everything it saves in <folder> instead of
@@ -112,6 +120,9 @@ let openBrowser = process.env.BRANCH_SPACE_NO_OPEN !== '1';
 let background = false; // --background
 let stop = false; // --stop
 let uninstall = false; // --uninstall
+let approve = false; // --approve <code>
+let yes = false; // --yes
+const codeParts = []; // what was typed for the code: "K7QF 2MX" arrives as two words
 let force = false; // --force
 let selfHost = false; // --self-host: scripts/self-host.sh passes its own --background and --stop on to this command
 // How this run was started when nobody watches it: 'background' (by --background) or 'login' (see loginStart.js).
@@ -139,6 +150,14 @@ for (let i = 0; i < argv.length; i++) {
     stop = true;
   } else if (a === '--uninstall') {
     uninstall = true;
+  } else if (a === '--approve') {
+    approve = true;
+    if (argv[i + 1] != null && !argv[i + 1].startsWith('-')) codeParts.push(argv[++i]);
+  } else if (a.startsWith('--approve=')) {
+    approve = true;
+    codeParts.push(a.slice(10));
+  } else if (a === '--yes') {
+    yes = true;
   } else if (a === '--force') {
     force = true;
   } else if (a === '--self-host') {
@@ -156,6 +175,8 @@ for (let i = 0; i < argv.length; i++) {
   } else if (a.startsWith('-')) {
     console.error(`Unknown option ${a}\n\n${HELP}`);
     process.exit(2);
+  } else if (approve) {
+    codeParts.push(a);
   } else {
     project = a;
   }
@@ -164,8 +185,16 @@ if (!Number.isInteger(preferredPort) || preferredPort <= 0) {
   console.error('--port needs a port number');
   process.exit(2);
 }
-if ([background, stop, uninstall].filter(Boolean).length > 1 || (force && !stop && !uninstall)) {
-  console.error(force && !stop && !uninstall ? '--force only goes with --stop or --uninstall' : 'Use only one of --background, --stop and --uninstall');
+if ([background, stop, uninstall, approve].filter(Boolean).length > 1 || (force && !stop && !uninstall)) {
+  console.error(force && !stop && !uninstall ? '--force only goes with --stop or --uninstall' : 'Use only one of --background, --stop, --approve and --uninstall');
+  process.exit(2);
+}
+if (yes && !approve) {
+  console.error('--yes only goes with --approve');
+  process.exit(2);
+}
+if (approve && (project || !codeParts.length)) {
+  console.error(project ? `--approve takes the code the device shows, not a project (${project}).` : "--approve needs the code the device's login page shows, for example: branch-space --approve K7QF-2MX");
   process.exit(2);
 }
 
@@ -177,6 +206,12 @@ if (uninstall) {
   const { uninstall: removeBranchSpace } = await import('../server/uninstall.js');
   process.exit(await removeBranchSpace({
     home: STATE_DIR, port: preferredPort, onlyPort: portGiven, force, ask: process.stdin.isTTY ? askInTerminal : null,
+  }));
+}
+
+if (approve) {
+  process.exit(await approveDevice({
+    home: STATE_DIR, port: preferredPort, onlyPort: portGiven, code: codeParts.join(''), yes, ask: process.stdin.isTTY ? askInTerminal : null,
   }));
 }
 

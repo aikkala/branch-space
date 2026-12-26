@@ -265,7 +265,7 @@ export function loginPage({ file, wrong = false, used = false }) {
   <section class="pair" id="pair" hidden>
     <h2>Log in with this code</h2>
     <p class="pair-code" id="pair-code" aria-label="Login code">…</p>
-    <p>On a browser that's already logged in, open Settings → App → Log in another device and enter this code.</p>
+    <p>On a browser that's already logged in, open Settings → App → Log in another device and enter this code. Or on the computer Branch Space runs on, run <code id="pair-cli">branch-space --approve &lt;the code&gt;</code></p>
     <p class="pair-state" id="pair-state" role="status">Getting a code…</p>
   </section>
   <p id="ways">Any one of these:</p>
@@ -305,6 +305,7 @@ export function loginPage({ file, wrong = false, used = false }) {
   const pair = document.getElementById('pair');
   const codeEl = document.getElementById('pair-code');
   const stateEl = document.getElementById('pair-state');
+  const cliEl = document.getElementById('pair-cli');
   pair.hidden = false;
   document.getElementById('ways').textContent = 'Or:';
   let ready = false;
@@ -327,6 +328,7 @@ export function loginPage({ file, wrong = false, used = false }) {
       req = { id: s.id, until: Date.now() + s.ms, note };
       note = '';
       codeEl.textContent = s.code;
+      cliEl.textContent = 'branch-space --approve ' + s.code;
       codeEl.classList.remove('old');
       show();
     } catch (e) {

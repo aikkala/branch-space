@@ -22,7 +22,7 @@ symbols:
     notes: Without the token only /api/hello, the login, starting and polling a pairing request, the icons and the home-screen manifest are answered. One-time codes are random, used once, kept only in memory, and never the token.
     fingerprint: 5c298201
   loginPage:
-    description: "The page a browser without the token gets: says why a token is needed, then shows a pairing code large (\"Log in with this code\", to enter in Settings → App → Log in another device on a logged-in browser), which it asks for, polls, renews when it runs out while the tab is shown, and leaves for the app once approved. Under \"Or:\" the other ways (the QR code, the printed address, `cat` of the token file with a copy button), and it takes the token or the whole printed address, also without JavaScript; it checks first whether the cookie already works, as after a link from another site."
+    description: "The page a browser without the token gets: says why a token is needed, then shows a pairing code large (\"Log in with this code\", to enter in Settings → App → Log in another device on a logged-in browser, or approved on the computer with `branch-space --approve <code>`, shown with the code filled in), which it asks for, polls, renews when it runs out while the tab is shown, and leaves for the app once approved. Under \"Or:\" the other ways (the QR code, the printed address, `cat` of the token file with a copy button), and it takes the token or the whole printed address, also without JavaScript; it checks first whether the cookie already works, as after a link from another site."
     fingerprint: 1adb0dce
   withToken:
     description: "A page's address with the token in it, as the `branch-space` command prints it."
