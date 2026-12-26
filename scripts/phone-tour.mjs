@@ -399,12 +399,18 @@ export const SCREENS = [
   // The second sample PR (#6) from the demo's own branch: its dashed line, badge and Claude mark in the picture.
   { name: 'pr-line-picture', page: 'project', situation: 'The person looks at the picture and wants to tell which branch has an open PR on GitHub.', steps: [], wait: 1500, shows: ['css:svg g.pr-link'] },
   { name: 'pr-line-badge', page: 'project', situation: 'The person selected a branch that has an open PR on GitHub and wants to see how that PR stands.', steps: [branch('feature/farewell')], wait: 1500, shows: ['css:svg g.pr-link', 'feature/farewell'] },
+  // The sample PR #7's own row in the picture (from someone else's copy) tapped: its panel, with Claude's review and GitHub.
+  { name: 'fork-pr', page: 'project', situation: "Someone else proposed a change from their own copy on GitHub; the person tapped its row and wants to know what it is and how to look at it.", steps: [press('svg g.fork-head')], wait: 1000, shows: ['Look at it', 'Review with Claude', 'Details'] },
+  // The old branch left on GitHub (its ring on main's line, see TOUR_REMOTE_BRANCH) tapped: a branch only on the remote.
+  { name: 'remote-branch', page: 'project', situation: 'The person tapped a branch as it is on GitHub and wants to see how it compares with their branches here and what they can do with it.', steps: [press('svg g.remote-mark')], wait: 1500, shows: ['Work with it', 'Compared with your branches here'] },
   { name: 'pr-review', page: 'project', situation: 'Someone else proposed a change on GitHub; the person wants to understand it and decide whether to accept it.', steps: prReview(), wait: 3000, shows: ['What people said'] },
   // Claude's review tab: its findings with tick boxes and the "Fix these with Claude" box; and what people said.
   { name: 'pr-review-claude', page: 'project', situation: "The person reads Claude's review of someone else's proposed change, to decide what to ask for before accepting it.", steps: [...prReview(), tap("Claude's review")], wait: 3000, shows: ['Needs changes first'] },
   { name: 'pr-review-claude-end', page: 'project', situation: "Having read Claude's review, the person wants Claude to fix the problems it found, or to reply to the author.", steps: [...prReview(), tap("Claude's review"), scrollEnd], wait: 3000, shows: ['Fix these with Claude'] },
   { name: 'pr-review-said', page: 'project', situation: 'The person wants to read what other people said about a proposed change on GitHub.', steps: [...prReview(), tap('What people said')], wait: 3000, shows: ['Could the list live in a separate file'] },
   { name: 'chat', page: 'project', situation: 'The person wants to ask Claude something or talk an idea over, typing at the bottom.', steps: [tap('Chat')], shows: ['css:.chat-input textarea'], typing: CHAT_BOX },
+  // A reply's numbers, unfolded: how long it took and how many tokens it used (closed by default; for the curious).
+  { name: 'chat-reply-details', page: 'project', situation: 'The person wondered why a reply was slow and opened its Details to see how long each part took and how many tokens it used.', steps: [tap('Chat'), js(`const d = [...document.querySelectorAll('.msg-details')].at(-1); if (d) { d.open = true; d.scrollIntoView({ block: 'center' }); }`)], shows: ['Tokens read', 'Context 702k / 1M'] },
   { name: 'chat-top', page: 'project', situation: 'The person scrolled to the start of the chat to see how the conversation began.', steps: [tap('Chat'), scrollTop], shows: ['Can you add a farewell function'] },
   { name: 'chat-middle', page: 'project', situation: 'The person is reading back through a longer chat with Claude.', steps: [tap('Chat'), js(`document.querySelectorAll('*').forEach((el) => { if (el.scrollHeight > el.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(el).overflowY)) el.scrollTop = el.scrollHeight / 2 - el.clientHeight / 2; })`)], shows: ['css:.chat-input'] },
   // "Earlier chats": "New chat" and the chat on show at the top, then the main line's set-aside chats, and further down
@@ -553,6 +559,8 @@ export const SCREENS = [
     typing: { input: 'css:.backdrop textarea', button: 'css:.backdrop .actions.keep-in-reach button' } },
   // Windows that only open (nothing is changed until a button in them is pressed).
   { name: 'commit', page: 'project', situation: 'The person tapped a dot in the picture and wants to see what that step changed.', steps: [press('svg circle.commit')], shows: ['What it changed'] },
+  // The same commit panel scrolled to its end: marking a release and rolling a branch back to this commit.
+  { name: 'commit-end', page: 'project', situation: 'The person looks at an older commit and wants to mark it as a release or roll a branch back to it.', steps: [press('svg circle.commit'), scrollEnd], wait: 800, shows: ['Mark as release', 'Go back to this point'] },
   // The commands that ran on a version: its "▶ 3" badge tapped (the sample data runs several on main's newest one).
   { name: 'commit-runs', page: 'project', situation: 'The person wants to see which jobs ran on this version of the project.', steps: [press('svg g.runs-badge')], shows: ['Jobs that ran on this commit'] },
   // The same on feature/farewell's newest version: two jobs, "Unit tests" with two runs there (and three on main, which it
@@ -741,6 +749,8 @@ esac
 
 /** The made-up GitHub PR's number, branch and the project's name on GitHub. */
 export const TOUR_PR = { number: 7, branch: 'ada/more-languages', owner: 'ada', github: 'demo/demo' };
+/** A branch only on the stand-in GitHub (at main's next-to-newest commit, so already in main), see githubStandIn. */
+const TOUR_REMOTE_BRANCH = 'feature/old-hello';
 /** The second made-up PR: from the demo's own branch feature/farewell, so the picture draws its dashed PR line and badge. */
 export const TOUR_OWN_PR = { number: 6, branch: 'feature/farewell' };
 
@@ -768,6 +778,10 @@ function githubStandIn({ demoPath, root, binDir, env }) {
   fs.rmSync(work, { recursive: true, force: true });
   git(demoPath, 'remote', 'add', 'origin', `https://github.com/${TOUR_PR.github}.git`);
   git(demoPath, 'config', `url.${bare}.insteadOf`, `https://github.com/${TOUR_PR.github}.git`);
+  // An old branch left on GitHub after it went into main (TOUR_REMOTE_BRANCH), downloaded here: its ring on main's line
+  // opens the panel of a branch that is only on the remote (the "remote-branch" screen).
+  git(demoPath, 'push', '-q', bare, `main~1:refs/heads/${TOUR_REMOTE_BRANCH}`);
+  git(demoPath, 'fetch', '-q', 'origin');
   const url = `https://github.com/${TOUR_PR.github}/pull/${TOUR_PR.number}`;
   const when = (hoursAgo) => new Date(Date.now() - hoursAgo * 3600000).toISOString();
   const pr = {
@@ -1077,10 +1091,19 @@ function seedProject(dataDir) {
     { role: 'task', taskId: '6', title: 'Greeting card page from the sketch', prompt: 'Add a greeting card page laid out like the attached sketch.', base: 'main', attachments: [TOUR_FILES.sketch, TOUR_FILES.notes], filesOff: [TOUR_FILES.notes.id], text: 'Added the task "Greeting card page from the sketch" to the task list', branch: 'main', at: at(26) },
     { role: 'claude', text: 'Here is a longer answer with a table, to see how wide content fits:\n\n| File | What changed | Lines |\n| --- | --- | --- |\n| greet.js | The greeting itself, made warmer for people coming back | 12 |\n| farewell.js | New | 3 |\n\nAnd a long word: `averyveryveryverylongfunctionnamethatdoesnotbreakanywhere_on_a_phone_screen()`.', branch: 'main', at: at(28) },
   ];
+  // The latest reply's numbers (folded under "Details") and the chat's context size, long enough for the warning and
+  // "Start a new chat" by the message box (see server/chatStats.js).
+  const last = messages.findLast((m) => m.role === 'claude');
+  last.stats = {
+    at: last.at - 14200, spawnMs: 120, firstEventMs: 430, firstTextMs: 6400, totalMs: 14200, prepMs: { folder: 86, branches: 3, resolve: 2 },
+    inputTokens: 10, cacheReadTokens: 1_910_400, cacheWriteTokens: 5880, outputTokens: 728, durationMs: 13900, apiMs: 12800,
+    costUsd: 1.2731, steps: 3, model: 'claude-opus-5-5', contextTokens: 702_300, contextLimit: 1_000_000, resumed: true,
+  };
   const chat = {
     // No folder: a chat's folder is its own scratch copy, which the app clears before Claude replies there.
     id: 'tour-chat-main', branch: 'main', status: 'idle', sessionId: null, folder: null, fromBuild: false, buildUnavailable: false,
     messages, activity: null, error: null, defaultBranch: 'main', sideTurn: false, sideSessionId: null, sideFolder: null,
+    context: { tokens: last.stats.contextTokens, limit: last.stats.contextLimit, model: last.stats.model, at: last.stats.at },
   };
   // Enough set-aside chats ("closed" in the code) that the list of earlier chats has to scroll: some with the short
   // topic title Claude writes for a chat (see server/chatTopic.js), some without one yet, which show the first thing

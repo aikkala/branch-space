@@ -34,8 +34,8 @@ symbols:
     description: What shows that the running test copy isn't sealed off (another folder than the tour's own, the person's own Branch Space folder, not a test copy, or other projects open); the tour stops on any of them.
     fingerprint: 8ada16f9
   githubStandIn:
-    description: Gives the demo a stand-in GitHub (a local folder with the main line and the first sample PR's code, plus sample PRs from the demo's own branches) and writes the answers the gh stand-in gives, so the PRs list, the PR lines in the picture and the PR review window have something to show.
-    fingerprint: a189b08a
+    description: Gives the demo a stand-in GitHub (a local folder with the main line and the first sample PR's code, plus sample PRs from the demo's own branches and an old branch left only on GitHub) and writes the answers the gh stand-in gives, so the PRs list, the PR lines in the picture and the PR review window have something to show.
+    fingerprint: af396674
   seedPrReview:
     description: Writes Claude's made-up finished review of the sample PR where the app keeps its own, so the review tab and the fix box can be screenshotted.
     fingerprint: e9a3f342

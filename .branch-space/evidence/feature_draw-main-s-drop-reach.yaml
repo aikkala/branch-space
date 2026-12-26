@@ -1,0 +1,14 @@
+done:
+  - The drop area past main's newest commit is solid, in main's colour, faint, sharing the PR stub's CSS variables (no dashes)
+  - It stays visible zoomed out, still lights up with a glow when a drag is over it, and the hit area is unchanged
+  - --c-main-reach is gone and the CSS comments say both share one style
+  - Lint, build and tests pass
+claims:
+  - claim: .main-reach .core now uses the PR stub's look (colour, width scale, opacity variable, solid) with a reach-specific opacity multiplier
+    done: [1, 2, 3]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: command, what: Old dashed rule and variable are gone, command: "! grep -n 'c-main-reach\\|stroke-dasharray: 6 7' web/src/styles.css" }
+      - { kind: command, what: Lint, command: npm run lint }
+      - { kind: text, what: Build and tests, result: "npx vite build ok; npm test 2824 pass, 0 fail" }
+      - { kind: text, what: Screenshots, result: "Not taken: a drag needs a live project; the change is CSS only and not visually verified." }

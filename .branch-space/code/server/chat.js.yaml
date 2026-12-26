@@ -12,7 +12,7 @@ symbols:
     fingerprint: 41c2546f
   cutShortNote:
     description: The note Claude gets on its next message when a block of its last reply probably ended early at a longer fence inside it, asking it to send the block again with an outer fence longer than any fence inside it.
-    fingerprint: bd3db831
+    fingerprint: 4f9d7bab
   Chats.carryConversation:
     description: Before a chat message continues an earlier Claude conversation (the one that built the branch, or the chat's own) on an account other than the one it was on, copies it over from the old account's Claude folder, so Claude can pick it up there; the app log says what happened. If it can't be copied, the chat tells Claude the conversation afresh, as before.
     fingerprint: 72efa0bc
@@ -55,7 +55,7 @@ symbols:
     fingerprint: ed3f561d
   Chats.send:
     notes: "The first message continues the Claude session that built the branch when there is one, so Claude remembers the work; if that can't be picked up, recent messages are repeated to it instead. While Claude is still building the branch, the message goes to the side chat instead (see Chats.sendDuringBuild); what was said there is given to the first message after the work finished, and marked as handed over. The GitHub issues and PRs the message mentions, and the open ones, are given to Claude with it (see Chats.issueNote). Files attached to a message are passed on to Claude, and a task Claude adds from the chat takes the conversation's files along (also to another open project's list, when Claude was asked to put it there). An issue for Branch Space Claude writes becomes its own message, to check and send, and so does an issue it drafts for the project's own code or for another open project the person named (only taken out when this project is on GitHub or other projects are open). While the work is paused on a question, Claude is told so and that the person's messages are not the answer. Writing a new message skips commands still waiting for approval. Jobs running or ended don't hold the chat up: with each message Claude is told every job of this chat, its command, how it stands (still running, finished OK, failed with its exit code, stopped) and the end of its output as of now, more of it for one running or new to it, and where its whole output is saved, which it may read (see jobsNote in chatJobs.js; the person's message keeps a note of which were still running, so the chat can say so under it). Claude is also woken up by itself when commands the person approved finish quickly or files it had made are finished (see Chats.replyByItself); a message of the person's on its way takes the place of that reply. On a branch other than the main line, it is also told how the Claude job on the branch stands (running, finished, stopped, failed; whether it already gave its final result while its process stays open, a pending wakeup or timer, background commands still running, a compact end of its log) and the log's path, which it may read, and its instructions say to look there first when asked why the job is stuck or what it does (see Chats.buildJobContext and jobLogNote.js); the side chat while Claude builds is told the same. It is also told the shared Console's tabs: each job there with its runs, the branch and version each ran on, how it went and where its whole output is saved, so it can compare a run before a fix with one after (see consoleNote in consoleTabs.js). While Claude replies, the chat is marked as thinking (the page shows changing thinking words), with a plain sentence about the step (such as \"Reading Settings.jsx\") while a tool is in use and thinking again once that step finishes. A message may also ask about Console runs (\"Ask Claude\" on a job's tab): each run's chip is kept on the message and Claude gets a note about it (see Chats.runAsks and runAsk.js); a message with only a chip is sent too."
-    fingerprint: 2fb6895d
+    fingerprint: f3e63ccd
   taskHowTo:
     description: >
       Tells Claude how to put a task on the task list from the chat, by writing a task block in its reply that the app takes out and adds. When Settings lets Claude choose a model for each task, it also says how to suggest one in the block (see taskModelHowTo). When other projects are open, it also says how to put a task on one of their lists (see otherProjectHowTo). It also says how to link the task to the project's own GitHub issue it comes from (see issueLineHowTo), how to have it built right on the chat's own branch (see branchLineHowTo) and how to change a task still waiting on the list (see taskEditHowTo). It also says that the files attached in the chat go along with every task added from it, also one sent to another project, so Claude says which go along.
@@ -98,9 +98,9 @@ symbols:
     description: "The one line Claude is told about its folder in a turn: that the branch moved from one commit to another since its last reply (with how many commits, or that its history was rewritten), so files read before may have changed; or that its folder couldn't be updated, why, and where the up-to-date code can be read. Empty when there is nothing to say."
     fingerprint: d70c2f68
   taskListNote:
-    description: >
-      What Claude in the chat is told about this project's task list with every message: the tasks still waiting, with their numbers and descriptions, which it may change or remove, saved drafts, which it may remove, and the latest started or finished ones (or ones Claude only suggested, waiting for the person to accept them), which it may not; each says which GitHub issues it is linked to, and a waiting task built right on a branch says it continues that branch. A description is cut at 2,000 characters; the note then says so, with the task's number and the path of the project's tasks.json (given by the caller), where the full text is.
-    fingerprint: 1f0c168e
+    description: "What Claude in the chat is told about this project's task list in full: the tasks still waiting, with their numbers and descriptions, which it may change or remove, saved drafts, which it may remove, and the latest started or finished ones (or ones Claude only suggested, waiting for the person to accept them), which it may not; each says which GitHub issues it is linked to, and a waiting task built right on a branch says it continues that branch. A description is cut at 2,000 characters; the note then says so, with the task's number and the path of the project's tasks.json (given by the caller), where the full text is."
+    notes: "Sent the first time in a conversation; later turns get only what changed, see taskListTurn."
+    fingerprint: 70f9acf3
   discussedHowTo:
     description: >
       Tells Claude it may add a "Discussed:" line to a task block, one or two plain sentences on what was talked about that led to the task. It is never part of the task; it is kept for the handoff note that starts the chat on the task's branch.
@@ -142,23 +142,24 @@ symbols:
     description: Takes the task blocks Claude wrote out of its reply, with each one's title and description, the other project it is for when Claude named one next to the title, and the model Claude suggested where allowed (see taskBlock).
     fingerprint: 6a4b4b19
   Chats.turn:
-    description: "One turn of Claude in a branch's chat: the person's message, or a reply Claude gives by itself after quick commands or files it had made finished. It tells Claude everything a message does (the Claude job on a branch other than the main line and the end of its log, with the log's folder readable, see buildJobContext; jobs, Console tabs, the project's queue, the project's other branches a command can run on, how much of the computer's memory, CPU and graphics card is free, what came of its requests to stop, close or take a job off the queue, the files it had made, tasks, issues and PRs, attachments, and the handoff note the chat may have started with), marks the jobs it was told as told (remembering which job is \"Job 2\" for its reply), and continues the right Claude session. Before Claude starts, the folder it reads in is got ready (see Chats.prepareFolder), and Claude is told once when the branch moved since its last reply, or that its folder is behind the branch (see folderNews). The Console runs the message asks about each get a note saying whether that folder holds the code the run used (see Chats.askedNotes)."
-    notes: "A reply by itself adds no message of the person's, leaves commands still waiting for approval as they are, is marked on Claude's message, and gives way when the person's message came first, Claude is already replying or is building the branch. The commit the folder was at is kept with the chat (seenSha) for the next reply to compare with; after the reply only the chat's own copy is removed again."
-    fingerprint: "63768901"
+    description: "One turn of Claude in a branch's chat: the person's message, or a reply Claude gives by itself after quick commands or files it had made finished. It tells Claude everything a message does (the Claude job on a branch other than the main line and the end of its log, with the log's folder readable, see buildJobContext; jobs, Console tabs, the project's queue, the project's other branches a command can run on, how much of the computer's memory, CPU and graphics card is free, what came of its requests to stop, close or take a job off the queue, the files it had made, tasks, issues and PRs, attachments, and the handoff note the chat may have started with), marks the jobs it was told as told (remembering which job is \"Job 2\" for its reply), and continues the right Claude session. The system prompt is the same in every turn (see chatSystemPrompt); what changes goes with the message, and the parts that repeat (task list, open issues and PRs, other branches, chatStandingSections) only when this conversation wasn't told them yet or they changed (see chatTold.js). The independent reads before Claude starts run at the same time, each timed for the reply's stats (see chatStats.js). Before Claude starts, the folder it reads in is got ready (see Chats.prepareFolder), and Claude is told once when the branch moved since its last reply, or that its folder is behind the branch (see folderNews). The Console runs the message asks about each get a note saying whether that folder holds the code the run used (see Chats.askedNotes)."
+    notes: "A reply by itself adds no message of the person's, leaves commands still waiting for approval as they are, is marked on Claude's message, and gives way when the person's message came first, Claude is already replying or is building the branch. The commit the folder was at is kept with the chat (seenSha) for the next reply to compare with; so are what Claude was told (told, with its session; dropped after Claude Code compacted the conversation, and ignored past TOLD_UNTIL of the context) and the context size (context, shown by the message box). After the reply is shown only the chat's own copy is put away again (see Chats.putAwayFolder)."
+    fingerprint: e5263670
   Chats.prepareFolder:
     description: "The one place that gets the folder Claude reads in ready before each reply in a branch's chat, normal or by itself. When its HEAD isn't the branch's tip it is checked out afresh there (same path, so the Claude session can still be resumed), but only when it is the chat's own scratch copy: the project folder itself, a folder a Claude job is working in or a command or terminal runs in, and one with changes of its own are left as they are."
-    fingerprint: 1ae57517
+    notes: "Waits first for the copy of an earlier reply still being put away (see Chats.putAwayFolder)."
+    fingerprint: afc8c308
   Chats.folderNewsFor:
     description: "Works out what Claude is told about its folder in a turn: that the branch moved since its last reply (and by how many commits), or, for a folder left behind, that it is stale, pointing Claude to the project folder (made readable) when that has the branch checked out."
     fingerprint: 923d5fc6
   Chats.sendDuringBuild:
     description: "A message while Claude is still building the branch goes to a separate, read-only Claude conversation, never to the builder, which can't be resumed while it runs. It is also told how the builder's job stands and the end of its log (whether it already gave its final result but stays open, a pending wakeup; the log's folder readable, see buildJobContext), every job of the chat, the Console's tabs and the project's queue, with the end of their output (see jobsNote, consoleNote and queueNote), and how much of the computer's memory, CPU and graphics card is free (see Chats.resourcesNote). That Claude only reads the builder's folder (the half-finished work, changes not committed yet included) from an empty folder of its own, is told the builder's latest steps, and can't run commands, so the work is never stopped, slowed or changed; it can only set one up to run once the work has finished. A Console run the message asks about gets its note too, saying the helper reads the builder's folder, not the run's code."
     notes: Its messages are marked as said during the build and stay in the chat. Later side messages continue the same side conversation until the build's own conversation takes over.
-    fingerprint: "0970a1f0"
+    fingerprint: "bfee3c92"
   Chats.replyParts:
     description: "Takes what the app acts on out of Claude's reply in the chat (tasks to add or change, issues to check and send, files to make for the person, commands set up to run later and, outside the side chat, commands and jobs to run, marked as coming from the same reply, and requests to stop, close, remove or take a job off the queue, told apart from jobs to run by the first line of their job block) and makes their chat messages. Commands asked for in a reply Claude gave by itself are marked so (see Chats.quickJob)."
     notes: All kinds of block are found in one pass over the reply (see takeBlocks in server/chatBlocks.js), so a block mentioned or quoted inside another one, such as a run block in a task's description, stays that block's text and is never acted on by itself. A message made from a block whose uneven code fences were repaired is marked repaired, so its card says to check where the block ends.
-    fingerprint: "3bbdc0e5"
+    fingerprint: "da8c4128"
   Chats.usesFolder:
     description: Whether Claude is replying in the chat in a checkout of the branch, which a new job there must wait for. The side chat held while Claude builds doesn't count, as it only reads the builder's folder.
     fingerprint: eef90831
@@ -174,7 +175,7 @@ symbols:
     fingerprint: 32d64255
   duringBuildPrompt:
     description: What the side chat is sent for each message, with how the work stands right now (the task, what the builder is doing, its latest steps, its commits so far and the files changed since, the task list, the GitHub issues and PRs the message mentions, the output so far of the chat's commands still running and the Console's tabs), the notes on the Console runs the message asks about, and the chat so far when its conversation is new.
-    fingerprint: 8cbe2633
+    fingerprint: b8ca9c0f
   sideTalkNote:
     description: Tells the Claude that built the branch, in the first chat message after it finished, what the person and the side chat said while it was still working.
     fingerprint: 99e0ef8c
@@ -455,8 +456,8 @@ symbols:
     description: How many queued commands are running, counted as work so the app doesn't restart under them and "everything is done" waits for them.
     fingerprint: f2e483ec
   Chats.issueNote:
-    description: What Claude in the chat is told about the project's GitHub issues and PRs with a message (see GithubOverview.issueNote), or nothing when that isn't set up or can't be found out, so the chat works as before.
-    fingerprint: "66172983"
+    description: "What Claude is told about the project's GitHub issues and PRs with a message, in full (see Chats.issueTurn), or nothing when that isn't set up or can't be found out, so the chat works as before."
+    fingerprint: 2c412ce7
   Chats.commandCount:
     description: "How many commands run right now: jobs of the chats and the Console, and those set up to run later whose folder is still being made ready. Counted as work, so the app doesn't restart under them."
     fingerprint: 9d2201a0
@@ -670,3 +671,28 @@ symbols:
   Chats.restoreJobAction:
     description: '"Do it after all": a request to stop, close, take off the queue or move a job, dropped when the person wrote a new message instead, waits for their yes again; refused for any request not in that state.'
     fingerprint: eaeaabd5
+  taskListTurn:
+    description: "The task list as Claude in the chat is told it in one turn: in full when the conversation hasn't been told it, nothing (an \"unchanged\" line instead) when no listed task changed, else only the new, changed and removed tasks (or the whole list when that is shorter), each saying whether it can still be changed (see taskEntry and taskListTold in chatTold.js)."
+    fingerprint: e1a0b106
+  taskEntry:
+    description: "One task as it stands, said on its own for the task list's changes: whether Claude may change or remove it, with a waiting task's description cut like the full list's."
+    fingerprint: 1ed11645
+  chatSystemPrompt:
+    description: "The chat's standing instructions: what the chat is for, how to add, change or remove tasks, write issues, run commands and jobs, set up a command for later and make files. It depends only on what stays put for a chat (its branch, where its commands run, the project's GitHub repository, the allowed sites), so it is the same in every turn and Claude Code's prompt cache holds from one reply to the next."
+    notes: "What can change between turns is told with the message instead: see chatStandingSections."
+    fingerprint: 143eea2a
+  chatStandingSections:
+    description: "What Claude in the chat is told with a message that can change between turns, kept out of the system prompt: the question the work is paused on, whether Claude is working on the branch, where and how its commands run (the project folder's branch right now, environment, toolchains, missing dependencies, the person's variables, imports), the other open projects, the models a task may suggest, the job-log rule and the project's other branches. Each is a section with a label, sent again only when it changed (see toldSections in chatTold.js)."
+    fingerprint: 911fe803
+  workingNote:
+    description: "The line that says whether Claude is working on the chat's branch right now, so a when-done block knows whether it can wait for the work."
+    fingerprint: 011342f7
+  Chats.issueTurn:
+    description: "The GitHub issues and PRs note for one turn: with the open lists left out when this conversation was told them already, and the full text for a conversation told afresh (see GithubOverview.chatIssueNote)."
+    fingerprint: 378d7b3f
+  Chats.putAwayFolder:
+    description: "Removes the chat's own copy of the branch after a reply, once the reply is shown; a next message waits for that before making the copy again (see Chats.prepareFolder)."
+    fingerprint: dc16e9a6
+  Chats.run:
+    description: "Runs one `claude -p` turn of the chat and follows its stream: the step Claude is on, its session, the model that answered and its final result. When it ends, the reply carries its stats: the times from the person's message to Claude starting, its first event, its first text and the end, with the preparation by part, and the result's tokens, duration and cost (see replyStats in chatStats.js)."
+    fingerprint: 1e15ecff

@@ -80,7 +80,7 @@ test('the note lists the open issues and says when they could not be read', () =
   assert.match(note, /Issue #1: Title 1/);
   assert.match(note, /Issue #99 couldn't be read: GitHub has no issue/);
   assert.match(note, /- #1: First\n- #2: Second/);
-  assert.match(issuesNote({ github: GH }), /There are no open issues/);
+  assert.equal(issuesNote({ github: GH }), "(This project's GitHub issues (acme/shop): none open.)\n", 'no open issue and none mentioned: one line');
   const many = Array.from({ length: 200 }, (_, i) => ({ number: i + 1, title: `T${i + 1}` }));
   assert.match(issuesNote({ github: GH, open: many }), /newest 60 of 200/);
   assert.match(issuesNote({ github: GH, error: 'GitHub doesn\'t know who you are yet.' }), /couldn't: GitHub doesn't know who you are/);

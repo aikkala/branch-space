@@ -12,7 +12,8 @@ symbols:
     fingerprint: 2fd69054
   laterHowTo:
     description: "Tells Claude how to set up a command for later, only when the person asks, what each kind of waiting means (work: Claude's task on the branch; command: the latest command of the chat; job: the latest job asked for in it, however long it waits in the queue; everything), and that the command must work on its own because it runs without Claude or anybody at the computer."
-    fingerprint: 0af1810a
+    notes: "Without a working state it says each message tells whether Claude is working, which keeps the chat's system prompt the same from turn to turn."
+    fingerprint: c0a0235e
   laterLive:
     description: >
       Whether a queued command can still change (waiting for approval, waiting for its work, or running).

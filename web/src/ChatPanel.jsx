@@ -35,6 +35,7 @@ import { useModelOptions } from './ModelPick.jsx';
 import { chatTaskModel } from './taskModel.js';
 import { TASKS_HINT, chatIntroLine } from './chatIntro.js';
 import { taskWhereWords } from './taskStart.js';
+import { contextView, detailRows } from './chatStats.js';
 
 const STARTERS = [
   'What would you improve first in this project?',
@@ -874,6 +875,7 @@ function ChatPanelBody({ open, branch, chats, archive = [], chatSettings = null,
                     </span>
                   )}
                   {m.role === 'claude' ? <Markdown text={m.text} /> : m.text}
+                  {m.role === 'claude' && m.stats && <ReplyDetails stats={m.stats} />}
                   <AttachedFiles attachments={m.attachments} className="msg-attached" />
                   <AskedRuns runs={m.runs} onShow={onShowConsole ? (tab, job) => onShowConsole(tab, job) : null} />
                 </div>
@@ -952,7 +954,11 @@ function ChatPanelBody({ open, branch, chats, archive = [], chatSettings = null,
             </button>
             <AttachButton onFiles={attach.add} />
           </span>
-          <SendKeyHint />
+          {/* (The context size and the send keys share one quiet spot: beside the buttons, or a small row above them.) */}
+          <span className="chat-input-meta">
+            <ContextSize context={chat?.context} disabled={thinking} onNewChat={() => onClear(current)} />
+            <SendKeyHint />
+          </span>
           <button type="submit" className="primary chat-send" disabled={thinking || sending || attach.busy || (!text.trim() && !attach.ready.length && !asks.length)} title="Send the message to Claude (Shift+Enter)">
             {sending ? 'Sending…' : attach.busy ? 'Attaching…' : 'Send'}
           </button>
@@ -1056,5 +1062,51 @@ function ChatTaskButtons({ state, task = null, suggested = null, starting, onSta
         {onShowTasks && <button className="msg-build" onClick={onShowTasks}>Show the task list</button>}
       </div>
     </>
+  );
+}
+
+/**
+ * A reply's numbers, folded away by default (see detailRows in chatStats.js): how long it took from the message and
+ * how many tokens it used. Each row explains itself in its hover text.
+ */
+function ReplyDetails({ stats }) {
+  const rows = detailRows(stats);
+  if (!rows.length) return null;
+  return (
+    <details className="msg-details">
+      <summary title="How long this reply took and how many tokens it used">Details</summary>
+      <dl>
+        {rows.map((r) => (
+          <Fragment key={r.label}>
+            <dt title={r.title}>{r.label}</dt>
+            <dd title={r.title}>{r.value}</dd>
+          </Fragment>
+        ))}
+      </dl>
+    </details>
+  );
+}
+
+/**
+ * The chat's context size after its latest reply ("Context 84k / 1M", see contextView), hidden until the first reply
+ * has finished. Past CONTEXT_WARN_AT of the limit it turns to the warning colour and offers a new chat, which does what
+ * the "New chat" button does.
+ */
+function ContextSize({ context, disabled = false, onNewChat }) {
+  const view = contextView(context);
+  if (!view) return null;
+  return (
+    <span className={`chat-context${view.warn ? ' warn' : ''}`}>
+      <span title={view.title}>{view.text}</span>
+      {view.warn && (
+        <>
+          {' · '}
+          <button type="button" className="link" disabled={disabled} onClick={onNewChat}
+                  title="Set this conversation aside and start a new one, so Claude starts with a short context again; the old one is kept under Earlier chats (its jobs keep running)">
+            Start a new chat
+          </button>
+        </>
+      )}
+    </span>
   );
 }

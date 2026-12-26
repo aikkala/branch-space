@@ -76,7 +76,9 @@ const PLATFORM = { linux: 'Linux', darwin: 'macOS', win32: 'Windows' };
 
 /**
  * How Claude sets up a command that Branch Space runs by itself once some work has finished (`working`: Claude is
- * working on this branch right now, so its end can be waited for; `building`: this is the side chat while it builds).
+ * working on this branch right now, so its end can be waited for; null when each message says so instead, which keeps
+ * the chat's system prompt the same from turn to turn, see workingNote in chat.js; `building`: this is the side chat
+ * while it builds).
  */
 export function laterHowTo({ working = false, building = false, platform = process.platform } = {}) {
   return [
@@ -86,7 +88,9 @@ export function laterHowTo({ working = false, building = false, platform = proce
     'your reply, one command per block:',
     '\n```when-done\nwait: <work, command, job or everything>\nonly if it worked: <yes or no>\nrun: <the command, on one line>\n```\n',
     '`wait: work` waits until Claude\'s task on this branch has finished',
-    working ? '(Claude is working on it right now).' : '(only possible while Claude is working on this branch, which it is not right now).',
+    working == null
+      ? '(only possible while Claude is working on this branch; each message says whether it is).'
+      : working ? '(Claude is working on it right now).' : '(only possible while Claude is working on this branch, which it is not right now).',
     '`wait: command` waits for the latest command run from this chat (put its run block before this one in the same',
     'reply if it hasn\'t been asked for yet).',
     '`wait: job` waits for the latest job asked for in this chat, however long it waits in the queue first (put its job',

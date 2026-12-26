@@ -100,7 +100,7 @@ test('the PR note lists the newest open PRs and says how many there are', () => 
   assert.doesNotMatch(note, /- #4: T4/);
   assert.match(note, /only given above when the person mentions its number/);
   assert.match(prsNote({ github: GH, open: open.slice(0, 2) }), /Open PRs:\n- #1: T1\n- #2: T2/);
-  assert.match(prsNote({ github: GH }), /There are no open PRs/);
+  assert.match(prsNote({ github: GH }), /^\(This project's GitHub PRs \(acme\/shop\): none open\.[^\n]*\)\n$/, 'no open PR and none mentioned: one line');
   assert.equal(prsNote({}), '');
   assert.match(prsNote({ details: [{ number: 3 }] }), /isn't on GitHub/);
 });

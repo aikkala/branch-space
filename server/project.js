@@ -249,7 +249,7 @@ export async function openProject(repoArg, opts = {}) {
     github: () => githubOverview.githubRepo(),
     // Claude in the chat can't open a private project's issues from the web: Branch Space reads the ones a message
     // mentions, and its PRs likewise (and lists the open ones) through the person's own GitHub sign-in, read only.
-    issues: (text) => githubOverview.issueNote(text),
+    issues: (text, told) => githubOverview.chatIssueNote(text, told),
     // Asked in the chat to add a task: it goes on the task list, starting from the branch the chat is about.
     // Claude's suggested model from the task block (by: 'chat') goes with it, like a planning suggestion.
     // An "Issue:" line in the task block links it to those issues of the project's GitHub repository (their titles and
