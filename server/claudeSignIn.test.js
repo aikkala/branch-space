@@ -211,6 +211,7 @@ test('autopilot waits while its account is signed out, and its task picks up fro
     Object.assign(one, { status: 'building', branch: 'feature/one' });
     const task = list.jobEnded({ branch: 'feature/one', status: 'signedout', signedOut: { account: { id: 'work', name: 'Work' } } });
     assert.deepEqual([task.status, task.resumeFrom], ['waiting', 'feature/one']);
+    assert.equal(task.resumeWhy, 'signedout', 'so Claude is not told it hit the usage limit');
     assert.deepEqual(new Tasks(null, dir).autopilot.signedOut, { id: 'work', name: 'Work' }, 'still so after a restart');
     assert.match(list.autopilot.note, /signed out of the account Work/);
     // Out of usage as well: signing in ends only the wait for the sign-in.

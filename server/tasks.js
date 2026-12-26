@@ -158,11 +158,12 @@ export { looksRateLimited, LIMIT_FALLBACK_MS, limitResetsAt } from './usageLimit
 /**
  * What Claude is asked when a task stopped by the usage limit carries on from `branch` on a new branch (only when
  * that work can't be continued on its own branch, e.g. its record of Claude's work is gone). `why`: the task's
- * resumeWhy ('stopped', 'unfinished'), or null for the usage limit.
+ * resumeWhy ('stopped', 'unfinished', 'signedout'), or null for the usage limit.
  */
 export function resumePrompt(prompt, branch, why = null) {
   const how = why === 'stopped' ? 'was stopped part-way by the person who asked for it'
     : why === 'unfinished' ? 'didn\'t finish'
+      : why === 'signedout' ? 'was stopped because Claude\'s sign-in had run out'
       : 'was stopped because Claude reached its usage limit';
   return [
     String(prompt).trim(),
@@ -1828,7 +1829,7 @@ export class Tasks extends EventEmitter {
     // Its Claude account was signed out: like a usage limit, it waits in the queue and picks up from there.
     if (job.status === 'signedout') {
       Object.assign(task, {
-        continuing: false, status: 'waiting', resumeFrom: task.branch, resumeWhy: null, branch: null, startedAt: null, endedAt: null, gathered: null, gatherTried: false,
+        continuing: false, status: 'waiting', resumeFrom: task.branch, resumeWhy: 'signedout', branch: null, startedAt: null, endedAt: null, gathered: null, gatherTried: false,
         note: `Claude was signed out while working on this. It carries on from where it stopped ${this.autopilot.on ? 'once you sign in again' : 'when you continue it from its branch, or start autopilot, after signing in again'}.`,
       });
       if (!this.accountSignedOut(job.signedOut?.account)) this.changed();
