@@ -7,7 +7,7 @@ import path from 'node:path';
 import { once } from 'node:events';
 import { git } from './git.js';
 import { Repo } from './repo.js';
-import { Chats, THINKING, turnPrompt, BUILD_REMINDER, chatSystemPrompt, chatStandingSections, takeTasks, taskBlock, taskHowTo, taskModelHowTo, otherProjectHowTo, duringBuildSystemPrompt, duringBuildPrompt } from './chat.js';
+import { Chats, THINKING, turnPrompt, BUILD_REMINDER, chatSystemPrompt, chatStandingSections, takeTasks, taskBlock, taskHowTo, taskModelHowTo, otherProjectHowTo, duringBuildSystemPrompt, duringBuildStandingSections, duringBuildPrompt } from './chat.js';
 
 // What a chat is told with a message about what can change between turns (see chatStandingSections), all of it.
 const standing = (o) => chatStandingSections(o).map((s) => s.text).join('');
@@ -753,7 +753,8 @@ test('the chat is told about the Model and Reasoning lines only when Claude may 
   assert.ok(taskHowTo('main', [], models).includes(howTo));
   assert.ok(standing({ branch: 'main', models }).includes(howTo), 'with the message (the usage limits change)');
   assert.ok(!chatSystemPrompt({ branch: 'main', defaultBranch: 'main', models }).includes(howTo));
-  assert.ok(duringBuildSystemPrompt({ branch: 'b', folder: '/w', models }).includes(howTo));
+  assert.ok(!duringBuildSystemPrompt({ branch: 'b', folder: '/w', models }).includes(howTo), 'nor in the side chat\'s');
+  assert.ok(duringBuildStandingSections({ models }).map((s) => s.text).join('').includes(howTo), 'the side chat is told it with the message');
   for (const off of [null, { planModels: { suggest: false } }]) {
     assert.doesNotMatch(taskHowTo('main', [], off), /Model:|Reasoning:/);
     assert.doesNotMatch(standing({ branch: 'main', models: off }), /"Model: <model id>"/);

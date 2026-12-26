@@ -551,26 +551,63 @@ export function workingNote(working) {
 export function chatStandingSections({ branch, github = null, asking = null, working = false, here = '', env = null, tools = [], missing = '', vars = '', code = '', others = [], issueOthers = others, models = null, jobLog = false, branches = [] }) {
   const howEnv = chatEnvNote(env, tools);
   const runs = [here, howEnv, missing, vars, code].filter(Boolean).join(' ');
-  const projects = [...(others.length ? [otherProjectHowTo(others)] : []), ...(issueOthers.length ? [otherProjectIssueHowTo(issueOthers, { only: !github })] : [])].join(' ');
   const otherBranches = (branches ?? []).filter((n) => n && n !== branch);
+  const [projects, suggest, log] = sharedStandingSections({ github, others, issueOthers, models, jobLog });
   return [
     { name: 'asking', text: asking ? `(${askingNote(asking)})\n` : '', key: asking ? String(asking.question ?? '') : '', label: 'the question the work is paused on (still not answered: what the person writes here is not the answer)', gone: '(The work on this branch is no longer paused on a question.)\n' },
     { name: 'working', text: workingNote(working), label: `whether Claude is working on this branch: ${working ? 'it is' : 'it is not'}` },
     { name: 'runs', text: runs ? `(About the commands you ask to run: ${runs})\n` : '', label: 'where and how the commands you ask to run run', gone: '(The earlier notes about where and how your commands run no longer apply.)\n' },
-    { name: 'projects', text: projects ? `(${projects})\n` : '', label: 'the other open projects', gone: '(No other project is open in Branch Space now: tasks and issues are for this project only.)\n' },
-    { name: 'models', text: chatSuggestsModels(models) ? `(${taskModelHowTo(models)})\n` : '', label: 'the models a task may suggest', gone: '(You may no longer suggest a model or reasoning level for a task: leave those lines out.)\n' },
-    { name: 'jobLog', text: jobLog ? `(${JOB_LOG_RULE})\n` : '', label: 'how to look into the job on this branch' },
+    projects,
+    suggest,
+    log,
     // (Only which branches there are counts as a change, not their order.)
     { name: 'branches', text: otherBranchesNote(otherBranches, branch), key: otherBranches.slice().sort().join('\n'), label: 'the project\'s other branches', gone: '(This project has no other branches now.)\n' },
   ];
 }
 
 /**
+ * The told-with-the-message sections both chats share (see chatStandingSections and duringBuildStandingSections):
+ * the other open projects (`others` for tasks, `issueOthers` for issues; `github`: whether this project is on GitHub),
+ * the models a task may suggest (`models`) and whether there is a Claude job on the branch to look into (`jobLog`).
+ */
+function sharedStandingSections({ github = null, others = [], issueOthers = others, models = null, jobLog = false }) {
+  const projects = [...(others.length ? [otherProjectHowTo(others)] : []), ...(issueOthers.length ? [otherProjectIssueHowTo(issueOthers, { only: !github })] : [])].join(' ');
+  return [
+    { name: 'projects', text: projects ? `(${projects})\n` : '', label: 'the other open projects', gone: '(No other project is open in Branch Space now: tasks and issues are for this project only.)\n' },
+    { name: 'models', text: chatSuggestsModels(models) ? `(${taskModelHowTo(models)})\n` : '', label: 'the models a task may suggest', gone: '(You may no longer suggest a model or reasoning level for a task: leave those lines out.)\n' },
+    { name: 'jobLog', text: jobLog ? `(${JOB_LOG_RULE})\n` : '', label: 'how to look into the job on this branch' },
+  ];
+}
+
+/** What the builder was asked to do (`task`), as the side chat is told it (see duringBuildStandingSections). */
+export function builderTaskNote(task) {
+  return task ? `The builder was asked to:\n"""\n${clip(String(task), MAX_CONTEXT)}\n"""\n` : '';
+}
+
+/**
+ * The parts of what the side chat (while Claude is still building) is told that can change between turns, kept out of
+ * its system prompt (see duringBuildSystemPrompt) and sent with the message when they are new or changed (see
+ * toldSections in chatTold.js): what the builder was asked (`task`), the other open projects (`others`,
+ * `issueOthers`), the models a task may suggest (`models`) and whether the branch has a Claude job to look into
+ * (`jobLog`).
+ */
+export function duringBuildStandingSections({ task = null, github = null, others = [], issueOthers = others, models = null, jobLog = false }) {
+  return [
+    { name: 'buildTask', text: builderTaskNote(task), label: 'what the builder was asked to do' },
+    ...sharedStandingSections({ github, others, issueOthers, models, jobLog }),
+  ];
+}
+
+/**
  * Standing instructions for the side chat while Claude is still building the branch: a separate, read-only Claude
  * that answers questions about the work in progress (the builder's folder is `folder`). It can't change anything,
- * can't run commands, and can't pass messages to the builder.
+ * can't run commands, and can't pass messages to the builder. Like chatSystemPrompt, the same text in every turn of
+ * the side conversation, so its prompt cache holds: it depends only on the `branch`, the builder's `folder`, the
+ * project's `github` and the allowed `sites`. What can change between turns (the other open projects, the models a
+ * task may suggest, whether there is a job to look into, what the builder was asked) goes in the turn message
+ * instead, see duringBuildStandingSections.
  */
-export function duringBuildSystemPrompt({ branch, folder, github = null, others = [], issueOthers = others, models = null, jobLog = false, sites = CHAT_SETTINGS_DEFAULTS.webSites }) {
+export function duringBuildSystemPrompt({ branch, folder, github = null, sites = CHAT_SETTINGS_DEFAULTS.webSites }) {
   return [
     'You are chatting with the owner of this software project inside Branch Space, an app where Claude builds each',
     `feature on its own branch. Right now another Claude (the builder) is still working on branch \`${branch}\`: the work`,
@@ -585,26 +622,32 @@ export function duringBuildSystemPrompt({ branch, folder, github = null, others 
     'When the work finishes, this conversation is shown to the builder as background for the next chat message.',
     readFetchRule(sites),
     PROJECT_FILE_CHAT_RULE,
-    taskHowTo(branch, others, models),
+    taskHowTo(branch, [], null),
     issueHowTo(),
-    projectIssueHowTo(github, issueOthers),
+    projectIssueHowTo(github, []),
     laterHowTo({ working: true, building: true }),
     makeHowTo(),
     QUOTE_BLOCK_NOTE,
     'Your own to-do or task tools are not this list: never use them for it. Only add tasks the person asked for or agreed to.',
     'The person is a developer who may not read every change themselves. Reply concisely, technical terms are fine, keep',
     'answers short unless asked for detail, give a clear opinion with your reasons, and mention trade-offs or risks you see.',
-    ...(jobLog ? [JOB_LOG_RULE] : []),
+    'Each message from the person starts with notes from Branch Space (how the work stands, what the builder was asked,',
+    'the task list, the other projects, …). Parts that have not changed since an earlier message are not repeated: a',
+    'line says which, and what you were told about them then still holds.',
   ].join(' ');
 }
 
 /**
  * The text sent to the side chat for one turn while Claude is still building: the latest state of the work
  * (`live`, see Jobs.liveWork), the conversation so far (`history`, when the side session is new) and the message.
+ * - `standing`: what can change between turns (see duringBuildStandingSections), as told in this turn; without it,
+ *   what the builder was asked (`live.task`) is told in full.
+ * - `taskNote`: the task list as told in this turn (see taskListTurn), instead of the whole `taskList`.
  */
-export function duringBuildPrompt({ text, branch, live, history = [], attached = '', taskList = [], tasksFile = null, issues = '', running = '', chatFiles = [], asked = '' }) {
+export function duringBuildPrompt({ text, branch, live, history = [], attached = '', taskList = [], tasksFile = null, taskNote = null, standing = null, issues = '', running = '', chatFiles = [], asked = '' }) {
   const parts = [`(Claude is still working on branch \`${branch}\`; this is how the work stands right now.)`];
-  if (live?.task) parts.push(`The builder was asked to:\n"""\n${clip(String(live.task), MAX_CONTEXT)}\n"""`);
+  const told = standing ?? builderTaskNote(live?.task);
+  if (told) parts.push(told.trim());
   if (live?.activity) parts.push(`What it is doing now: ${clip(String(live.activity), 600)}`);
   if (live?.steps?.length) {
     let steps = live.steps.join('\n');
@@ -618,7 +661,7 @@ export function duringBuildPrompt({ text, branch, live, history = [], attached =
     if (transcript.length > MAX_TRANSCRIPT) transcript = `…${transcript.slice(-MAX_TRANSCRIPT)}`;
     parts.push(`Earlier in this chat about the branch:\n\n${transcript}`);
   }
-  const listed = taskListNote(taskList, { tasksFile });
+  const listed = taskNote ?? taskListNote(taskList, { tasksFile });
   if (listed) parts.push(listed.trim());
   if (issues) parts.push(issues.trim());
   if (running) parts.push(running.trim());
@@ -1556,7 +1599,7 @@ export class Chats extends EventEmitter {
 
   /** What the browser gets for one branch (the Claude session id stays on the server). */
   viewOf(branch) {
-    const { sessionId, folder, buildUnavailable, defaultBranch, sideSessionId, sideFolder, account, told, ...rest } = this.chats.get(branch) ?? emptyChat(branch);
+    const { sessionId, folder, buildUnavailable, defaultBranch, sideSessionId, sideTold, sideFolder, account, told, ...rest } = this.chats.get(branch) ?? emptyChat(branch);
     // (A command shows whether it is on the "always allowed" list now, so the page can offer to ask again.)
     // (A request to stop, close or take a job off the queue, still waiting for the person, shows how that job stands now.)
     // (A run's files that are gone since show as removed, see madeNow.)
@@ -2300,6 +2343,7 @@ export class Chats extends EventEmitter {
             if (sideOver) fs.rmSync(sideOver, { recursive: true, force: true });
             this.update(branch, {
               sideSessionId: null,
+              sideTold: null,
               sideFolder: null,
               status: 'idle',
               activity: null,
@@ -2436,7 +2480,10 @@ export class Chats extends EventEmitter {
     const chat = this.get(branch);
     // A new side session repeats the chat so far (the conversation before this build, and an earlier side session's).
     const earlier = chat.messages.filter((m) => m.role === 'user' || m.role === 'claude' || m.role === 'question' || m.role === 'handoff');
-    const issues = await this.issueNote(text);
+    // What the side conversation was told earlier (see chatTold.js), as in send: what repeats is sent again only when
+    // it changed. (Forgotten once Claude Code compacted it, or when it may be about to, see onDone below.)
+    const toldBefore = chat.sideTold?.session && chat.sideTold.session === chat.sideSessionId ? chat.sideTold : null;
+    const gh = await this.issueTurn(text, toldBefore?.github ?? null);
     let github = null;
     try {
       github = (await this.github()) ?? null;
@@ -2489,12 +2536,20 @@ export class Chats extends EventEmitter {
         '--output-format', 'stream-json',
         '--verbose',
         '--disallowedTools', BLOCKED_TOOLS,
-        '--append-system-prompt', duringBuildSystemPrompt({ branch, folder: live.folder, github, others, issueOthers, models: this.taskModels(), jobLog: !!buildJob, sites: this.webSites }),
+        // (The same in every turn of the side conversation, so its prompt cache holds: see duringBuildSystemPrompt.)
+        '--append-system-prompt', duringBuildSystemPrompt({ branch, folder: live.folder, github, sites: this.webSites }),
       ];
       // (It reads the builder's folder and its other folders above, never the project folder: see chatGuard.js.)
       args.push(...chatGuardArgs(args, { cwd: folder, files: [this.tasksFile], sites: this.webSites }));
       if (step.resume) args.push('--resume', step.resume);
-      const input = duringBuildPrompt({ text, branch, live, history: step.history ?? [], attached, taskList: this.taskList(), tasksFile: this.tasksFile, issues, running: (buildJob?.note ?? '') + jobsNote(jobs) + consoleNote(consoleTabs) + this.queueNote() + files.note + machine, chatFiles, asked });
+      // What repeats from message to message goes in full only when this side conversation hasn't been told it yet (a
+      // new session, the history told afresh) or it changed; otherwise one line says it is unchanged.
+      const told = step.resume && toldBefore?.session === step.resume ? toldBefore : null;
+      const tasks = taskListTurn(this.taskList(), { tasksFile: this.tasksFile, before: told?.tasks ?? null });
+      const sections = toldSections(duringBuildStandingSections({ task: live.task, github, others, issueOthers, models: this.taskModels(), jobLog: !!buildJob }), told?.keys ?? null);
+      const standing = sections.parts.join('') + unchangedLine([...sections.unchanged, ...(tasks.same ? ['the task list'] : [])]);
+      const nowTold = { keys: sections.keys, tasks: tasks.keys, github: gh.told };
+      const input = duringBuildPrompt({ text, branch, live, history: step.history ?? [], attached, taskNote: tasks.text, standing, issues: told ? gh.note : gh.full, running: (buildJob?.note ?? '') + jobsNote(jobs) + consoleNote(consoleTabs) + this.queueNote() + files.note + machine, chatFiles, asked });
       this.run(branch, args, folder, input, {
         resumed: step.resume,
         times: { at },
@@ -2504,12 +2559,18 @@ export class Chats extends EventEmitter {
             // (No commands from here: they would run in the builder's folder.)
             const { replyText, added } = await this.replyParts(branch, outcome.text, { github, issueOthers, runs: false });
             if (!this.chats.has(branch)) return;
+            const sideSessionId = outcome.sessionId ?? step.resume ?? null;
+            // (What the side conversation has been told now: forgotten once Claude Code compacted it, or when it has
+            // grown past TOLD_UNTIL of the model's context, so that what was told isn't summarised away.)
+            const ctx = chatContext(outcome.stats);
+            const nearFull = !!(ctx?.limit && ctx.tokens / ctx.limit > TOLD_UNTIL);
             this.update(branch, {
               status: 'idle',
               sideTurn: false,
               activity: null,
               error: null,
-              sideSessionId: outcome.sessionId ?? step.resume ?? null,
+              sideSessionId,
+              sideTold: outcome.stats?.compacted || nearFull || !sideSessionId ? null : { ...nowTold, session: sideSessionId },
               sideFolder: folder,
               messages: [
                 ...this.get(branch).messages,

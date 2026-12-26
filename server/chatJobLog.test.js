@@ -9,7 +9,7 @@ import path from 'node:path';
 import { once } from 'node:events';
 import { git } from './git.js';
 import { Repo } from './repo.js';
-import { Chats, chatStandingSections, chatSystemPrompt, duringBuildSystemPrompt, JOB_LOG_RULE } from './chat.js';
+import { Chats, chatStandingSections, chatSystemPrompt, duringBuildStandingSections, duringBuildSystemPrompt, JOB_LOG_RULE } from './chat.js';
 import { Jobs } from './jobs.js';
 import { readJobLog, jobLogNote, toolLine, TAIL_LINES } from './jobLogNote.js';
 
@@ -124,8 +124,10 @@ test('the system prompt says to look at the job state first, only when there is 
   assert.ok(told({ jobLog: true }).includes(JOB_LOG_RULE), 'with the message, only when there is a job');
   assert.ok(!told({}).includes(JOB_LOG_RULE));
   assert.ok(!chatSystemPrompt({ branch: 'feature/x', defaultBranch: 'main', jobLog: true }).includes(JOB_LOG_RULE));
-  assert.ok(duringBuildSystemPrompt({ branch: 'feature/x', folder: '/w', jobLog: true }).includes(JOB_LOG_RULE));
-  assert.ok(!duringBuildSystemPrompt({ branch: 'feature/x', folder: '/w' }).includes(JOB_LOG_RULE));
+  assert.ok(!duringBuildSystemPrompt({ branch: 'feature/x', folder: '/w', jobLog: true }).includes(JOB_LOG_RULE));
+  const side = (o) => duringBuildStandingSections(o).map((s) => s.text).join('');
+  assert.ok(side({ jobLog: true }).includes(JOB_LOG_RULE), 'the side chat too: with the message, only when there is a job');
+  assert.ok(!side({}).includes(JOB_LOG_RULE));
   assert.match(JOB_LOG_RULE, /stuck/);
 });
 
@@ -232,7 +234,8 @@ test('while the job still runs, the side chat is told it is done but kept open b
     assert.match(said, /already emitted its final result \(success\) but its process is still alive/);
     assert.match(said, /Pending wakeup: ScheduleWakeup set for 2026-12-19T11:00:00\.000Z/);
     assert.ok(run.includes(`--add-dir ${path.dirname(log)}`));
-    assert.ok(run.split('stdin:')[0].includes(JOB_LOG_RULE.slice(0, 60)));
+    assert.ok(said.includes(JOB_LOG_RULE.slice(0, 60)), 'how to look into the job, with the message');
+    assert.ok(!run.split('stdin:')[0].includes(JOB_LOG_RULE.slice(0, 60)), 'not in the system prompt');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
