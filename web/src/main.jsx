@@ -7,6 +7,7 @@ import { applyTheme, loadTheme, followSystemTheme } from './themes.js';
 import { useBrowserNotifications } from './Notifications.jsx';
 import { followThemeColour, linkManifest } from './homeScreen.js';
 import { watchKeyboard } from './keyboardGap.js';
+import NewVersionBar from './NewVersionBar.jsx';
 
 linkManifest(projectIdFromPath()); // "Add to Home Screen" opens this page again
 followThemeColour();
@@ -32,9 +33,12 @@ window.addEventListener('vite:preloadError', (event) => {
 function Root() {
   useBrowserNotifications();
   return (
-    <Suspense fallback={<div className="splash">Starting Branch Space…</div>}>
-      {projectIdFromPath() ? <App /> : <Launcher />}
-    </Suspense>
+    <>
+      <Suspense fallback={<div className="splash">Starting Branch Space…</div>}>
+        {projectIdFromPath() ? <App /> : <Launcher />}
+      </Suspense>
+      <NewVersionBar />
+    </>
   );
 }
 

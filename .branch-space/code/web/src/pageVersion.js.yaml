@@ -1,0 +1,21 @@
+description: >
+  Lets a page left open across an update notice it: every answer from the server names the page build it serves now, and when that isn't the page's own, the page reloads, or offers to while something is typed into it.
+symbols:
+  pageVersionAction:
+    description: Decides whether to do nothing, reload, or offer "A new version is ready – Reload". It offers instead of reloading while something is typed, or when this tab already reloaded for that build, so it can't keep reloading.
+    fingerprint: 701cb0ee
+  somethingTyped:
+    description: Tells whether a reload would lose something typed, either text in a text box or the field being typed in now.
+    fingerprint: "9e125626"
+  notePageBuild:
+    description: Called with each server answer's page build. Reloads the page or shows the bar once, when the build changes.
+    fingerprint: 02a3ecda
+  reloadForNewVersion:
+    description: Loads the page again and notes which build it reloaded for.
+    fingerprint: 4d28d0fa
+  dismissNewVersion:
+    description: Puts the bar away until the server serves yet another build.
+    fingerprint: 1e0abfe2
+  onNewVersion:
+    description: Lets the bar know when to show and when to go.
+    fingerprint: 9d85c328

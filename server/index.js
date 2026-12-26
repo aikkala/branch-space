@@ -58,6 +58,7 @@ import { followDesktop } from './desktopEnv.js';
 import { answerStop, endWork } from './stopApp.js';
 import { noteRunning, runningNotes } from './running.js';
 import { Resources } from './resources.js';
+import { ensurePage, PAGE_HEADER, pageBuildReader, pageHtml } from './pageBuild.js';
 
 // The Branch Space server. It can keep several projects open at once: each one is reached under /api/p/<id>/…
 // (and live updates under /ws/<id>), and shown in the browser at /p/<id>/. The start screen (/) opens more.
@@ -714,6 +715,13 @@ const publicUrl = publicUrlFrom(STATE_DIR);
 app.use(requireToken(tokens, { port: PORT }));
 // (Room for a long list of ticked files, see the Console's "Also delete files".)
 app.use(express.json({ limit: '1mb' }));
+// Each answer names the page build served now, so pages left open since before an update reload (see pageBuild.js).
+const servedPageBuild = pageBuildReader(path.join(appDir, 'dist'));
+app.use('/api', (_req, res, next) => {
+  const id = servedPageBuild();
+  if (id) res.set(PAGE_HEADER, id);
+  next();
+});
 
 function wrap(fn) {
   return (req, res) =>
@@ -1038,12 +1046,32 @@ const manifestNamed = manifestHandler((id) => {
 
 app.all('/api/*', (_req, res) => res.status(404).json({ error: 'Unknown request' }));
 
-// Serve the built frontend when not running under the Vite dev server.
+// Serve the built frontend when not running under the Vite dev server. Started by the `branch-space` command or
+// scripts/self-host.sh (or with BRANCH_SPACE_PAGE_CHECK=1), a page that is missing or older than the app is built again
+// first; if that fails, it is served with a banner saying so (see pageBuild.js). BRANCH_SPACE_PAGE_FAILED: the command
+// tried just now and failed, so it isn't tried twice. (`npm run dev` and a plain `node server/index.js` leave dist/ be.)
 const dist = path.join(appDir, 'dist');
-if (fs.existsSync(dist)) {
-  app.use(express.static(dist));
-  app.get('*', (_req, res) => res.sendFile(path.join(dist, 'index.html')));
-}
+const pageCheck = process.env.BRANCH_SPACE_PAGE_CHECK ?? (process.env.BRANCH_SPACE_SUPERVISED === '1' || updateBranch ? '1' : '0');
+const pageProblem = pageCheck === '1'
+  ? await ensurePage(appDir, { distDir: dist, rebuild: process.env.BRANCH_SPACE_PAGE_FAILED !== '1' }).catch((err) => {
+    console.error(`branch-space: couldn't check the web page: ${err.message}`);
+    return null;
+  })
+  : null;
+delete process.env.BRANCH_SPACE_PAGE_FAILED;
+const sendPage = (_req, res) => {
+  let html = null;
+  try {
+    html = fs.readFileSync(path.join(dist, 'index.html'), 'utf8');
+  } catch {
+    if (!pageProblem || pageProblem.ok) return res.status(404).send('Not found');
+  }
+  // (Never kept by the browser: after an update, a reload must get the new page.)
+  res.set('Cache-Control', 'no-cache').type('html').send(pageHtml(html, pageProblem, appDir));
+};
+app.get(['/', '/index.html'], sendPage);
+if (fs.existsSync(dist)) app.use(express.static(dist, { index: false }));
+if (fs.existsSync(dist) || (pageProblem && !pageProblem.ok)) app.get('*', sendPage);
 
 const server = createServer(app);
 const wss = new WebSocketServer({ noServer: true });

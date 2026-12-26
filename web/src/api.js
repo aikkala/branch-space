@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { failedRequestMessage } from './appLog.js';
 import { withTab, withoutTab } from './consoleTabs.js';
 import { reloadOrder, withUpdate } from './liveOrder.js';
+import { notePageBuild, PAGE_HEADER } from './pageVersion.js';
 
 /** The project this page shows (pages for a project are at /p/<id>/), or null on the start screen. */
 export const projectIdFromPath = (pathname = window.location.pathname) => {
@@ -48,6 +49,8 @@ export async function api(url, body) {
     // No answer at all (the app isn't running, or is restarting).
     throw new Error(failedRequestMessage(0, 'no answer'));
   }
+  // The page build the server serves: after an update, this page reloads or offers to (see pageVersion.js).
+  notePageBuild(res.headers.get(PAGE_HEADER));
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 && data.login) goToLogin();
   if (!res.ok) {

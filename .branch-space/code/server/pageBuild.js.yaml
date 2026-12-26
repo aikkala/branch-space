@@ -1,0 +1,36 @@
+description: >
+  Keeps the built web page (dist/) in step with the version of the app that runs. Each build notes the commit and the page's sources it was built from in dist/build-info.json. When the app starts or restarts, a page that is missing or built from other page sources is built again; if that fails, the page is served with a banner saying it is older than the app and how to fix it.
+notes: >
+  Server-only commits don't rebuild anything: only web/, vite.config.js, package.json and package-lock.json count. Every /api answer names the page build served now (PAGE_HEADER), so pages left open since before an update can reload (see web/src/pageVersion.js).
+symbols:
+  pageSources:
+    description: Fingerprints the files the page is built from at one commit of the app's checkout, and package-lock.json alone (to tell when `npm install` must run first).
+    fingerprint: 95d94c7d
+  pageBuildInfo:
+    description: What a build writes to dist/build-info.json (used by the Vite plugin in vite.config.js), including the build id open pages compare. Work in progress on the page counts in that id too.
+    fingerprint: f196d871
+  readBuildInfo:
+    description: Reads dist/build-info.json, or gives nothing when there is none.
+    fingerprint: 2dcd80f7
+  pageState:
+    description: Tells whether the page is fresh, stale, missing, or can't be checked (not a git checkout), and whether `npm install` must run before building it.
+    fingerprint: 033f7234
+  staleText:
+    description: The app log's line saying why the page is built again.
+    fingerprint: e39ac77d
+  buildCommands:
+    description: The commands that build the page, `npm install --ignore-scripts` first when needed, then one `npx vite build`. Skipping package.json's "prepare" means the page is built exactly once, as in scripts/install.sh and scripts/self-host.sh.
+    fingerprint: 4cfd9c3a
+  ensurePage:
+    description: Builds the page again when it is missing or older than the app, and says in the app log what happened. Gives back whether the page is now right, so the server can show the banner when it isn't.
+    notes: Runs every command it is given in order and stops at the first that fails. With `rebuild` off it only looks, for when the `branch-space` command tried just before and failed.
+    fingerprint: 8e2386f6
+  pageBuildReader:
+    description: Gives the build id of the page served now, read again whenever dist/build-info.json changes.
+    fingerprint: 773e8ab6
+  staleBanner:
+    description: The banner for a page older than the app, with the command that fixes it and a button to hide it. Its styles come with it because the old page's stylesheet doesn't have them.
+    fingerprint: 78f106aa
+  pageHtml:
+    description: The page's HTML as sent, with the banner added when the page is older than the app, or a plain page with the banner alone when there is no page.
+    fingerprint: 7c8fef31

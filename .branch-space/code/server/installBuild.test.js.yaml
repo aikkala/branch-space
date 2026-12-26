@@ -1,0 +1,3 @@
+description: >
+  Checks that scripts/install.sh and scripts/self-host.sh install without package.json's scripts and build the web
+  page exactly once themselves, and that a page that doesn't build stops them. npm and npx are stood in for.

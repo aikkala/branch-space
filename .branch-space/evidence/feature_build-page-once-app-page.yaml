@@ -1,0 +1,28 @@
+done:
+  - The in-app page rebuild (server/pageBuild.js) installs with `npm install --ignore-scripts`, so package.json's "prepare" no longer builds the page
+  - The page is then built exactly once, by one `npx vite build`, as scripts/install.sh and scripts/self-host.sh do
+  - The fix command shown in the banner and app log builds once too (`npm install --ignore-scripts && npx vite build`)
+  - Docs and Code Space descriptions say so
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: buildCommands runs `npm install --ignore-scripts` before a single `npx vite build`, and ensurePage no longer checks whether the install already built the page; it runs each command once and stops at the first failure
+    done: [1, 2]
+    files: [server/pageBuild.js, server/pageBuild.test.js]
+    evidence:
+      - { kind: test, what: Build-once and command-order tests, test: server/pageBuild.test.js, result: "13 pass; the new build-once test fails on the old code (no --ignore-scripts)" }
+      - { kind: command, what: buildCommands includes --ignore-scripts, command: "node -e \"import('./server/pageBuild.js').then(m=>console.log(JSON.stringify(m.buildCommands({install:true}))))\"", expect: "--ignore-scripts" }
+  - claim: The fix command in the stale-page banner and the app log is `npm install --ignore-scripts && npx vite build`
+    done: [3]
+    files: [server/pageBuild.js]
+    evidence:
+      - { kind: command, what: FIX_COMMAND value, command: "node -e \"import('./server/pageBuild.js').then(m=>console.log(m.FIX_COMMAND))\"", expect: "npm install --ignore-scripts && npx vite build" }
+  - claim: docs/running.md, the comment in bin/branch-space.js and the Code Space descriptions describe the single build
+    done: [4]
+    files: [docs/running.md, bin/branch-space.js, .branch-space/code/]
+    evidence:
+      - { kind: command, what: Full checks, command: "npm test", result: "2885 tests, 0 failing; lint and vite build pass" }
+  - claim: This evidence file
+    done: [4]
+    files: [.branch-space/evidence/feature_build-page-once-app-page.yaml]
+    evidence:
+      - { kind: text, what: Evidence, text: this file }

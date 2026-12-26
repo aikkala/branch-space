@@ -1,0 +1,5 @@
+description: >
+  Checks that a missing or stale web page is noticed and built again with a stand-in build command, that server-only
+  commits don't rebuild it, that a changed package-lock.json asks for `npm install`, that the page is built exactly once (`npm install --ignore-scripts`, then one
+  `npx vite build`), and that a failed rebuild serves
+  the page with its banner. Also checks how a page left open after an update decides to reload or offer to.

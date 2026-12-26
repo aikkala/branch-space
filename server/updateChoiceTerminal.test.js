@@ -61,7 +61,10 @@ async function setup() {
 const INSTALL_FILES = ['scripts/install.sh', 'scripts/start-on-release.mjs', 'server/selfupdate.js', 'server/projects.js',
   'server/git.js', 'server/remote.js', 'server/home.js', 'server/signedOut.js'];
 
-/** Runs the downloaded copy's install script with a stand-in for npm that notes what it was asked, in which version. */
+/**
+ * Runs the downloaded copy's install script with stand-ins for npm and npx (which builds the page) that note what they
+ * were asked, in which version.
+ */
 function runInstall(s, app, args) {
   const bin = path.join(s.dir, 'bin');
   fs.mkdirSync(bin, { recursive: true });
@@ -69,6 +72,9 @@ function runInstall(s, app, args) {
   fs.writeFileSync(path.join(bin, 'npm'), `#!/usr/bin/env bash
 if [ "$1" = prefix ]; then echo "${s.dir}"; exit 0; fi
 echo "$1 $(cat version.txt)" >> "${npmLog}"
+`, { mode: 0o755 });
+  fs.writeFileSync(path.join(bin, 'npx'), `#!/usr/bin/env bash
+echo "$1 $2 $(cat version.txt)" >> "${npmLog}"
 `, { mode: 0o755 });
   const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, BRANCH_SPACE_HOME: s.home };
   delete env.BRANCH_SPACE_STARTED_ON_RELEASE;
@@ -90,7 +96,7 @@ test('install.sh --every-change installs the commit downloaded, not the latest r
     assert.doesNotMatch(run.stdout, /Starting from the latest release/);
     assert.match(run.stdout, /updates will follow every change/);
     assert.equal(s.version(app), 'tip of main');
-    assert.deepEqual(run.npm, ['install tip of main', 'link tip of main']);
+    assert.deepEqual(run.npm, ['install tip of main', 'vite build tip of main', 'link tip of main']);
     // The person's own choice (not `byDefault`), so later updates follow main.
     assert.deepEqual(s.saved(), { releasesOnly: false });
     assert.deepEqual(readUpdateChoice(s.home), { releasesOnly: false });

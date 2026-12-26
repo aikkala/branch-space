@@ -1,3 +1,4 @@
 description: >
   Settings for building the page (web/ into dist/) and for the development server, which passes requests and live
-  updates on to the Branch Space server.
+  updates on to the Branch Space server. A build also writes dist/build-info.json and gives the page its own build id,
+  so the server can tell a page older than the app and open pages can reload after an update (see server/pageBuild.js).

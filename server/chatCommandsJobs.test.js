@@ -58,7 +58,10 @@ test('a command\'s card offers only "Start now" before it runs, and "Keep as a j
     assert.match(asking, />Edit command</);
     assert.match(asking, />Always allow this command</);
     assert.doesNotMatch(asking, /Add to queue|In the Console|Move to Console/);
-    assert.match(asking, /class="run-choice-hint small"><span>“Skip” doesn&#x27;t run it; Claude hears that you skipped it\. Writing a new message instead also leaves it unrun, but you can still run it after all\. <\/span><span>“Always allow this command” runs it now, and from then on runs exactly this command without asking you whenever Claude asks for it again, in any chat of this project\. Other commands and jobs still ask\./);
+    // What the buttons do is in their hover texts; no paragraph under them when nothing says something about now.
+    assert.doesNotMatch(asking, /run-choice-hint/);
+    assert.match(asking, /title="Don&#x27;t run it\. Claude hears that you skipped it with your next message\. Writing a new message instead also leaves it unrun, but you can still run it after all\."[^>]*>Skip</);
+    assert.match(asking, /title="Runs it now\. From then on, exactly this command[^"]*in any chat of this project[^"]*"[^>]*>Always allow this command</);
     // …even one an older Claude marked for them.
     assert.doesNotMatch(html({ status: 'asking', queue: true }), /Add to queue|In the Console/);
 
@@ -73,7 +76,7 @@ test('a command\'s card offers only "Start now" before it runs, and "Keep as a j
     assert.match(job, /title="[^"]*kept and can be run again later[^"]*outside the queue[^"]*"[^>]*>Start now</);
     assert.match(job, /class="msg-build primary"[^>]*>Add to queue<\/button><button class="msg-build"[^>]*>Start now</);
     assert.doesNotMatch(job, /Run now|In the Console/);
-    assert.match(job, /“Add to queue” waits until the jobs before it in the queue have ended; “Start now” runs it right away, beside them\./);
+    assert.doesNotMatch(job, /run-choice-hint/);
     assert.match(html({ status: 'asking', job: true, toConsole: true, queue: true }), /class="msg-build primary"[^>]*>Start now<\/button><button class="msg-build"[^>]*>Add to queue</, 'an empty queue: both start it at once');
 
     // Running: its number and Stop, but neither "Move to Console" nor "Keep as a job" yet.
@@ -147,7 +150,7 @@ test('a waiting card says the branch once, groups its buttons with Skip last, sh
     const mm = html({ status: 'asking', canAlways: true, mismatch: { folderBranch: 'feature/tool' }, where: 'project' });
     assert.match(mm, /class="msg-run-warning small" role="alert"/);
     assert.match(mm, />Start anyway<\/button>/);
-    assert.match(mm, /“Cancel” doesn&#x27;t run it\./);
+    assert.match(mm, /title="Don&#x27;t run it\. Writing a new message instead[^"]*"[^>]*>Cancel</);
     assert.match(mm, /run-skip"[^>]*>Cancel</);
 
     // Asked before the chat was closed and reopened.
@@ -179,10 +182,10 @@ test('a waiting card says the branch once, groups its buttons with Skip last, sh
     assert.equal((slots.match(/slot-dot waiting/g) ?? []).length, 2);
     assert.match(slots, /slot-dot empty/);
     assert.match(slots, /class="msg-build primary"[^>]*>Add to slot 2<\/button><button class="msg-build"[^>]*>Start now<\/button>/);
-    assert.match(text(slots), /It waits in slot 2 until the job before it there has ended, so it can use its results\. “Start now” runs it right away, outside the slots: nothing can be lined up behind it/);
+    assert.match(text(slots), /It waits in slot 2 until the job before it there has ended, so it can use its results\./);
+    assert.doesNotMatch(text(slots), /“Start now” runs it right away, outside the slots/);
     // "Always allow" puts it in the picked slot, and says exactly what it allows.
     assert.match(slots, /title="Adds it to slot 2 now\. From then on, exactly this command \(as written above\) is added to the queue without asking you[^"]*in any chat of this project[^"]*"[^>]*>Always allow this job</);
-    assert.match(text(slots), /“Always allow this job” adds it to slot 2 now, and from then on queues exactly this command without asking you whenever Claude asks for it again, in any chat of this project\. Other commands and jobs still ask\./);
     // What will run stays in view while the slots are picked: the command is pinned (see .msg-run-what.pinned).
     assert.match(slots, /<div class="msg-run-what pinned"><code class="msg-run-command">npm test<\/code><\/div>/);
     // With Claude's reason, the reason shows under its pick.
@@ -222,7 +225,7 @@ test('a waiting card says the branch once, groups its buttons with Skip last, sh
     assert.match(one, />Add to queue<\/button>/);
     assert.doesNotMatch(one, /slot-row/);
     assert.match(one, /class="msg-build new-slot"[^>]*title="Add it to a new slot 2, just for now\.[^"]*"[^>]*>\+ New slot<\/button>/);
-    assert.match(text(one), /“\+ New slot” adds a slot 2 just for now: it starts right away, and later jobs can wait behind it\./);
+    assert.doesNotMatch(text(one), /adds a slot 2 just for now/);
     assert.doesNotMatch(html({ status: 'asking', job: true, queue: true }, { jobs: [], slots: 1 }), /New slot/, 'an empty queue starts it right away anyway');
     // …paused: the notice says "the queue", with "Resume the queue".
     assert.match(text(html({ status: 'asking', job: true, queue: true }, { jobs: [jobs[0]], slots: 1 }, true)), /Queue paused: added to the queue, this job starts only once you resume the queue and the job before it there has ended\..*Resume the queue/);

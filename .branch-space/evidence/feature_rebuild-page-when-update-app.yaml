@@ -1,0 +1,80 @@
+done:
+  - Every update or restart path rebuilds the web page when its sources changed, including the path that skipped it ("Restart to use the new version" when a newer version is already on disk), with `npm install` when package-lock.json changed
+  - Each build writes the commit and page sources it came from to dist/build-info.json
+  - On start, a missing or stale dist/ is rebuilt before it is served; if that fails, the page shows a banner saying it is older than the app, with the fix command; the app log says what happened either way
+  - Pages already open reload, or offer "A new version is ready – Reload", when the server serves a different page build
+  - Tests cover stale/missing detection triggering a rebuild (stand-in build command), the banner on a failed rebuild, and the page's reload decision
+  - Documented in docs/running.md (Updates), Code Space descriptions updated, CLAUDE.md checks run
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: >
+      The path that skipped the build is the installed command's restartOnly case. The app log of the person's copy
+      shows every update as "restarting to use the new version", because they run `branch-space` from the project
+      checkout, whose main moves on after each merge. That path now runs ensurePage before restarting: it builds the
+      page when its sources changed, and runs `npm install` first when package-lock.json changed. "Update app"
+      (install.sh → npm install → the "prepare" build), "my version" and "try a branch" (install.sh), and self-host.sh
+      (build on every loop) already built the page. The server's start check now also catches any of them that leaves
+      the page stale.
+    done: [1]
+    files: [bin/branch-space.js]
+    evidence:
+      - kind: text
+        what: The app log of the person's own copy before this change
+        text: |
+          2026-12-26T18:10:38Z [server] info: branch-space: restarting to use the new version
+          2026-12-26T18:10:38Z [command] info: branch-space: starting the new version…
+          2026-12-26T19:13:47Z [server] info: branch-space: restarting to use the new version
+          (the running copy is /home/…/workspace/projects/branch-space, started with the branch-space command; no install or build ran)
+        result: Every update took the restartOnly path (download false), which only restarted
+      - { kind: test, what: ensurePage rebuilds a stale page and runs npm install when the lock changed, test: server/pageBuild.test.js }
+  - claim: Each `vite build` writes dist/build-info.json with the commit, a fingerprint of the page sources (web/, vite.config.js, package.json, package-lock.json), and a build id that is also compiled into the page.
+    done: [2]
+    files: [vite.config.js, server/pageBuild.js]
+    evidence:
+      - kind: command
+        what: A build writes build-info.json with the commit it was built from
+        command: "npx vite build --logLevel error && node -e \"const i=require('./dist/build-info.json'); const h=require('child_process').execSync('git rev-parse HEAD').toString().trim(); if(i.commit!==h) process.exit(1); console.log('built from', i.commit)\""
+        expect: built from
+      - { kind: test, what: build id counts work in progress; reader re-reads after a rebuild, test: server/pageBuild.test.js }
+  - claim: >
+      When started by the `branch-space` command or self-host.sh (or with BRANCH_SPACE_PAGE_CHECK=1), the server
+      rebuilds a missing or stale page before serving it. Commits that change only the server rebuild nothing. If the
+      rebuild fails, every page gets a dismissable banner ("This page is older than the app…, and building it again
+      failed… run in <folder>: npm install && npx vite build"), and the app log says what happened either way.
+    done: [3, 5]
+    files: [server/pageBuild.js, server/index.js, server/pageBuild.test.js]
+    evidence:
+      - { kind: test, what: Missing/stale detection, rebuild with a stand-in, banner on failure, test: server/pageBuild.test.js }
+      - kind: text
+        what: A test server from this worktree started with a deliberately stale dist/build-info.json
+        text: |
+          branch-space: the web page was built from 1111111, but the app runs 4cfb3a9 with other page sources; building it again…
+          branch-space: the web page was built again (from 4cfb3a9).
+        result: Rebuilt before serving; build-info.json then named the running commit
+      - kind: text
+        what: The same with npx missing from PATH, so the rebuild fails
+        text: |
+          branch-space: the web page could not be built again, so it is older than the app. To fix it, run in <worktree>: npm install && npx vite build
+        result: The page was served with the banner
+      - { kind: picture, what: Banner on the start screen (desktop), file: stale-page-banner.png }
+      - { kind: picture, what: Banner on a phone, file: stale-page-banner-phone.png }
+  - claim: >
+      Every /api answer carries X-Branch-Space-Page (the build served now). When it differs from the open page's own
+      build, the page reloads. If something is typed, or this tab already reloaded for that build, it shows "A new
+      version is ready – Reload" instead.
+    done: [4, 5]
+    files: [web/src/pageVersion.js, web/src/NewVersionBar.jsx, web/src/api.js, web/src/main.jsx, web/src/styles.css, server/index.js]
+    evidence:
+      - { kind: test, what: pageVersionAction and somethingTyped, test: server/pageBuild.test.js }
+      - kind: picture
+        what: Server naming a different build than the page's; the page reloaded once, then offered the bar (no reload loop)
+        file: new-version-bar.png
+      - { kind: picture, what: The bar on a phone, file: new-version-bar-phone.png }
+  - claim: Docs, Code Space descriptions and system map describe the new behaviour; all CLAUDE.md checks pass.
+    done: [6]
+    files: [docs/running.md, .branch-space/]
+    evidence:
+      - { kind: command, what: The page-build tests, command: "node --test server/pageBuild.test.js", expect: "fail 0" }
+      - kind: text
+        what: CLAUDE.md checks
+        text: "node --check (ok), npm run lint (clean), npx vite build (ok), npm test: 2879 tests, 2873 pass, 0 fail, 6 skipped"

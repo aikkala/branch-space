@@ -1,0 +1,6 @@
+description: >
+  The small "A new version is ready – Reload" bar at the top of every page, shown when the app was updated while the page stayed open and something was typed into it, so it didn't reload by itself.
+symbols:
+  NewVersionBar:
+    description: Shows the bar with Reload and a button to put it away, while pageVersion.js offers a new version.
+    fingerprint: 4f4446fd

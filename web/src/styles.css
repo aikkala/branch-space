@@ -166,6 +166,8 @@
   --c-warning: #fbbf24;
   --c-warning-bg: rgba(251, 191, 36, 0.12);
   --c-warning-ink: #1a1b26; /* text on a solid warning-coloured button */
+  --c-new-version-border: var(--c-primary-border, var(--border)); /* "A new version is ready – Reload" (NewVersionBar.jsx) */
+  --c-new-version-shadow: rgba(0, 0, 0, 0.35); /* …the shadow under it */
   --c-resources: var(--muted); /* the Console's strip of the computer's memory, CPU and graphics card */
   --c-resources-low: var(--c-warning); /* …when free memory is low */
   --c-resources-low-bg: var(--c-warning-bg); /* …behind the low-memory warning */
@@ -1273,6 +1275,17 @@ button.wide { width: 100%; margin-top: 4px; }
 .pr-writing > span:not(.spinner) { flex: 1 1 260px; }
 .pr-writing.failed { color: var(--c-warning); }
 .pr-writing button.link { color: var(--c-link); }
+
+/* "A new version is ready – Reload" (NewVersionBar.jsx): the app was updated while this page stayed open. */
+.new-version-bar {
+  position: fixed; left: 50%; transform: translateX(-50%); top: calc(8px + env(safe-area-inset-top, 0px)); z-index: 1000;
+  display: flex; align-items: center; gap: 10px; padding: 6px 8px 6px 14px; max-width: calc(100vw - 16px);
+  background: var(--panel); border: 1px solid var(--c-new-version-border); border-radius: 10px; font-size: 14px; white-space: nowrap;
+  box-shadow: 0 4px 18px var(--c-new-version-shadow);
+}
+.new-version-bar .new-version-later { background: transparent; border: none; color: var(--muted); padding: 2px 8px; font-size: 16px; }
+.new-version-bar .new-version-later:hover { color: var(--text, inherit); }
+@media (pointer: coarse), (max-width: 700px) { .new-version-bar button { min-height: 40px; } .new-version-bar .new-version-later { min-width: 40px; } }
 
 /* Each notice sits in a slot whose height folds to nothing while it fades out (toastQueue.js waits TOAST_LEAVE_MS for
    it), so the others glide into place. The gap is the slot's padding, so it folds away too. */
@@ -3890,6 +3903,7 @@ button.cs-review-button { margin-top: 6px; }
   --c-warning: #a04a08;
   --c-warning-bg: rgba(160, 74, 8, 0.12);
   --c-warning-ink: #ffffff;
+  --c-new-version-shadow: rgba(var(--c-shade-rgb), 0.18);
   --c-run-from: #6d28d9;
   --c-my-version: #a21caf;
   --c-my-version-bg: rgba(162, 28, 175, 0.14);
