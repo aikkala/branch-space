@@ -31,8 +31,8 @@ symbols:
     fingerprint: "8986a0d9"
   Tasks.removeKeeping:
     description: >
-      Removes a task still waiting (or a draft) for a chat card's approval and returns a plain-data copy of what Undo needs: the task itself, its place in the list, the tasks that built on it, its place in autopilot's picked list and any suggestion to combine it.
-    fingerprint: deddfc05
+      Removes a task still waiting (or a draft) for a chat card's approval and returns a plain-data copy of what Undo needs: the task itself, its place in the list, the tasks that built on it, its place in autopilot's picked list and any suggestion to combine it. When the task is being sent to another project, a skipped task can be taken off too.
+    fingerprint: cf387b8b
   Tasks.putBack:
     description: >
       Brings back a task removed by removeKeeping, as it was: same number, place, description and linked issues, with the tasks that built on it building on it again.
@@ -90,8 +90,8 @@ symbols:
     fingerprint: de4a65c8
   Tasks.tick:
     description: >
-      Autopilot's step, safe to call often: carries on tasks stopped by the usage limit, has Claude plan new tasks, starts as many waiting tasks as allowed (never one started by hand or switched off for autopilot meanwhile, and a task started by hand is never marked as failed to start), and switches autopilot off once nothing is left, with a note that says which tasks of the run didn't finish or couldn't be added to its gathering branch.
-    fingerprint: 536b13b9
+      Autopilot's step, safe to call often: carries on tasks stopped by the usage limit, has Claude plan new tasks, starts as many waiting tasks as allowed (never one started by hand or switched off for autopilot meanwhile, and a task started by hand is never marked as failed to start), waits while Claude's sign-in is out, a question is open or a branch a task continues is busy, and switches autopilot off once nothing is left, with a note that says which tasks of the run didn't finish or couldn't be added to its gathering branch.
+    fingerprint: 02926ba2
   Tasks.planScope:
     description: >
       The waiting tasks a plan made now would cover: all of them, or only those in autopilot's scope when it works on picked tasks. Tasks stopped by the usage limit are never among them.
@@ -167,7 +167,7 @@ symbols:
   Tasks.stopForLimit:
     description: >
       Switches autopilot off when Claude's usage limit is used up and the person doesn't want it to carry on by itself, saying when the limit resets; the interrupted tasks wait to carry on when it is switched on again. It also says that autopilot stopped, for notifications.
-    fingerprint: 895d5457
+    fingerprint: 9f63f884
   Tasks.waitingOn:
     description: >
       The task waiting to carry on from the unfinished work on a branch after Claude's usage limit stopped it there, if any.
@@ -227,8 +227,8 @@ symbols:
     fingerprint: "52310114"
   resumePrompt:
     description: >
-      What Claude is asked when a task carries on from an earlier attempt's work on a new branch, saying how that attempt ended (usage limit, stopped with autopilot, or didn't finish).
-    fingerprint: 7d8d133f
+      What Claude is asked when a task carries on from an earlier attempt's work on a new branch, saying how that attempt ended (usage limit, stopped with autopilot, Claude's sign-in running out, or didn't finish).
+    fingerprint: 12a5f9c4
   Tasks.start:
     description: >
       Starts Claude on a waiting task; one continuing an existing branch goes through startOnBase. A task waiting to carry on (after the usage limit, stopped with autopilot, or put back to continue) carries on on its own branch, with Claude told how its last attempt ended; if Claude already works there it is simply taken as being built there, never copied to a new branch; only when that work can't be continued at all does it start a new branch from it. The job is given the GitHub issues the task is linked to.
