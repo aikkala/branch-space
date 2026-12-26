@@ -547,7 +547,7 @@ async function serve(target, port) {
     } else if (!download) {
       // The newest version is on disk already (installed with branch-space --update, or the copy's branch moved on, as
       // when the app runs from its own repository and a branch was merged): restart, after building the web page
-      // again if its sources changed (and `npm install` when package-lock.json did; see server/pageBuild.js).
+      // again if its sources changed (after `npm install --ignore-scripts` when package-lock.json did; see server/pageBuild.js).
       ({ changed, note, broken } = { changed: true, note: null, broken: false });
       const page = await intoLog((stdio) => ensurePage(appDir, { stdio })).catch(() => null);
       pageFailed = !!page && !page.ok;

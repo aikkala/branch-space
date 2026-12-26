@@ -19,12 +19,12 @@ symbols:
     description: The app log's line saying why the page is built again.
     fingerprint: e39ac77d
   buildCommands:
-    description: The commands that build the page, `npm install` first when needed, then `npx vite build`.
-    fingerprint: 5e372ffa
+    description: The commands that build the page, `npm install --ignore-scripts` first when needed, then one `npx vite build`. Skipping package.json's "prepare" means the page is built exactly once, as in scripts/install.sh and scripts/self-host.sh.
+    fingerprint: 4cfd9c3a
   ensurePage:
     description: Builds the page again when it is missing or older than the app, and says in the app log what happened. Gives back whether the page is now right, so the server can show the banner when it isn't.
-    notes: Skips the second build when `npm install` already built the page (package.json's "prepare"). With `rebuild` off it only looks, for when the `branch-space` command tried just before and failed.
-    fingerprint: d09773bd
+    notes: Runs every command it is given in order and stops at the first that fails. With `rebuild` off it only looks, for when the `branch-space` command tried just before and failed.
+    fingerprint: 8e2386f6
   pageBuildReader:
     description: Gives the build id of the page served now, read again whenever dist/build-info.json changes.
     fingerprint: 773e8ab6
