@@ -58,32 +58,33 @@ export const AFTER_ALL_TITLE = 'Put it back as it was, waiting for you: nothing 
 export const AFTER_ALL_ACTION_TITLE = 'Put it back as it was, waiting for you: nothing is done until you say yes again.';
 
 /**
- * What the buttons of a waiting command's or job's card do, as a few short sentences shown under them: for a job with
- * several slots, what happens in the picked slot (`slotLine`) and what "Start now" does instead (outside the slots);
- * with one slot, "Add to queue" against "Start now" (and "+ New slot", `newSlot`); then that Skip doesn't run it, and
- * exactly what "Always allow" allows from now on (`canAlways`, see alwaysWords; for a job, into slot `alwaysSlot`, or a
- * new one, `next`). While the queue is `paused`, when the job would run is said once, in the paused notice above the
- * buttons (see pausedJobWords), so not here. `mismatched`: the project folder is on another branch, so Skip reads Cancel
- * and "Always allow" isn't offered.
+ * The hover text of Skip (Cancel, with `mismatched`: the project folder is on another branch) on a waiting card: it doesn't
+ * run it, and what writing a new message instead does (see WROTE_INSTEAD).
  */
-export function choiceWords({ asJob = false, several = false, paused = false, emptyQueue = false, newSlot = null, mismatched = false, canAlways = false, slotLine = '', alwaysSlot = null, next = null } = {}) {
+export function skipTitle(mismatched = false) {
+  return `${mismatched ? "Don't run it." : "Don't run it. Claude hears that you skipped it with your next message."} ${WROTE_INSTEAD}`;
+}
+
+/**
+ * The lines about the current state shown under the buttons of a waiting command's or job's card (the general
+ * explanations of the buttons are their hover texts: see skipTitle, alwaysWords, startNowTitle and the slot words in
+ * runQueue.js): for a job with several slots, what happens in the picked slot (`slotLine`); with one slot and nothing
+ * running or waiting (`emptyQueue`), that it starts right away. Empty when there is nothing to say, then the card shows
+ * no paragraph. While the queue is `paused`, when the job would run is said once, in the paused notice above the buttons
+ * (see pausedJobWords), so not here.
+ */
+export function choiceWords({ asJob = false, several = false, paused = false, emptyQueue = false, slotLine = '' } = {}) {
   const out = [];
   if (asJob && several) {
     if (slotLine && !paused) out.push(slotLine);
-    if (!paused) out.push(startNowWords(false));
-  } else if (asJob) {
-    if (emptyQueue) out.push('Nothing runs or waits in the queue, so both start it right away; “Add to queue” lets later jobs wait behind it.');
-    else if (!paused) out.push('“Add to queue” waits until the jobs before it in the queue have ended; “Start now” runs it right away, beside them.');
-    if (newSlot) out.push(`“+ New slot” adds a slot ${newSlot} just for now${paused ? '' : ': it starts right away'}, and later jobs can wait behind it.`);
+  } else if (asJob && emptyQueue) {
+    out.push('Nothing runs or waits in the queue, so it starts right away.');
   }
-  out.push(`${mismatched ? '“Cancel” doesn\'t run it.' : '“Skip” doesn\'t run it; Claude hears that you skipped it.'} ${WROTE_INSTEAD}`);
-  if (canAlways && !mismatched) out.push(alwaysWords({ asJob, alwaysSlot, next }).short);
   return out;
 }
 
 /**
- * The words of the "Always allow" button of a waiting card, and exactly what it allows from now on: { label, short (the
- * sentence under the buttons), title (its hover text, with the limits) }. It allows exactly this command (as written,
+ * The words of the "Always allow" button of a waiting card, and exactly what it allows from now on: { label, title (its hover text, with the limits) }. It allows exactly this command (as written,
  * extra spaces aside) in any chat of this project, nothing else: for a job (`asJob`) it is added to the queue without
  * asking (into slot `alwaysSlot` now, or a new slot `next`; later into the slot Claude suggests, else the least busy
  * one), for a command it runs without asking. It still asks when it runs on another branch than its chat's, sets
@@ -95,10 +96,9 @@ export function alwaysWords({ asJob = false, alwaysSlot = null, next = null } = 
   const where = alwaysSlot === 'new' ? `a new slot ${next}` : alwaysSlot ? `slot ${alwaysSlot}` : 'the queue';
   const now = asJob ? `adds it to ${where} now` : 'runs it now';
   const then = asJob ? 'is added to the queue without asking you' : 'runs without asking you';
-  const short = `“${label}” ${now}, and from then on ${asJob ? 'queues' : 'runs'} exactly this command without asking you whenever Claude asks for it again, in any chat of this project. Other commands and jobs still ask.`;
   const cap = now[0].toUpperCase() + now.slice(1);
   const title = `${cap}. From then on, exactly this command (as written above) ${then} whenever Claude asks for it again, in any chat of this project; other commands and jobs still ask.${asJob ? ' Later runs go into the slot Claude suggests, else the least busy one.' : ''} It still asks when it would run on another branch than the chat's, with variables of its own, or once it is no longer a plain run of a script the project has. “Ask me next time” on a card that ran without asking takes it back.`;
-  return { label, short, title };
+  return { label, title };
 }
 
 /** The small note on a card still waiting from before its chat was closed and reopened (`m.earlier`), or ''. */

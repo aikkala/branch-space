@@ -15,7 +15,7 @@ import { Repo } from './repo.js';
 import { Chats, DROPPED_NOTE } from './chat.js';
 import { jobActionReport } from './chatJobActions.js';
 import { chatSystemPrompt } from './chat.js';
-import { choiceWords, droppedCard, runCard, WROTE_INSTEAD } from '../web/src/chatRun.js';
+import { droppedCard, runCard, skipTitle, WROTE_INSTEAD } from '../web/src/chatRun.js';
 import { jobActionCard } from '../web/src/jobAction.js';
 
 const posix = process.platform !== 'win32';
@@ -290,10 +290,10 @@ test('a request about a job dropped by a new message can be done after all; one 
   }
 });
 
-test('the words under a waiting card and Claude\'s setup say what writing instead does', () => {
+test('the hover text of Skip and Claude\'s setup say what writing instead does', () => {
   assert.match(WROTE_INSTEAD, /new message instead also leaves it unrun, but you can still run it after all/);
-  assert.ok(choiceWords({})[0].endsWith(WROTE_INSTEAD));
-  assert.ok(choiceWords({ mismatched: true })[0].endsWith(WROTE_INSTEAD));
+  assert.ok(skipTitle().endsWith(WROTE_INSTEAD));
+  assert.ok(skipTitle(true).endsWith(WROTE_INSTEAD));
   assert.match(chatSystemPrompt({ branch: 'main', defaultBranch: 'main' }), /When the person writes a new message instead of approving a command, it is not run and you are told so; they may\s+still run it later from its card \("Run it after all", approved again\)/);
 });
 
@@ -332,8 +332,8 @@ test('a dropped card shows "Run it after all" (or "Do it after all"); one the pe
     assert.doesNotMatch(html({ status: 'skipped', note: 'it left the queue' }), /after all/);
     assert.doesNotMatch(html({ status: 'done', jobId: 'j1', startedAt: 1, endedAt: 2, exitCode: 0 }), /Run it after all/);
 
-    // Waiting: the hint under the buttons says what writing instead does.
-    assert.match(text(html({ status: 'asking' })), /“Skip” doesn&#x27;t run it; Claude hears that you skipped it\. Writing a new message instead also leaves it unrun, but you can still run it after all\./);
+    // Waiting: Skip's hover text says what writing instead does.
+    assert.match(html({ status: 'asking' }), /title="[^"]*Writing a new message instead also leaves it unrun, but you can still run it after all\."[^>]*>Skip</);
 
     const action = (m) => renderToStaticMarkup(createElement(JobActionMessage, { m: { id: 'a1', role: 'job-action', action: 'stop', target: { command: 'sleep 9', status: 'running', branch: 'main' }, ...m }, branch: 'main', onRun: () => {} }));
     const droppedAction = action({ status: 'skipped', dropped: true, note: DROPPED_NOTE });

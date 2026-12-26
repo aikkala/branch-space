@@ -1,0 +1,20 @@
+done:
+  - The generic button explanations under a waiting command/job card are gone from the card and live in the buttons' hover text (Skip/Cancel incl. writing instead, Always allow, Add to queue, Start now, + New slot)
+  - Only state lines stay visible (picked slot's line, empty queue); no paragraph when there are none; paused notice and "Asked about every time" unchanged
+  - choiceWords stays the one source for the visible lines; tests updated
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: Skip/Cancel hover text now says what writing a new message instead does; Always allow's full text is in its title; other buttons already had their explanations in titles.
+    done: [1]
+    files: [web/src/chatRun.js, web/src/ChatRun.jsx]
+    evidence:
+      - { kind: test, what: Card markup has the titles and no hint paragraph, test: server/chatCommandsJobs.test.js }
+      - { kind: test, what: skipTitle, test: server/chatRunAfterAll.test.js }
+  - claim: The paragraph under the buttons shows only state lines and is omitted when empty.
+    done: [2, 3]
+    files: [web/src/chatRun.js, web/src/ChatRun.jsx, server/clearJobCards.test.js, .branch-space/code/web/src/chatRun.js.yaml]
+    evidence:
+      - { kind: test, what: choiceWords unit tests, test: server/clearJobCards.test.js }
+      - { kind: picture, what: Job card at phone size, shorter, buttons wrap well, file: job-card-one-slot-360.png }
+      - { kind: picture, what: Command card at phone size, file: command-card-360.png }
+      - { kind: text, what: Phone tour passed (no broken button rows)}
