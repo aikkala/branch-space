@@ -858,8 +858,10 @@ export async function openProject(repoArg, opts = {}) {
   }));
 
   // The "Set up this project" card (see setupCard.js): shown the first time a project is opened, until dismissed. A
-  // project with tasks, jobs (Claude's or the Console's) or Branch Space work in its main line counts as set up already.
+  // project with tasks, jobs (Claude's or the Console's) or Branch Space work in its main line counts as set up already,
+  // except on a fresh install (no models.json in the app's home folder yet): then the card shows until answered once.
   const setupCard = new SetupCard(dataDir, {
+    stateDir: opts.stateDir ?? HOME_STATE,
     history: async () => hasHistory({
       tasks: tasks.tasks.length,
       // Claude's jobs on branches, and the commands and jobs run from chats and the Console.

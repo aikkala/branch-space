@@ -4,6 +4,8 @@ symbols:
   cleanModelChoices:
     description: Keeps only known kinds of work, models and levels, so every kind of work has a choice (empty for the default).
     fingerprint: 856f51be
+  modelsFileExists:
+    description: Whether models.json exists yet; false on a fresh install. Reading choices never creates it.
   readModelChoices:
     description: The choices saved in Settings.
     notes: Kept in models.json in Branch Space's own folder (~/.branch-space), so they apply in every project.
