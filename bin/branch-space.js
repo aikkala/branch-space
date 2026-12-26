@@ -41,7 +41,7 @@ import {
   updateMyVersion,
   useOfficialVersion,
 } from '../server/myversion.js';
-import { checkCopy, readUpdateChoice, updateInstalledCopy, versionText } from '../server/selfupdate.js';
+import { aheadText, checkCopy, chooseUpdates, readUpdateChoice, updateInstalledCopy, versionText } from '../server/selfupdate.js';
 import { readReopenFile, RESTART_EXIT_CODE } from '../server/update.js';
 import { appendLog, captureConsole, lineWriter, logFile, openLogFd } from '../server/appLog.js';
 import { killedText, receivedText } from '../server/howItEnded.js';
@@ -93,7 +93,12 @@ Options:
                  A test copy shares the installed app with your usual one, so it can't update the app or switch
                  its version (Update app, Use my version, Try this branch, --update, --official).
   --update       Get the newest release of Branch Space and install it (or the latest change, if you chose
-                 "Every change" in Settings)
+                 "Every change" in Settings). A copy already newer than the latest release stays where it is.
+  --update --every-change
+                 From now on update to every change (the newest commit on main), then update
+  --update --releases-only
+                 From now on update to releases only (the default), then update. Either is saved as your choice
+                 in Settings → App updates. Installing with scripts/install.sh --every-change does the same.
   --official     Go back to the official version of Branch Space (after "Use my version" or "Try this branch")
   -h, --help     Show this help
   -v, --version  Show the version
@@ -125,6 +130,8 @@ let yes = false; // --yes
 const codeParts = []; // what was typed for the code: "K7QF 2MX" arrives as two words
 let force = false; // --force
 let selfHost = false; // --self-host: scripts/self-host.sh passes its own --background and --stop on to this command
+let update = false; // --update
+const updateChoices = []; // with --update: --every-change (false) or --releases-only (true), as releasesOnly
 // How this run was started when nobody watches it: 'background' (by --background) or 'login' (see loginStart.js).
 const unwatched = process.env.BRANCH_SPACE_STARTED || null;
 delete process.env.BRANCH_SPACE_STARTED;
@@ -163,7 +170,9 @@ for (let i = 0; i < argv.length; i++) {
   } else if (a === '--self-host') {
     selfHost = true;
   } else if (a === '--update') {
-    selfUpdate();
+    update = true;
+  } else if (a === '--every-change' || a === '--releases-only') {
+    updateChoices.push(a === '--releases-only');
   } else if (a === '--official') {
     backToOfficial();
   } else if (a === '--no-open') {
@@ -181,6 +190,15 @@ for (let i = 0; i < argv.length; i++) {
     project = a;
   }
 }
+if (updateChoices.length && !update) {
+  console.error('--every-change and --releases-only go with --update, for example: branch-space --update --every-change');
+  process.exit(2);
+}
+if (new Set(updateChoices).size > 1) {
+  console.error('Use only one of --every-change and --releases-only');
+  process.exit(2);
+}
+if (update) selfUpdate(updateChoices.length ? { releasesOnly: updateChoices[0] } : null);
 if (!Number.isInteger(preferredPort) || preferredPort <= 0) {
   console.error('--port needs a port number');
   process.exit(2);
@@ -232,16 +250,22 @@ if (!selfHost && !fs.existsSync(path.join(distDir, 'index.html'))) {
 }
 
 // ---- updating Branch Space itself ------------------------------------------------------------------------------
-function selfUpdate() {
+/**
+ * `branch-space --update`, with `choice` ({ releasesOnly }) for --every-change or --releases-only: saved first, as the
+ * Settings switch does (a running app shows it there), then the update follows it.
+ */
+function selfUpdate(choice = null) {
   refuseInTestCopy();
+  if (choice) console.log(chooseUpdates(STATE_DIR, choice));
   const checked = checkCopy(appDir);
   if (checked.error) {
     console.error(checked.error);
     process.exit(1);
   }
-  const { updated, note, broken } = updateApp();
+  const { updated, note, broken, ahead } = updateApp();
   if (broken) console.error('Branch Space could not be installed again. Run scripts/install.sh in ' + appDir + ' to see why.');
   else if (note) console.error(note);
+  else if (ahead) console.log(aheadText(ahead));
   else if (!updated) console.log('Branch Space is already up to date.');
   else {
     console.log('Updated. If Branch Space is already running, it keeps using the old version until it restarts:');

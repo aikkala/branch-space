@@ -126,6 +126,18 @@ To remove Branch Space from your computer, see [Uninstalling](#uninstalling).
 Claude has finished, then restarts the app with the same projects open. If the new version can't be installed, the app
 goes back to the one it had.
 
+The same choice from a terminal (saved in `~/.branch-space/updates.json`, so Settings shows it too, also while the app
+runs):
+
+- `scripts/install.sh --every-change` when installing: installs the commit you cloned (the tip of `main`) instead of
+  moving to the latest release, and saves **Every change**.
+- `branch-space --update --every-change` or `branch-space --update --releases-only`: saves the choice, then updates.
+  Plain `branch-space --update` follows the saved choice.
+
+Switching to **Releases only** never moves the app back: on a commit newer than the latest release, it stays there
+and installs the next release when it comes out. A test copy (`--home`) can't change either. While you try a branch
+of your customised version, the choice is saved but nothing is updated until you go back.
+
 ## A separate test copy
 
 ```bash
