@@ -25,7 +25,7 @@ import { MAKE_BLOCKS, filesEndedText, madeNote, makeHowTo } from './makeFiles.js
 import { CHAT_SETTINGS_DEFAULTS, DAY_MS, cleanChatSettings } from './chatSettings.js';
 import { keepOutputs, outputsDir } from './outputs.js';
 import { bringAlong, readBringAlong, releaseBroughtAlong } from './bringAlong.js';
-import { envPrefixes, envProcess, withOverlay, withoutEnvFolder } from './projectEnv.js';
+import { chatEnvNote, envPrefixes, envProcess, withOverlay, withoutEnvFolder } from './projectEnv.js';
 import { packageWords } from './branchEnvs.js';
 import { RUN_ASK_RULE, cleanRunAsks, runAskLabel, runAskNote } from './runAsk.js';
 import { ownImports, importEnv, importNote } from './ownImports.js';
@@ -44,6 +44,7 @@ import { projectTools } from './toolchains.js';
 import { chatGuardArgs, readFetchRule } from './chatGuard.js';
 import { branchSlug } from './branchFolder.js';
 import { chatContext, prepTimer, replyStats } from './chatStats.js';
+import { taskListTold, toldKey, toldSections, unchangedLine } from './chatTold.js';
 
 // Claude may look at the project (and the web) while chatting, but never change anything. It may ask to run the
 // project's existing scripts, which the app runs only once the person approves (see chatRuns.js); Bash stays blocked.
@@ -309,26 +310,46 @@ const TASK_STATUS_WORDS = {
 // How much of a waiting task's description each message carries (the rest is in tasks.json, see taskListNote).
 const TASK_NOTE_LIMIT = 2000;
 
-/**
- * What Claude in the chat is told about this project's task list (`tasks`, as Tasks keeps them) with each message:
- * the waiting tasks it may change (see taskEditHowTo) with their descriptions, and the latest others, which it may
- * not. '' when the list is empty. A description longer than TASK_NOTE_LIMIT is cut, and says so with where the full
- * text is (task id and `tasksFile`, the file Tasks saves to, which chat Claude may read: see chatGuardArgs `files`).
- */
-export function taskListNote(tasks = [], { tasksFile = null } = {}) {
+/** The tasks the task list note shows, by kind: waiting ones Claude may change, drafts, and the latest others. */
+function listedTasks(tasks = []) {
   const list = (tasks ?? []).filter((t) => t?.id);
-  if (!list.length) return '';
   const editable = list.filter((t) => t.status === 'waiting' && !t.resumeFrom);
   const drafts = list.filter((t) => t.status === 'draft');
   const fixed = list.filter((t) => !editable.includes(t) && !drafts.includes(t));
+  return { list, editable, drafts, fixed, shown: [...editable.slice(0, 30), ...drafts.slice(0, 30), ...fixed.slice(-15)] };
+}
+
+/** A waiting task as the task list note shows it: its title and (cut) description. */
+function editableTaskLines(t, tasksFile) {
+  const full = String(t.prompt ?? '');
+  const cut = full.length > TASK_NOTE_LIMIT ? `\n  (cut at ${TASK_NOTE_LIMIT.toLocaleString('en-US')} characters: the full text is task ${t.id}${tasksFile ? ` in ${tasksFile}` : ' in the project\'s tasks.json'}; read it there before rewriting this task)` : '';
+  return `- Task ${t.id}: "${t.title}"${fixesNote(t)}${t.onBase ? ` (continues ${t.base})` : ''}\n  ${clip(full, TASK_NOTE_LIMIT).replace(/\n/g, '\n  ')}${cut}`;
+}
+
+/**
+ * One task as it stands, said on its own (for the changes Claude is told, see taskListTold): what kind it is, so
+ * whether it may be changed, with the description of a waiting one.
+ */
+export function taskEntry(t, { tasksFile = null } = {}) {
+  if (t.status === 'waiting' && !t.resumeFrom) return `${editableTaskLines(t, tasksFile).replace(/^- /, '- (still waiting, so you may change it with a task-edit block or remove it with a task-remove block when the person asks) ')}`;
+  if (t.status === 'draft') return `- (a saved draft: you may remove it with a task-remove block when the person asks, but not change it) Task ${t.id}: "${t.title}"${fixesNote(t)}`;
+  return `- (already started or finished, so it can NOT be changed or removed) Task ${t.id}: "${t.title}"${fixesNote(t)} (${TASK_STATUS_WORDS[t.status] ?? t.status})`;
+}
+
+/**
+ * What Claude in the chat is told about this project's task list (`tasks`, as Tasks keeps them): the waiting tasks
+ * it may change (see taskEditHowTo) with their descriptions, and the latest others, which it may not. '' when the
+ * list is empty. A description longer than TASK_NOTE_LIMIT is cut, and says so with where the full text is (task id
+ * and `tasksFile`, the file Tasks saves to, which chat Claude may read: see chatGuardArgs `files`). Sent in full the
+ * first time in a conversation and otherwise only what changed (see taskListTurn).
+ */
+export function taskListNote(tasks = [], { tasksFile = null } = {}) {
+  const { list, editable, drafts, fixed } = listedTasks(tasks);
+  if (!list.length) return '';
   const lines = ['(This project\'s task list right now.'];
   if (editable.length) {
     lines.push('Still waiting, so you may change these with a task-edit block, or remove them with a task-remove block, when the person asks:');
-    for (const t of editable.slice(0, 30)) {
-      const full = String(t.prompt ?? '');
-      const cut = full.length > TASK_NOTE_LIMIT ? `\n  (cut at ${TASK_NOTE_LIMIT.toLocaleString('en-US')} characters: the full text is task ${t.id}${tasksFile ? ` in ${tasksFile}` : ' in the project\'s tasks.json'}; read it there before rewriting this task)` : '';
-      lines.push(`- Task ${t.id}: "${t.title}"${fixesNote(t)}${t.onBase ? ` (continues ${t.base})` : ''}\n  ${clip(full, TASK_NOTE_LIMIT).replace(/\n/g, '\n  ')}${cut}`);
-    }
+    for (const t of editable.slice(0, 30)) lines.push(editableTaskLines(t, tasksFile));
     if (editable.length > 30) lines.push(`- …and ${editable.length - 30} more waiting tasks`);
   } else {
     lines.push('No task is waiting, so none can be changed.');
@@ -342,6 +363,15 @@ export function taskListNote(tasks = [], { tasksFile = null } = {}) {
     for (const t of fixed.slice(-15)) lines.push(`- Task ${t.id}: "${t.title}"${fixesNote(t)} (${TASK_STATUS_WORDS[t.status] ?? t.status})`);
   }
   return `${lines.join('\n')})\n`;
+}
+
+/**
+ * The task list as Claude is told it in one turn (`before`: the per-task keys told earlier in this conversation, or
+ * null for a conversation told afresh): { text, keys, same }, see taskListTold.
+ */
+export function taskListTurn(tasks = [], { tasksFile = null, before = null } = {}) {
+  const { list, shown } = listedTasks(tasks);
+  return taskListTold({ full: taskListNote(tasks, { tasksFile }), tasks: shown, all: list, entry: (t) => taskEntry(t, { tasksFile }), before });
 }
 
 /**
@@ -456,10 +486,14 @@ export function askingNote(asking) {
 }
 
 /**
- * Standing instructions for every turn of the chat (`asking`: the question the work is paused on, if any; `env`: how
- * the project's code runs, see effectiveEnv() in projectEnv.js, so commands Claude asks to run use it).
+ * Standing instructions for every turn of the chat: the same text in every turn of a conversation, so Claude Code's
+ * prompt cache (this prompt and the conversation after it) holds from one reply to the next. It depends only on what
+ * stays put for a chat: its `branch` and `defaultBranch`, `runWhere` (where its commands run, without which branch
+ * that folder has open right now, see runPlace), the project's `github` and the allowed `sites`. Everything that can
+ * change between turns (the question the work is paused on, whether Claude is working, the environment, the other
+ * open projects, which models a task may suggest, …) goes in the turn message instead, see chatStandingSections.
  */
-export function chatSystemPrompt({ branch, defaultBranch, asking = null, runWhere = null, github = null, others = [], issueOthers = others, working = false, env = null, tools = [], code = '', vars = '', models = null, jobLog = false, missing = '', sites = CHAT_SETTINGS_DEFAULTS.webSites }) {
+export function chatSystemPrompt({ branch, defaultBranch, runWhere = null, github = null, sites = CHAT_SETTINGS_DEFAULTS.webSites }) {
   return [
     'You are chatting with the owner of this software project inside Branch Space, an app where Claude builds each',
     'feature on its own branch. In this chat nothing gets built: the person wants to talk about this branch, toy',
@@ -469,13 +503,13 @@ export function chatSystemPrompt({ branch, defaultBranch, asking = null, runWher
     'yourself: if an idea is worth building, say so and describe it in a sentence or two.',
     readFetchRule(sites),
     PROJECT_FILE_CHAT_RULE,
-    taskHowTo(branch, others, models),
+    taskHowTo(branch, [], null),
     issueHowTo(),
-    projectIssueHowTo(github, issueOthers),
-    runHowTo({ where: runWhere ?? runPlace(branch, defaultBranch), env, tools, code, vars, missing }),
+    projectIssueHowTo(github, []),
+    runHowTo({ where: runWhere ?? runPlace(branch, defaultBranch) }),
     RUN_ASK_RULE,
     BROWSER_RULE.replace(/^- /, '').replace(/\n\s+/g, ' '),
-    laterHowTo({ working }),
+    laterHowTo({ working: null }),
     makeHowTo(),
     QUOTE_BLOCK_NOTE,
     'Your own to-do or task tools are not this list: never use them for it, and never tell the person you cannot add tasks.',
@@ -487,9 +521,42 @@ export function chatSystemPrompt({ branch, defaultBranch, asking = null, runWher
     'The person is a developer who may not read every change themselves. Reply concisely, technical terms are fine, keep',
     'answers short unless asked for detail, give a clear opinion with your reasons, and mention trade-offs or risks you see. Use short Markdown',
     'lists only when they really help.',
-    ...(jobLog ? [JOB_LOG_RULE] : []),
-    ...(asking ? [askingNote(asking)] : []),
+    'Each message from the person may start with notes from Branch Space in parentheses (the task list, where commands',
+    'run, the other branches and projects, …). Parts that have not changed since an earlier message are not repeated: a',
+    'line says which, and what you were told about them then still holds.',
   ].join(' ');
+}
+
+/** Whether Claude is working on the branch right now, for when-done blocks (`wait: work`, see laterHowTo). */
+export function workingNote(working) {
+  return working
+    ? '(Claude is working on this branch right now, so a when-done block may use `wait: work`.)\n'
+    : '(Claude is not working on this branch right now, so a when-done block can\'t use `wait: work`.)\n';
+}
+
+/**
+ * The parts of what Claude in the chat is told that can change between turns, kept out of the system prompt (see
+ * chatSystemPrompt) and sent with the message when they are new or changed (see toldSections in chatTold.js):
+ * `asking` (the question the work is paused on, see askingNote), `working`, where and how commands run (`here`: the
+ * folder's branch right now, see folderNote; `env`, `tools`, `missing`, `vars`, `code`, see runHowTo), the other open
+ * projects (`others`, `issueOthers`), the models a task may suggest (`models`, see taskModelHowTo), whether the
+ * branch has a Claude job to look into (`jobLog`) and the project's other branches (`branches`, names).
+ */
+export function chatStandingSections({ branch, github = null, asking = null, working = false, here = '', env = null, tools = [], missing = '', vars = '', code = '', others = [], issueOthers = others, models = null, jobLog = false, branches = [] }) {
+  const howEnv = chatEnvNote(env, tools);
+  const runs = [here, howEnv, missing, vars, code].filter(Boolean).join(' ');
+  const projects = [...(others.length ? [otherProjectHowTo(others)] : []), ...(issueOthers.length ? [otherProjectIssueHowTo(issueOthers, { only: !github })] : [])].join(' ');
+  const otherBranches = (branches ?? []).filter((n) => n && n !== branch);
+  return [
+    { name: 'asking', text: asking ? `(${askingNote(asking)})\n` : '', key: asking ? String(asking.question ?? '') : '', label: 'the question the work is paused on (still not answered: what the person writes here is not the answer)', gone: '(The work on this branch is no longer paused on a question.)\n' },
+    { name: 'working', text: workingNote(working), label: `whether Claude is working on this branch (${working ? 'it is' : 'it is not'})` },
+    { name: 'runs', text: runs ? `(About the commands you ask to run: ${runs})\n` : '', label: 'where and how the commands you ask to run run', gone: '(The earlier notes about where and how your commands run no longer apply.)\n' },
+    { name: 'projects', text: projects ? `(${projects})\n` : '', label: 'the other open projects', gone: '(No other project is open in Branch Space now: tasks and issues are for this project only.)\n' },
+    { name: 'models', text: chatSuggestsModels(models) ? `(${taskModelHowTo(models)})\n` : '', label: 'the models a task may suggest', gone: '(You may no longer suggest a model or reasoning level for a task: leave those lines out.)\n' },
+    { name: 'jobLog', text: jobLog ? `(${JOB_LOG_RULE})\n` : '', label: 'how to look into the job on this branch' },
+    // (Only which branches there are counts as a change, not their order.)
+    { name: 'branches', text: otherBranchesNote(otherBranches, branch), key: otherBranches.slice().sort().join('\n'), label: 'the project\'s other branches', gone: '(This project has no other branches now.)\n' },
+  ];
 }
 
 /**
@@ -927,9 +994,10 @@ export function cutShortNote(messages) {
  * - `continuesBuild`: the conversation goes on in the Claude session that built the branch. That session remembers
  *   working as a builder, so each message repeats how tasks are added from the chat; without this, Claude there
  *   tends to answer that it can't add tasks.
- * - `models`: { planModels, buildDefault } when Claude may suggest a task's model (see taskModelHowTo), or null.
+ * - `taskNote`: the task list as told in this turn (see taskListTurn), instead of the whole `taskList`.
+ * - `standing`: what can change between turns (see chatStandingSections), as told in this turn.
  */
-export function turnPrompt({ text, branch, fromBuild = false, build = null, history = [], continuesBuild = fromBuild, attached = '', asking = null, runWhere = null, ran = '', github = null, others = [], issueOthers = others, sideTalk = [], handoff = [], working = false, taskList = [], tasksFile = null, env = null, code = '', vars = '', issues = '', running = '', models = null, folderNews: aboutFolder = '', chatFiles = [], tools = [], asked = '', missing = '' }) {
+export function turnPrompt({ text, branch, fromBuild = false, build = null, history = [], continuesBuild = fromBuild, attached = '', asking = null, runWhere = null, ran = '', github = null, sideTalk = [], handoff = [], taskList = [], tasksFile = null, taskNote = null, standing = '', issues = '', running = '', folderNews: aboutFolder = '', chatFiles = [], asked = '' }) {
   const parts = [];
   if (fromBuild && asking) {
     parts.push(
@@ -944,7 +1012,8 @@ export function turnPrompt({ text, branch, fromBuild = false, build = null, hist
     );
   }
   if (continuesBuild) {
-    parts.push(`(We are now in Branch Space's chat about this branch. ${taskHowTo(branch, others, models)} ${issueHowTo()} ${projectIssueHowTo(github, issueOthers)} ${runHowTo({ where: runWhere ?? runPlace(branch, null), env, tools, code, vars, missing })} ${laterHowTo({ working })} ${makeHowTo()} ${QUOTE_BLOCK_NOTE})\n`);
+    // (The same texts as the system prompt's; what changes from turn to turn comes in `standing`.)
+    parts.push(`(We are now in Branch Space's chat about this branch. ${taskHowTo(branch, [], null)} ${issueHowTo()} ${projectIssueHowTo(github, [])} ${runHowTo({ where: runWhere ?? runPlace(branch, null) })} ${laterHowTo({ working: null })} ${makeHowTo()} ${QUOTE_BLOCK_NOTE})\n`);
   }
   // (A continued build session already knows what was built.)
   if (!fromBuild && build?.task) {
@@ -983,11 +1052,13 @@ export function turnPrompt({ text, branch, fromBuild = false, build = null, hist
     if (transcript.length > MAX_TRANSCRIPT) transcript = `…${transcript.slice(-MAX_TRANSCRIPT)}`;
     parts.push(`Our conversation so far:\n\n${transcript}\n\n---\n`);
   }
-  const listed = taskListNote(taskList, { tasksFile });
+  const listed = taskNote ?? taskListNote(taskList, { tasksFile });
   if (listed) parts.push(listed);
   if (issues) parts.push(issues);
   if (ran) parts.push(`(About the commands you asked to run: ${ran})\n`);
   if (running) parts.push(running);
+  // (What can change between turns and is kept out of the system prompt, see chatStandingSections.)
+  if (standing) parts.push(standing);
   // (Whether the folder it reads in moved on since its last reply, or is behind the branch: see folderNews.)
   if (aboutFolder) parts.push(aboutFolder);
   const goAlong = chatFilesNote(chatFiles);
