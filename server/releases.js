@@ -1,5 +1,6 @@
 import { sharedCopyName } from './publish.js';
 import { scrubCredentials } from './remote.js';
+import { runWithGithubSignIn, githubSignInHelp } from './git.js';
 import { gatherNotes, notesBetween } from './releaseNotes.js';
 
 /**
@@ -221,7 +222,8 @@ export async function markRelease(repo, { sha, name, notes = '', share = false, 
 export async function shareRelease(repo, name, remote = 'origin') {
   const label = await labelFor(repo, remote);
   if (!label) throw new Error(`This project has no shared copy to send ${name} to`);
-  const r = await repo.run(['push', '--quiet', remote, `refs/tags/${name}:refs/tags/${name}`], { allowFail: true });
+  const r = await runWithGithubSignIn((a) => repo.run(a, { allowFail: true }), ['push', '--quiet', remote, `refs/tags/${name}:refs/tags/${name}`], remote);
+  if (r.signIn) throw new Error(githubSignInHelp(`${name} wasn't sent`));
   if (r.code !== 0) {
     const text = r.stderr || r.stdout;
     if (/already exists|rejected/i.test(text)) {
@@ -260,8 +262,9 @@ export async function removeRelease(repo, name, { fromShared = false, remote = '
   if (exists.code !== 0) throw new Error(`There is no release called ${name}`);
   let sharedError = null;
   if (fromShared) {
-    const r = await repo.run(['push', '--quiet', remote, `:refs/tags/${name}`], { allowFail: true });
-    if (r.code !== 0) sharedError = `Couldn't take ${name} off ${(await labelFor(repo, remote)) ?? 'the shared copy'}: ${scrubCredentials((r.stderr || r.stdout).trim())}`;
+    const r = await runWithGithubSignIn((a) => repo.run(a, { allowFail: true }), ['push', '--quiet', remote, `:refs/tags/${name}`], remote);
+    if (r.signIn) sharedError = githubSignInHelp(`${name} wasn't taken off GitHub`);
+    else if (r.code !== 0) sharedError = `Couldn't take ${name} off ${(await labelFor(repo, remote)) ?? 'the shared copy'}: ${scrubCredentials((r.stderr || r.stdout).trim())}`;
   }
   if (!sharedError) await repo.run(['tag', '-d', name]);
   return { removed: !sharedError, sharedError };

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { git } from './git.js';
+import { git, runWithGithubSignIn, githubSignInHelp } from './git.js';
 import { runCommand } from './prs.js';
 import { ghProblem, plainGithubError } from './contribute.js';
 
@@ -202,9 +202,10 @@ export async function putOnGithub(dir, { name = path.basename(dir), visibility =
   if (r.code !== 0) return { ok: false, message: githubFailure(r, name) };
   const url = `${r.stdout}\n${r.stderr}`.match(/https:\/\/github\.com\/[^\s/]+\/[^\s/]+/)?.[0] ?? null;
   if (branch) {
-    const sent = await git(['push', '-q', '-u', 'origin', `refs/heads/${branch}:refs/heads/${branch}`], { cwd: dir, allowFail: true });
+    const push = ['push', '-q', '-u', 'origin', `refs/heads/${branch}:refs/heads/${branch}`];
+    const sent = await runWithGithubSignIn((a) => git(a, { cwd: dir, allowFail: true }), push, 'origin');
     if (sent.code !== 0) {
-      const why = plainGithubError(`${sent.stderr}\n${sent.stdout}`.trim());
+      const why = sent.signIn ? githubSignInHelp(`${branch} wasn't sent`) : plainGithubError(`${sent.stderr}\n${sent.stdout}`.trim());
       return { ok: true, url, sendFailed: `The project is on GitHub now, but sending ${branch} there didn't work: ${why} Try "Send ${branch} to GitHub" in a moment.` };
     }
   }

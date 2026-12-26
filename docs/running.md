@@ -17,6 +17,12 @@ yours (Node.js installed for the whole system), the installer puts the command i
 GitHub is optional. PRs, issues and **Put it on GitHub…** need the GitHub CLI (`gh`). Where they are offered, Branch
 Space says when `gh` is missing, and signs it in for you when it isn't.
 
+Pushes to an `https://github.com/…` remote (creating a PR, **Send … to GitHub**, releases, removing merged branches
+there) work even when git has no credential helper, as after `gh auth login` in a terminal without letting it set up
+git: when git can't sign in, the push is tried once more with `gh auth git-credential` as the helper, for that command
+only (your git config isn't changed). If that can't sign in either, it says so: sign in with **Sign in to GitHub**, run
+`gh auth setup-git`, or switch the remote to SSH. SSH remotes and other hosts are pushed to as they are.
+
 ### Setting up a project
 
 The first time a project is opened, its page shows a **Set up this project** card in the picture's top-right corner

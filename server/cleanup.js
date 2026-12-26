@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { sharedCopyName } from './publish.js';
 import { scrubCredentials } from './remote.js';
+import { runWithGithubSignIn, githubSignInHelp } from './git.js';
 import { remember } from './repo.js';
 
 /**
@@ -125,10 +126,12 @@ export function explainRemoteRefusal(text, { name, label = 'GitHub', putBack = f
  * left alone). Throws an Error in plain words when the remote refuses.
  */
 export async function removeRemoteBranch(repo, { remote, branch, sha }) {
-  const r = await repo.run(
+  const r = await runWithGithubSignIn(
+    (a) => repo.run(a, { allowFail: true }),
     ['push', '--quiet', `--force-with-lease=refs/heads/${branch}:${sha}`, remote, `:refs/heads/${branch}`],
-    { allowFail: true },
+    remote,
   );
+  if (r.signIn) throw new Error(githubSignInHelp(`${remote}/${branch} wasn't removed`));
   if (r.code !== 0) {
     if (/remote ref does not exist|unable to delete .*: remote ref does not exist/i.test(r.stderr)) {
       // Already gone there: just forget our copy.
@@ -143,7 +146,12 @@ export async function removeRemoteBranch(repo, { remote, branch, sha }) {
 /** Put back a branch removed with removeRemoteBranch() (refused if a branch of that name is there again). */
 export async function restoreRemoteBranch(repo, { remote, branch, sha }) {
   // The empty lease means "only if there is no such branch there".
-  const r = await repo.run(['push', '--quiet', `--force-with-lease=refs/heads/${branch}:`, remote, `${sha}:refs/heads/${branch}`], { allowFail: true });
+  const r = await runWithGithubSignIn(
+    (a) => repo.run(a, { allowFail: true }),
+    ['push', '--quiet', `--force-with-lease=refs/heads/${branch}:`, remote, `${sha}:refs/heads/${branch}`],
+    remote,
+  );
+  if (r.signIn) throw new Error(githubSignInHelp(`${remote}/${branch} wasn't put back`));
   if (r.code !== 0) {
     throw new Error(explainRemoteRefusal(r.stderr || r.stdout, { name: `${remote}/${branch}`, label: await remoteLabel(repo, remote), putBack: true }));
   }

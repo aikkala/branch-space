@@ -102,3 +102,60 @@ export const GH_CREDENTIALS = ['-c', 'credential.https://github.com.helper=', '-
 
 /** Does this git error look like the download was refused for want of a sign-in? */
 export const needsSignIn = (stderr) => /username|authenticat|credential|403|401/i.test(String(stderr ?? ''));
+
+/** Is `url` an https address on github.com, where the GitHub CLI's sign-in can be borrowed (see GH_CREDENTIALS)? */
+export const isGithubHttps = (url) => /^https:\/\/([^@/\s]*@)?github\.com(\/|$)/i.test(String(url ?? '').trim());
+
+/**
+ * Does this git error say git had no way to sign in at all (no credential helper and prompts turned off, or the
+ * sign-in it had was refused)? Narrower than needsSignIn: a plain "no permission" (403) is not this.
+ */
+export const signInFailed = (text) =>
+  /could not read (username|password)|terminal prompts disabled|authentication failed|invalid username or password/i.test(String(text ?? ''));
+
+/**
+ * What to tell the person when git couldn't sign in to GitHub even with the GitHub CLI's sign-in. `outcome` says
+ * what didn't happen ("nothing was sent"). The page offers its "Sign in to GitHub" window for it (githubSignInHint.js).
+ */
+export function githubSignInHelp(outcome = 'nothing was sent') {
+  return `Git couldn't sign in to GitHub, so ${outcome}. Press "Sign in to GitHub" to sign in from here, or run ` +
+    '"gh auth setup-git" in a terminal (or switch the remote to an SSH address), then try again.';
+}
+
+/** Whether `remote` (a remote's name or an address) sends to an https address on github.com. */
+async function githubHttpsRemote(run, remote) {
+  if (isGithubHttps(remote)) return true;
+  if (!/^[\w.-]+$/.test(String(remote ?? ''))) return false;
+  // As configured (pushurl first, then url) and as git really uses it (after url.*.insteadOf rewrites), since a
+  // rewrite can turn either way between SSH and https.
+  const asks = [
+    ['config', '--get-all', `remote.${remote}.pushurl`],
+    ['config', '--get', `remote.${remote}.url`],
+    ['remote', 'get-url', '--push', remote],
+  ];
+  for (const args of asks) {
+    const r = await run(args);
+    if (r.code === 0 && String(r.stdout).split('\n').some(isGithubHttps)) return true;
+  }
+  return false;
+}
+
+/**
+ * Run git `args` that talk to `remote` (a remote's name or address; a push, or removing a branch or tag there) with
+ * `run`, which resolves to { code, stdout, stderr } without throwing (such as repo.run with allowFail). When it fails
+ * for want of a sign-in and the remote is an https address on github.com, it is run once more borrowing the GitHub
+ * CLI's sign-in (GH_CREDENTIALS), for that command only: the person's git config is left as it is. Resolves to the
+ * result that counts, with `signIn: true` when git still couldn't sign in (show githubSignInHelp then). When the first
+ * try was refused for another reason (such as no permission) and the second couldn't sign in, the first answer counts.
+ */
+export async function runWithGithubSignIn(run, args, remote) {
+  const first = await run(args);
+  if (first.code === 0) return first;
+  const firstText = `${first.stderr ?? ''}\n${first.stdout ?? ''}`;
+  if (!(needsSignIn(firstText) || signInFailed(firstText))) return first;
+  if (!(await githubHttpsRemote(run, remote))) return first;
+  const second = await run([...GH_CREDENTIALS, ...args]);
+  if (second.code === 0) return second;
+  if (!signInFailed(`${second.stderr ?? ''}\n${second.stdout ?? ''}`)) return second;
+  return signInFailed(firstText) ? { ...second, signIn: true } : first;
+}

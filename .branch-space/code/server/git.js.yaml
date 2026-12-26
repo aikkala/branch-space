@@ -1,5 +1,5 @@
 description: >
-  The one place the server runs the git command; every other git read or change goes through it. Also holds the options that borrow the GitHub CLI's sign-in for downloads from GitHub, for private projects over https.
+  The one place the server runs the git command; every other git read or change goes through it. Also holds the options that borrow the GitHub CLI's sign-in for downloads from GitHub, for private projects over https, and the shared retry that does the same for pushes to GitHub over https when git can't sign in.
 symbols:
   git:
     description: Runs one git command and gives back what it printed and how it ended, failing unless told a failure is fine.
@@ -18,3 +18,17 @@ symbols:
   needsSignIn:
     description: Tells whether a failed git download was refused for want of a sign-in, so it is worth trying again with GitHub's.
     fingerprint: 68181cba
+  isGithubHttps:
+    description: Tells whether an address is an https one on github.com, where the GitHub CLI's sign-in can be borrowed.
+    fingerprint: 2ae6afc8
+  signInFailed:
+    description: Tells whether a git error means git had no way to sign in (no credential helper with prompts turned off, or a refused sign-in), as opposed to a plain lack of permission.
+    fingerprint: 78772de0
+  githubSignInHelp:
+    description: The message shown when git couldn't sign in to GitHub even with the GitHub CLI's sign-in, saying what didn't happen and how to fix it (Sign in to GitHub, gh auth setup-git, or an SSH remote).
+    fingerprint: 58c6bdcd
+  runWithGithubSignIn:
+    description: Runs a git command that pushes to (or removes something on) a remote, and when it fails for want of a sign-in on an https GitHub remote, runs it once more with the GitHub CLI as the credential helper for that command only.
+    notes: >
+      The person's git config is never changed; SSH remotes and other hosts get no second try. The result is marked when git still couldn't sign in, so callers show githubSignInHelp instead of git's words; when the first try was refused for another reason (such as no permission) and the second couldn't sign in, the first answer counts, so a real "no permission" still leads to a fork.
+    fingerprint: e64aaa77
