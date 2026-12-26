@@ -30,14 +30,17 @@ symbols:
     description: >
       "Review this work" as a full-width split button: the main part opens the review from the top, the ▾ menu's "Go straight to the diff" opens it at its line-by-line step. The whole button is greyed out, with the reason beside it in the same box, when the branch is already in the main line but no merge shows what it brought in, so the review would be empty, or while Claude works on the branch, as the work is still changing.
     fingerprint: 9e217edc
+  CommitPanel:
+    description: What clicking a commit dot shows - its author, date and message under the header, then cards like the branch panel's for the branches it is on, what it changed, building a new branch on it, its release and rolling a branch back to it.
+    fingerprint: e3bca739
   CombinedStep:
-    description: For a step that holds a whole branch combined into one, says which branch it came from and lists that branch's original steps, with a button to open the branch while it is still there.
-    fingerprint: d3b0bf04
+    description: For a step that holds a whole branch combined into one, a card in the commit panel saying which branch it came from and listing that branch's original steps, with a button to open the branch while it is still there.
+    fingerprint: 7be449be
   RemotePanel:
-    description: Details for a branch on the remote (for example on GitHub), which is only looked at, never changed; a new branch can be made from it, it can be opened in Code Space, reviewed, and downloaded and tried in the app.
+    description: Details for a branch on the remote (for example on GitHub), which is only looked at, never changed, laid out in cards like the branch panel; a new branch can be made from it, it can be opened in Code Space, reviewed, and downloaded and tried in the app.
     notes: >
-      When the branch has an open PR, says whether it clashes with where it goes in, in line with the colour of the PR's dashed line, and offers its review and, when it clashes, "Fix the clash with Claude" (which first makes a branch here from the PR's work). When the branch of the same name here is only behind this copy, it offers to get the newest version into it instead of fixing the clash on the older one; when both have changed, its comparison offers "Bring in GitHub's changes" for the branch here. At its end it offers to hide or show again just this PR's dashed line, or to hide all PR lines.
-    fingerprint: 84e10d3a
+      When the branch has an open PR, says whether it clashes with where it goes in, in line with the colour of the PR's dashed line, and offers its review and, when it clashes, "Fix the clash with Claude" (which first makes a branch here from the PR's work). When the branch of the same name here is only behind this copy, it offers to get the newest version into it instead of fixing the clash on the older one; when both have changed, its comparison offers "Bring in GitHub's changes" for the branch here. At its end an "In the picture" card offers to hide or show again just this PR's dashed line, or to hide all PR lines.
+    fingerprint: f3201bf3
   PrLineChoice:
     description: >
       The small line, naming the PR, to hide just its dashed line in the picture (or show it again once hidden), or to hide all PR lines: the branch panel's own "In the picture" card near the end, and the last line of a GitHub copy's panel.
@@ -56,8 +59,8 @@ symbols:
     fingerprint: bcc89a62
   ForkPrPanel:
     description: >
-      Details for a PR from someone else's copy of the project (what clicking its row shows), with a link to GitHub, Claude's review and a way to hide these rows; it offers no building or merging, since it isn't one of the person's branches.
-    fingerprint: "fc7877f4"
+      Details for a PR from someone else's copy of the project (what clicking its row shows), in cards like the branch panel: Claude's review and a link to GitHub, a way to hide these rows, and its details. It offers no building or merging, since it isn't one of the person's branches (the header's hover text says so).
+    fingerprint: "12f2d70f"
   PlanProgress:
     description: The progress bar of Claude's work while it builds the branch - how many of its planned steps are done and which comes next - unfolding to the whole list of steps.
     fingerprint: 67ac7f53

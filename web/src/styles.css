@@ -606,7 +606,7 @@ label.setup-card-row { cursor: pointer; }
 .fix-steps li .wide { display: block; margin-top: 6px; }
 .fix-steps li.done { color: var(--muted); }
 .fix-steps li.done::marker { content: '✓  '; color: var(--c-clean); }
-.release-section .release-entry .wide + .link { display: block; margin-top: 8px; }
+.release-section .release-entry .card-row + .link { display: block; margin-top: 8px; }
 .release-mark.selected .flag { stroke: var(--c-release); stroke-width: 2.5; }
 .release-mark:hover .flag { filter: brightness(1.1); }
 .here-pin .ring { fill: none; stroke: var(--c-here); stroke-width: 1.6; opacity: 0.8; }
@@ -677,7 +677,6 @@ label.setup-card-row { cursor: pointer; }
 .fork-head .fork-tag rect { fill: var(--bg); stroke: var(--c-fork-line); stroke-width: 1; }
 .fork-head .fork-tag text { fill: var(--c-fork-text); font-size: 10.5px; font-weight: 600; }
 .chip.fork-pr { color: var(--c-fork-line); }
-a.fork-pr-link { display: block; text-align: center; box-sizing: border-box; margin-top: 8px; padding: 8px 14px; }
 .modal .link-list { max-height: 50vh; overflow: auto; margin-top: 8px; }
 .modal .link-list label.check { margin-top: 10px; }
 .modal .dep-picker { margin-top: 4px; }
@@ -967,6 +966,8 @@ p.dep-unsaved { margin: 4px 0 0; }
 .panel .card-row > * { flex: 1 1 100%; min-width: 0; margin: 0; }
 .panel .card-row > button { flex: 1 1 max-content; width: auto; min-width: 0; max-width: 100%; margin: 0; padding: 8px 10px; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .panel .card-row > .wait-group > button.wide { margin-top: 0; }
+/* A link that looks like a button ("Open PR #12 on GitHub ↗") sits in a row like the buttons beside it. */
+.panel .card-row > a.button-like { flex: 1 1 max-content; box-sizing: border-box; text-align: center; padding: 8px 10px; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .panel .card-row:empty { display: none; }
 /* Two buttons that always share their row, in equal halves ("Build more"): a label takes two lines if it must. */
 .panel .card-row.two-up { flex-wrap: nowrap; }
@@ -2546,7 +2547,6 @@ h3.question-head { color: var(--c-question); }
 .commit-body { font-size: 13px; white-space: pre-wrap; word-break: break-word; background: var(--c-soft-bg); padding: 8px 10px; border-radius: 8px; margin: 10px 0 0; }
 .commit-branches { list-style: none; padding: 0; margin: 0; font-size: 13.5px; }
 .commit-branches li { padding: 3px 0; }
-.from-commit .wide { margin-top: 6px; }
 .files.neutral { color: var(--muted); }
 /* "Bring in GitHub's changes" (a branch here and its copy there have both changed), and what to do once they are in. */
 .bring-in-remote { margin-top: 12px; padding: 10px 12px; border-radius: 10px; border-left: 3px solid var(--c-remote); }
@@ -2882,7 +2882,6 @@ button.rl-top-go:hover .rl-top-name { color: var(--c-link); text-decoration: und
 .rv-panel .row { display: flex; flex-wrap: wrap; gap: 8px; }
 .modal.rv-panel { height: calc(100vh - 48px); }
 /* ---- rolling a branch back to an earlier commit ---- */
-.rollback .wide { margin-top: 6px; }
 .rollback-commits { margin: 6px 0 12px; }
 .rollback-modes { display: flex; flex-direction: column; gap: 10px; margin: 12px 0; }
 

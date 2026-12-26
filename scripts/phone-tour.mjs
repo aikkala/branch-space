@@ -399,6 +399,10 @@ export const SCREENS = [
   // The second sample PR (#6) from the demo's own branch: its dashed line, badge and Claude mark in the picture.
   { name: 'pr-line-picture', page: 'project', situation: 'The person looks at the picture and wants to tell which branch has an open PR on GitHub.', steps: [], wait: 1500, shows: ['css:svg g.pr-link'] },
   { name: 'pr-line-badge', page: 'project', situation: 'The person selected a branch that has an open PR on GitHub and wants to see how that PR stands.', steps: [branch('feature/farewell')], wait: 1500, shows: ['css:svg g.pr-link', 'feature/farewell'] },
+  // The sample PR #7's own row in the picture (from someone else's copy) tapped: its panel, with Claude's review and GitHub.
+  { name: 'fork-pr', page: 'project', situation: "Someone else proposed a change from their own copy on GitHub; the person tapped its row and wants to know what it is and how to look at it.", steps: [press('svg g.fork-head')], wait: 1000, shows: ['Look at it', 'Review with Claude', 'Details'] },
+  // The old branch left on GitHub (its ring on main's line, see TOUR_REMOTE_BRANCH) tapped: a branch only on the remote.
+  { name: 'remote-branch', page: 'project', situation: 'The person tapped a branch as it is on GitHub and wants to see how it compares with their branches here and what they can do with it.', steps: [press('svg g.remote-mark')], wait: 1500, shows: ['Work with it', 'Compared with your branches here'] },
   { name: 'pr-review', page: 'project', situation: 'Someone else proposed a change on GitHub; the person wants to understand it and decide whether to accept it.', steps: prReview(), wait: 3000, shows: ['What people said'] },
   // Claude's review tab: its findings with tick boxes and the "Fix these with Claude" box; and what people said.
   { name: 'pr-review-claude', page: 'project', situation: "The person reads Claude's review of someone else's proposed change, to decide what to ask for before accepting it.", steps: [...prReview(), tap("Claude's review")], wait: 3000, shows: ['Needs changes first'] },
@@ -553,6 +557,8 @@ export const SCREENS = [
     typing: { input: 'css:.backdrop textarea', button: 'css:.backdrop .actions.keep-in-reach button' } },
   // Windows that only open (nothing is changed until a button in them is pressed).
   { name: 'commit', page: 'project', situation: 'The person tapped a dot in the picture and wants to see what that step changed.', steps: [press('svg circle.commit')], shows: ['What it changed'] },
+  // The same commit panel scrolled to its end: marking a release and rolling a branch back to this commit.
+  { name: 'commit-end', page: 'project', situation: 'The person looks at an older commit and wants to mark it as a release or roll a branch back to it.', steps: [press('svg circle.commit'), scrollEnd], wait: 800, shows: ['Mark as release', 'Go back to this point'] },
   // The commands that ran on a version: its "▶ 3" badge tapped (the sample data runs several on main's newest one).
   { name: 'commit-runs', page: 'project', situation: 'The person wants to see which jobs ran on this version of the project.', steps: [press('svg g.runs-badge')], shows: ['Jobs that ran on this commit'] },
   // The same on feature/farewell's newest version: two jobs, "Unit tests" with two runs there (and three on main, which it
@@ -741,6 +747,8 @@ esac
 
 /** The made-up GitHub PR's number, branch and the project's name on GitHub. */
 export const TOUR_PR = { number: 7, branch: 'ada/more-languages', owner: 'ada', github: 'demo/demo' };
+/** A branch only on the stand-in GitHub (at main's next-to-newest commit, so already in main), see githubStandIn. */
+const TOUR_REMOTE_BRANCH = 'feature/old-hello';
 /** The second made-up PR: from the demo's own branch feature/farewell, so the picture draws its dashed PR line and badge. */
 export const TOUR_OWN_PR = { number: 6, branch: 'feature/farewell' };
 
@@ -768,6 +776,10 @@ function githubStandIn({ demoPath, root, binDir, env }) {
   fs.rmSync(work, { recursive: true, force: true });
   git(demoPath, 'remote', 'add', 'origin', `https://github.com/${TOUR_PR.github}.git`);
   git(demoPath, 'config', `url.${bare}.insteadOf`, `https://github.com/${TOUR_PR.github}.git`);
+  // An old branch left on GitHub after it went into main (TOUR_REMOTE_BRANCH), downloaded here: its ring on main's line
+  // opens the panel of a branch that is only on the remote (the "remote-branch" screen).
+  git(demoPath, 'push', '-q', bare, `main~1:refs/heads/${TOUR_REMOTE_BRANCH}`);
+  git(demoPath, 'fetch', '-q', 'origin');
   const url = `https://github.com/${TOUR_PR.github}/pull/${TOUR_PR.number}`;
   const when = (hoursAgo) => new Date(Date.now() - hoursAgo * 3600000).toISOString();
   const pr = {
