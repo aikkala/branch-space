@@ -44,7 +44,7 @@ import { projectTools } from './toolchains.js';
 import { chatGuardArgs, readFetchRule } from './chatGuard.js';
 import { branchSlug } from './branchFolder.js';
 import { chatContext, prepTimer, replyStats } from './chatStats.js';
-import { taskListTold, toldSections, unchangedLine } from './chatTold.js';
+import { howToTold, taskListTold, toldSections, unchangedLine } from './chatTold.js';
 
 // Claude may look at the project (and the web) while chatting, but never change anything. It may ask to run the
 // project's existing scripts, which the app runs only once the person approves (see chatRuns.js); Bash stays blocked.
@@ -985,6 +985,16 @@ export function cutShortNote(messages) {
 }
 
 /**
+ * What a conversation that continues the build session is told on the turns between the whole how-to (see howToTold
+ * in chatTold.js): that this is still the chat, and that tasks and the other blocks work as told before. Short, but it
+ * names the task block, so the builder doesn't fall back to answering that it can't add tasks.
+ */
+export const BUILD_REMINDER =
+  "(We are still in Branch Space's chat about this branch. Add tasks, issues, runs, later commands and files with the " +
+  'blocks described earlier in this conversation and in your instructions (a ```task block for a task); never say you ' +
+  "can't add tasks. Please do not change anything.)\n";
+
+/**
  * The text sent to Claude for one turn.
  * - `fromBuild`: this is the first message, continuing the Claude session that built the branch.
  * - `build`: what Claude was asked to do on the branch and what it reported, for when that session can't be continued.
@@ -998,12 +1008,14 @@ export function cutShortNote(messages) {
  * - `handoff`: the handoff notes the chat was started with (see handoffMessage), for a continued session that never
  *   saw them (see handoffNote).
  * - `continuesBuild`: the conversation goes on in the Claude session that built the branch. That session remembers
- *   working as a builder, so each message repeats how tasks are added from the chat; without this, Claude there
- *   tends to answer that it can't add tasks.
+ *   working as a builder, so it is told how tasks (and issues, runs, …) are added from the chat; without this, Claude
+ *   there tends to answer that it can't add tasks.
+ * - `remindOnly`: with `continuesBuild`, this turn gets only the one-line reminder (see BUILD_REMINDER) instead of the
+ *   whole how-to, which it was told a few turns ago (see howToTold in chatTold.js).
  * - `taskNote`: the task list as told in this turn (see taskListTurn), instead of the whole `taskList`.
  * - `standing`: what can change between turns (see chatStandingSections), as told in this turn.
  */
-export function turnPrompt({ text, branch, fromBuild = false, build = null, history = [], continuesBuild = fromBuild, attached = '', asking = null, runWhere = null, ran = '', github = null, sideTalk = [], handoff = [], taskList = [], tasksFile = null, taskNote = null, standing = '', issues = '', running = '', folderNews: aboutFolder = '', chatFiles = [], asked = '' }) {
+export function turnPrompt({ text, branch, fromBuild = false, build = null, history = [], continuesBuild = fromBuild, remindOnly = false, attached = '', asking = null, runWhere = null, ran = '', github = null, sideTalk = [], handoff = [], taskList = [], tasksFile = null, taskNote = null, standing = '', issues = '', running = '', folderNews: aboutFolder = '', chatFiles = [], asked = '' }) {
   const parts = [];
   if (fromBuild && asking) {
     parts.push(
@@ -1017,7 +1029,8 @@ export function turnPrompt({ text, branch, fromBuild = false, build = null, hist
         'may include later changes. I would like to talk about it; please do not change anything.)\n',
     );
   }
-  if (continuesBuild) {
+  if (continuesBuild && remindOnly) parts.push(BUILD_REMINDER);
+  else if (continuesBuild) {
     // (The same texts as the system prompt's; what changes from turn to turn comes in `standing`.)
     parts.push(`(We are now in Branch Space's chat about this branch. ${taskHowTo(branch, [], null)} ${issueHowTo()} ${projectIssueHowTo(github, [])} ${runHowTo({ where: runWhere ?? runPlace(branch, null) })} ${laterHowTo({ working: null })} ${makeHowTo()} ${QUOTE_BLOCK_NOTE})\n`);
   }
@@ -2265,8 +2278,10 @@ export class Chats extends EventEmitter {
       const sections = toldSections(chatStandingSections({ branch, github, asking, working, here: hereNote, env, tools, missing, vars, code, others, issueOthers, models: this.taskModels(), jobLog: !!buildJob, branches: branchNames }), told?.keys ?? null);
       const unchanged = [...(tasks.same ? ['the task list'] : []), ...sections.unchanged];
       const standing = sections.parts.join('') + unchangedLine(unchanged);
-      const nowTold = { session: null, keys: sections.keys, tasks: tasks.keys, github: gh.told };
-      const input = turnPrompt({ text: auto ? byItselfText(auto) : text, branch, fromBuild: !!step.fork, continuesBuild, build: step.resume ? null : build, history: step.history ?? [], attached, asking, runWhere: runPlace(branch, defaultBranch, mainFolder, { here, sha }), ran, github, sideTalk: step.resume ? sideTalk : [], handoff, taskNote: tasks.text, standing, issues: told ? gh.note : gh.full, running, folderNews: aboutFolder, chatFiles, asked });
+      // (The builder's session is told the chat's how-to in full on its first turn and every few turns, else in one line.)
+      const howTo = continuesBuild ? howToTold(told?.howTo ?? null) : null;
+      const nowTold = { session: null, keys: sections.keys, tasks: tasks.keys, github: gh.told, ...(howTo ? { howTo: howTo.ago } : {}) };
+      const input = turnPrompt({ text: auto ? byItselfText(auto) : text, branch, fromBuild: !!step.fork, continuesBuild, remindOnly: !!howTo && !howTo.full, build: step.resume ? null : build, history: step.history ?? [], attached, asking, runWhere: runPlace(branch, defaultBranch, mainFolder, { here, sha }), ran, github, sideTalk: step.resume ? sideTalk : [], handoff, taskNote: tasks.text, standing, issues: told ? gh.note : gh.full, running, folderNews: aboutFolder, chatFiles, asked });
       this.run(branch, args, step.folder, input, {
         resumed: step.resume,
         account,

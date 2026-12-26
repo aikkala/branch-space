@@ -42,6 +42,24 @@ export function unchangedLine(labels = []) {
 }
 
 /**
+ * How often a conversation that continues the session that built the branch is told the chat's how-to (adding tasks,
+ * issues, runs, later commands, files) in full: on its first turn, then every HOW_TO_EVERY turns. The turns between
+ * get a one-line reminder instead (BUILD_REMINDER in chat.js), which is enough to keep the builder from answering
+ * that it can't add tasks, since the same how-to is in the chat's system prompt too.
+ */
+export const HOW_TO_EVERY = 4;
+
+/**
+ * Whether this turn tells the how-to in full. `ago`: how many turns ago this conversation was last told it in full
+ * (kept with the told keys as `howTo`), or null when it hasn't been (a new fork of the build session, a session told
+ * afresh, or one Claude Code compacted). Returns { full, ago: the value to keep for the next turn }.
+ */
+export function howToTold(ago = null, every = HOW_TO_EVERY) {
+  const full = ago == null || !Number.isInteger(ago) || ago + 1 >= every;
+  return { full, ago: full ? 0 : ago + 1 };
+}
+
+/**
  * The task list as Claude is told it in this turn. `full`: the whole note (see taskListNote in chat.js); `tasks`: the
  * tasks it lists; `entry(task)`: the text a task has in it; `before`: the per-task keys told earlier in this
  * conversation ({ [id]: key }), or null. Returns { text, keys, same }: the whole note the first time or when that is

@@ -1,0 +1,31 @@
+done:
+  - A chat that continues the session that built the branch gets the long how-to (tasks, issues, runs, later, files) on its first turn
+  - After that it gets the how-to in full only once every few turns (every 4th), with a one-line reminder on the turns in between
+  - A conversation told afresh (new fork, compacted by Claude Code, context over TOLD_UNTIL) gets the how-to in full again
+  - Claude in that session still adds tasks reliably on turns that only get the reminder
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The builder's session is told the whole how-to on turn 1, 5, 9, … and a short reminder that names the task block on the other turns; the count is kept with the chat's told keys, so it carries over a restart and starts again after compaction.
+    done: [1, 2, 3]
+    files: [server/chat.js, server/chatTold.js, server/chatBuildHowTo.test.js, server/chat.test.js]
+    evidence:
+      - { kind: test, what: Multi-turn chat on a forked build session, restart and compaction, test: server/chatBuildHowTo.test.js, result: "turns go full, reminder ×3, full, reminder ×3, full; reminder after restart; full after compaction" }
+      - { kind: test, what: turnPrompt with remindOnly, and the second message of a build chat, test: server/chat.test.js }
+      - { kind: command, what: Affected chat tests, command: "node --test server/chatBuildHowTo.test.js server/chat.test.js server/chatLater.test.js server/chatIssue.test.js server/chatProjectIssue.test.js server/chatHandoff.test.js", result: 58 tests pass }
+      - { kind: command, what: Whole test suite, command: "npm test", result: "2851 pass, 0 fail, 6 skipped" }
+  - claim: With real Claude, a builder session continued as a chat still writes a ```task block when asked for a task on a reminder-only turn (turn 3 and turn 4).
+    done: [4]
+    files: []
+    evidence:
+      - kind: table
+        what: Live check with the claude CLI (builder session makes and commits a change, chat forks it, task asked on a reminder turn)
+        table: |
+          run              | trials | task block added | said it can't | message sizes (chars)
+          ask on turn 3    | 3      | 3/3              | 0             | 23223, 298, 382
+          ask on turn 4    | 2      | 2/2              | 0             | 23223, 298, 302, 382
+        result: "5/5 added the task. The reminder turns are ~300 characters instead of ~23,000. Script and full replies: live-check.mjs, live-check.json, live-check-turn4.json in the branch's outputs folder (not rerun automatically: it uses the person's Claude usage)."
+  - claim: The Code Space descriptions say how the builder's session is told the how-to.
+    done: [2]
+    files: [.branch-space/code/server/chat.js.yaml, .branch-space/code/server/chatTold.js.yaml, .branch-space/evidence/feature_stop-repeating-build-session-how.yaml]
+    evidence:
+      - { kind: command, what: Descriptions confirmed, command: "node bin/branch-space.js map status", result: "turnPrompt, howToTold and Chats.turn are not listed as out of date" }
