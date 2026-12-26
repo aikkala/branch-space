@@ -43,6 +43,7 @@ import {
 } from '../server/myversion.js';
 import { aheadText, checkCopy, chooseUpdates, readUpdateChoice, updateInstalledCopy, versionText } from '../server/selfupdate.js';
 import { readReopenFile, RESTART_EXIT_CODE } from '../server/update.js';
+import { ensurePage } from '../server/pageBuild.js';
 import { appendLog, captureConsole, lineWriter, logFile, openLogFd } from '../server/appLog.js';
 import { killedText, receivedText } from '../server/howItEnded.js';
 
@@ -292,11 +293,18 @@ function updateApp({ stdio = 'inherit' } = {}) {
  */
 function intoLog(step) {
   const fd = openLogFd();
+  const close = () => fd !== null && fs.closeSync(fd);
+  let result;
   try {
-    return step(fd === null ? 'inherit' : ['inherit', fd, fd]);
-  } finally {
-    if (fd !== null) fs.closeSync(fd);
+    result = step(fd === null ? 'inherit' : ['inherit', fd, fd]);
+  } catch (err) {
+    close();
+    throw err;
   }
+  // (A step that works in the background: the log stays open until it is done.)
+  if (result && typeof result.then === 'function') return result.finally(close);
+  close();
+  return result;
 }
 
 /** `branch-space --official`: go back to the official version, for when a customised version broke the app. */
@@ -433,7 +441,7 @@ async function openThere(port, target) {
 // from inside another Branch Space (say, Claude starting a test copy while building Branch Space) inherits that one's,
 // so they are never passed on: the server would open that one's projects, or think it was self-hosted. The project
 // goes to the server as an argument, not in REPO.
-const ONE_RUN = ['BRANCH_SPACE_STARTED', 'BRANCH_SPACE_ALSO_OPEN', 'BRANCH_SPACE_UPDATE_NOTE', 'BRANCH_SPACE_UPDATE_BRANCH', 'BRANCH_SPACE_BRANCH_FILE', 'BRANCH_SPACE_TRIES_REFS', 'REPO'];
+const ONE_RUN = ['BRANCH_SPACE_STARTED', 'BRANCH_SPACE_ALSO_OPEN', 'BRANCH_SPACE_UPDATE_NOTE', 'BRANCH_SPACE_UPDATE_BRANCH', 'BRANCH_SPACE_BRANCH_FILE', 'BRANCH_SPACE_TRIES_REFS', 'BRANCH_SPACE_PAGE_FAILED', 'REPO'];
 // A test copy keeps every project's records and downloaded copies in its own folder, whatever else was set.
 const TEST_COPY_DROPS = ['DATA_DIR', 'CLONE_DIR'];
 
@@ -447,7 +455,7 @@ function serverEnv(env, { testCopy: isTest = false } = {}) {
 let child = null;
 // The server writes the projects that are open here before it restarts for an update (see server/index.js).
 const reopenFile = path.join(os.tmpdir(), `branch-space-reopen-${process.pid}.json`);
-function runServer(target, port, { also = [], note = null } = {}) {
+function runServer(target, port, { also = [], note = null, pageFailed = false } = {}) {
   return new Promise((resolve) => {
     // BRANCH_SPACE_SWITCHES_VERSIONS: this command knows how to switch to the customised version and back (myversion.js).
     // BRANCH_SPACE_LOG_BY_PARENT: this command writes what the server prints to the app log (see server/appLog.js).
@@ -462,6 +470,7 @@ function runServer(target, port, { also = [], note = null } = {}) {
     if (unwatched) env.BRANCH_SPACE_STARTED = unwatched;
     if (also.length) env.BRANCH_SPACE_ALSO_OPEN = JSON.stringify(also);
     if (note) env.BRANCH_SPACE_UPDATE_NOTE = note;
+    if (pageFailed) env.BRANCH_SPACE_PAGE_FAILED = '1';
     child = spawn(process.execPath, [path.join(appDir, 'server', 'index.js'), ...(target ? [target] : [])], {
       stdio: ['inherit', 'pipe', 'pipe'],
       env,
@@ -505,6 +514,7 @@ async function serve(target, port) {
   let code = await runServer(target, port);
   let open = [];
   let justSwitched = false;
+  let pageFailed = false; // the web page couldn't be built again just now: the server doesn't try again, it says so
   for (;;) {
     if (code !== RESTART_EXIT_CODE) {
       const quickly = Date.now() - started < 60000;
@@ -535,8 +545,12 @@ async function serve(target, port) {
     if (action) {
       ({ changed, note, broken } = intoLog((stdio) => applyRestart(appDir, { action, customisation: reopen.customisation, tryBranch: reopen.tryBranch, stdio })));
     } else if (!download) {
-      // The newest version is installed already (with branch-space --update): just restart.
+      // The newest version is on disk already (installed with branch-space --update, or the copy's branch moved on, as
+      // when the app runs from its own repository and a branch was merged): restart, after building the web page
+      // again if its sources changed (and `npm install` when package-lock.json did; see server/pageBuild.js).
       ({ changed, note, broken } = { changed: true, note: null, broken: false });
+      const page = await intoLog((stdio) => ensurePage(appDir, { stdio })).catch(() => null);
+      pageFailed = !!page && !page.ok;
     } else {
       const r = intoLog((stdio) => updateApp({ stdio }));
       ({ note, broken } = r);
@@ -558,7 +572,8 @@ async function serve(target, port) {
     );
     started = Date.now();
     // The projects go in BRANCH_SPACE_ALSO_OPEN, so one that can't be opened any more doesn't stop the others.
-    code = await runServer(null, port, { also: open.length ? open : target ? [target] : [], note });
+    code = await runServer(null, port, { also: open.length ? open : target ? [target] : [], note, pageFailed });
+    pageFailed = false;
   }
 }
 

@@ -10,13 +10,13 @@ symbols:
     fingerprint: 1be6a3ae
   runServer:
     description: Starts the server once as a child process and resolves with how it exited. When the server was ended by a signal nobody asked for here (the system, or running out of memory), the app log says so.
-    notes: Tells the server, through BRANCH_SPACE_* settings, that it is supervised by this command and which projects to reopen after a restart. What the server prints is kept in the app log too, also when it stops while starting. Settings meant for another run of the server (such as the projects to reopen, inherited when started from inside another Branch Space) are never passed on. In the background or started at login, what the server prints goes to the app log only.
-    fingerprint: 17de0069
+    notes: Tells the server, through BRANCH_SPACE_* settings, when building the web page just failed (so it shows the banner instead of trying again), that it is supervised by this command and which projects to reopen after a restart. What the server prints is kept in the app log too, also when it stops while starting. Settings meant for another run of the server (such as the projects to reopen, inherited when started from inside another Branch Space) are never passed on. In the background or started at login, what the server prints goes to the app log only.
+    fingerprint: 4a239c66
   serve:
     description: Keeps the server running for as long as the command runs, starting it again on the same projects after an update or a switch of version.
     responsibilities: What git and npm print while updating or switching goes to the app log, where the page shows it once the app runs again.
-    notes: If a customised version stops by itself right after being switched to, it goes back to the official version; a tried branch goes back to what ran before.
-    fingerprint: 16a6956e
+    notes: If a customised version stops by itself right after being switched to, it goes back to the official version; a tried branch goes back to what ran before. When the newer version is already on disk ("Restart to use the new version", also when the copy's branch moved on after a merge), it builds the web page again first if its sources changed, running `npm install` too when package-lock.json did (see server/pageBuild.js).
+    fingerprint: af99dc42
   startInBackground:
     description: "`--background`: starts this command again apart from the terminal (or scripts/self-host.sh, for npm run self-host), waits until Branch Space answers and says its address, or why it could not start."
     fingerprint: b4078cf7

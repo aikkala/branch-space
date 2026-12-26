@@ -163,6 +163,29 @@ Switching to **Releases only** never moves the app back: on a commit newer than 
 and installs the next release when it comes out. A test copy (`--home`) can't change either. While you try a branch
 of your customised version, the choice is saved but nothing is updated until you go back.
 
+### The web page after an update
+
+The server has no build step, so a restart runs new server code at once, but the web page in `dist/` changes only
+when it is built again. Every build notes what it was built from in `dist/build-info.json` (the commit, and a
+fingerprint of the page's sources: `web/`, `vite.config.js`, `package.json`, `package-lock.json`).
+
+- Every way the app restarts builds the page when its sources changed: **Update app** (`scripts/install.sh` runs
+  `npm install`, which builds it), `npm run self-host` (builds on every restart), and **Restart to use the new
+  version**, when the newer version is already on disk (after `branch-space --update`, or when you run `branch-space`
+  from a checkout whose branch moved on, as Branch Space's own repository does after a merge). `npm install` runs
+  first when `package-lock.json` changed.
+- When the app starts (with `branch-space` or `npm run self-host`), it compares `dist/build-info.json` with the commit
+  it runs. A page that is missing or built from other page sources is built again before it is served. If that fails,
+  the page is served with a banner saying it is older than the app and the command that fixes it
+  (`npm install && npx vite build` in the app's folder). The app log (Settings → App → App log) says what happened
+  either way. A commit that changes only the server doesn't rebuild anything.
+- Pages already open, say on a phone or the home-screen app, keep the JavaScript they loaded. Each answer from the
+  server names the page build it serves. When that isn't the open page's own, the page reloads by itself, or, while
+  something is typed into it, shows **A new version is ready – Reload** so nothing typed is lost.
+
+`npm run dev` and a plain `node server/index.js` leave `dist/` as it is. `BRANCH_SPACE_PAGE_CHECK=1` turns the check
+on for them, and `0` turns it off.
+
 ## A separate test copy
 
 ```bash
@@ -282,6 +305,7 @@ These configure Branch Space itself.
 | `CLAUDE_BIN`, `GH_BIN` | `claude`, `gh` | Paths to the Claude Code and GitHub CLIs |
 | `REMOTE_SYNC_SECONDS` | `120` | How often to fetch a project opened by its address; `0` turns it off |
 | `PR_CHECK_SECONDS` | `120` | How often to check open PRs; `0` turns it off |
+| `BRANCH_SPACE_PAGE_CHECK` | on with `branch-space` and `npm run self-host` | `1` builds the web page again at start when it is older than the app, `0` never (see [The web page after an update](#the-web-page-after-an-update)) |
 | `BRANCH_SPACE_GIT_AT_ONCE` | the number of CPU cores, 4 to 16 | How many local git processes run at the same time (fetch and push don't count) |
 | `DATA_DIR` | `~/.branch-space/<project>` | Job records, Claude's logs and worktrees of the project given when it starts (other projects keep the default) |
 | `CLONE_DIR` | `~/.branch-space/clones/<name>-<hash>` | Where the clone goes when the project given when it starts is an address |
