@@ -1,0 +1,24 @@
+done:
+  - The side chat's system prompt (while a branch is still building) is the same in every turn of its conversation, whatever changes in between
+  - What can change (other open projects, models a task may suggest, the job-log rule, what the builder was asked) is told with the message instead
+  - What repeats (those notes, the task list, open GitHub issues and PRs) is sent in full only the first time and when it changed, else as one "unchanged" line
+  - A side conversation told afresh (failed resume, compacted, or past TOLD_UNTIL of the context) gets everything in full again
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The side chat's system prompt depends only on the branch, the builder's folder, the project's GitHub repo and the allowed sites; the changing parts moved to told-with-the-message sections shared with the main chat
+    done: [1, 2]
+    files: [server/chat.js]
+    evidence:
+      - { kind: test, what: Same system prompt whatever changes; changes come with the message, test: server/chatSideTold.test.js }
+      - { kind: test, what: Model how-to and job-log rule now in the side chat's message, not its prompt, test: [server/chat.test.js, server/chatJobLog.test.js] }
+  - claim: In a real side conversation the system prompt stays identical across turns, and the task list, builder task, open projects and models are told once, then as an unchanged line or a diff, and in full again after a near-full context or a failed resume
+    done: [1, 3, 4]
+    files: [server/chat.js]
+    evidence:
+      - { kind: test, what: Seven-turn side chat with a fake claude CLI, test: server/chatSideTold.test.js, result: "systemOf(turn N) === systemOf(turn 1) for every turn; turn 2 has the unchanged line, turn 4 only the new task, turn 6 and 7 everything in full" }
+      - { kind: command, what: Full test suite, command: "npm test", result: "2860 tests, 2854 pass, 0 fail (6 skipped)" }
+  - claim: Code Space descriptions and the development docs describe the side chat's stable prompt
+    done: [1, 2, 3]
+    files: [.branch-space/code/server/*.yaml, docs/development.md, .branch-space/evidence/feature_keep-side-chat-s-system.yaml]
+    evidence:
+      - { kind: command, what: No description of the changed functions is out of date, command: "node bin/branch-space.js map status | grep -c 'chat.js#\\(duringBuild\\|builderTaskNote\\|Chats.sendDuringBuild\\|chatStandingSections\\)' | grep -q '^0$'" }

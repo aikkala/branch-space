@@ -1,0 +1,2 @@
+description: >
+  Checks that the side chat (while Claude is still building the branch) keeps the same system prompt from turn to turn, with the other open projects, the models a task may suggest, the job-log rule and what the builder was asked told with the message instead; and, in a real side conversation, that those and the task list are sent in full once, then as one unchanged line or only what changed, and in full again after the conversation fills most of the context or can't be resumed.
