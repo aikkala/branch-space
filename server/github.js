@@ -1,6 +1,7 @@
 import { runCommand, githubRepoFromUrl } from './prs.js';
 import { scrubCredentials } from './remote.js';
 import { noteLines, notesBetween } from './releaseNotes.js';
+import { toldKey } from './chatTold.js';
 
 /**
  * What is waiting on GitHub: the project's open pull requests ("PRs") and open issues, all of them (not only the
@@ -162,21 +163,27 @@ export function chatIssueText(issue) {
 /**
  * What Claude in the chat is told about the project's GitHub issues with a message. `open`: the open issues
  * ({ number, title }, as the issue list has them); `details`: the issues the message mentioned, each { number, issue }
- * (as `gh issue view` gave it) or { number, error }; `error`: why the issues couldn't be read at all, if so.
- * Read only: nothing on GitHub changes. '' when there is nothing to say.
+ * (as `gh issue view` gave it) or { number, error }; `error`: why the issues couldn't be read at all, if so; `same`: the
+ * open list is the one Claude was told earlier in this conversation, so it is not repeated (see chatIssueNote). No
+ * open issue and none mentioned is one line. Read only: nothing on GitHub changes. '' when there is nothing to say.
  */
-export function issuesNote({ github = null, open = [], details = [], error = null } = {}) {
+export function issuesNote({ github = null, open = [], details = [], error = null, same = false } = {}) {
   if (!github) {
     return details.length ? "(The person mentioned a GitHub issue, but this project isn't on GitHub, so it has no issues to read.)\n" : '';
   }
   if (error) {
     return `(Branch Space tried to read this project's GitHub issues (${github}) for this message but couldn't: ${clip(error, 300)} Don't say an issue doesn't exist because of this, and don't try to fetch the project's issues from the web: they may be private. Say you couldn't read them.)\n`;
   }
+  // (Nothing to say beyond the list: one line when it is the same as told earlier in this conversation, or empty.)
+  if (!details.length && same) return `(This project's open GitHub issues (${github}): unchanged since an earlier message in this conversation.)\n`;
+  if (!details.length && !open.length) return `(This project's GitHub issues (${github}): none open.)\n`;
   const lines = [`(This project's GitHub issues (${github}), read by Branch Space with the person's own GitHub sign-in, read only. Use this instead of opening GitHub pages yourself: the project may be private.`];
   for (const d of details) {
     lines.push('', d.issue ? chatIssueText(d.issue) : `Issue #${d.number} couldn't be read: ${clip(d.error, 200)}`);
   }
-  if (open.length) {
+  if (same) {
+    lines.push('', 'Open issues: unchanged since an earlier message in this conversation.');
+  } else if (open.length) {
     const shown = open.slice(-CHAT_LIST);
     lines.push('', `Open issues${open.length > shown.length ? ` (the newest ${shown.length} of ${open.length})` : ''}:`);
     for (const i of shown) lines.push(`- #${i.number}: ${String(i.title ?? '').trim().slice(0, 150)}`);
@@ -260,18 +267,22 @@ export function chatPrText(pr) {
  * `details`: the PRs the message mentioned, each { number, pr } (as `gh pr view` gave it) or { number, error };
  * `error`: why the PRs couldn't be read at all, if so. Read only. '' when there is nothing to say.
  */
-export function prsNote({ github = null, open = [], details = [], error = null } = {}) {
+export function prsNote({ github = null, open = [], details = [], error = null, same = false } = {}) {
   if (!github) {
     return details.length ? "(The person mentioned a GitHub PR, but this project isn't on GitHub, so it has no PRs to read.)\n" : '';
   }
   if (error) {
     return `(Branch Space tried to read this project's GitHub pull requests (PRs, ${github}) for this message but couldn't: ${clip(error, 300)} Don't say a PR doesn't exist because of this, and don't try to fetch the project's PRs from the web: they may be private. Say you couldn't read them.)\n`;
   }
+  if (!details.length && same) return `(This project's open GitHub PRs (${github}): unchanged since an earlier message in this conversation.)\n`;
+  if (!details.length && !open.length) return `(This project's GitHub PRs (${github}): none open. A closed or merged PR's details are given only when the person mentions its number.)\n`;
   const lines = [`(This project's GitHub pull requests (PRs, ${github}), read by Branch Space with the person's own GitHub sign-in, read only, like the issues. Use this instead of opening GitHub pages yourself: the project may be private. Issues and PRs share their numbers, so "#16" may be either.`];
   for (const d of details) {
     lines.push('', d.pr ? chatPrText(d.pr) : `PR #${d.number} couldn't be read: ${clip(d.error, 200)}`);
   }
-  if (open.length) {
+  if (same) {
+    lines.push('', 'Open PRs: unchanged since an earlier message in this conversation.');
+  } else if (open.length) {
     const shown = open.slice(-CHAT_PR_LIST);
     lines.push('', `Open PRs${open.length > shown.length ? ` (the newest ${shown.length} of ${open.length})` : ''}:`);
     for (const p of shown) lines.push(`- #${p.number}: ${String(p.title ?? '').trim().slice(0, 150)}`);
@@ -607,15 +618,25 @@ export class GithubOverview {
    * doesn't answer.
    */
   async issueNote(text) {
+    return (await this.chatIssueNote(text)).full;
+  }
+
+  /**
+   * issueNote for one turn of a chat conversation: `told` ({ issues, prs }: the keys of the open lists told earlier in
+   * it, or null when it is told afresh) leaves a list out when it is the same. Resolves to { note: this turn's text,
+   * full: the text with every list (for a conversation told afresh after all), told: the keys of the lists now }.
+   */
+  async chatIssueNote(text, toldBefore = null) {
     let github = null;
     try {
       github = await this.githubRepo();
     } catch {
-      return '';
+      return { note: '', full: '', told: {} };
     }
     const prNums = prRefs(text, github);
     const refs = issueRefs(text, github).filter((n) => !prNums.includes(n));
-    if (!github) return issuesNote({ details: refs.map((number) => ({ number })) }) + prsNote({ details: prNums.map((number) => ({ number })) });
+    const plain = (note) => ({ note, full: note, told: {} });
+    if (!github) return plain(issuesNote({ details: refs.map((number) => ({ number })) }) + prsNote({ details: prNums.map((number) => ({ number })) }));
     // No gh, or not signed in, is for everything: let it through. Anything else is about this number only.
     const global = (err) => /command-line tool|doesn't know who you are/i.test(err.message);
     const missing = (err) => /could not resolve|not found|no (issue|pull request)/i.test(err.message);
@@ -651,11 +672,18 @@ export class GithubOverview {
       }));
       const prDetails = [...await Promise.all(prNums.map(prDetail)), ...looked.filter((l) => l.kind === 'pr')];
       const issueDetails = looked.filter((l) => l.kind === 'issue');
-      const issues = view.error && !view.issues.length ? issuesNote({ github, error: view.error }) : issuesNote({ github, open: view.issues, details: issueDetails });
-      const prs = view.error && !view.prs.length ? prsNote({ github, error: view.error }) : prsNote({ github, open: view.prs, details: prDetails });
-      return issues + prs;
+      // (What counts as a change of the open lists: the numbers and titles listed.)
+      const listKey = (list, n) => toldKey(list.slice(-n).map((i) => `${i.number} ${String(i.title ?? '').trim()}`).join('\n'));
+      const keys = { issues: listKey(view.issues ?? [], CHAT_LIST), prs: listKey(view.prs ?? [], CHAT_PR_LIST) };
+      const both = (same) => {
+        const issues = view.error && !view.issues.length ? issuesNote({ github, error: view.error }) : issuesNote({ github, open: view.issues, details: issueDetails, same: same.issues });
+        const prs = view.error && !view.prs.length ? prsNote({ github, error: view.error }) : prsNote({ github, open: view.prs, details: prDetails, same: same.prs });
+        return issues + prs;
+      };
+      const told = view.error ? {} : keys;
+      return { note: both({ issues: !view.error && !!told.issues && told.issues === toldBefore?.issues, prs: !view.error && !!told.prs && told.prs === toldBefore?.prs }), full: both({}), told };
     } catch (err) {
-      return issuesNote({ github, error: err.message }) + prsNote({ github, error: err.message });
+      return plain(issuesNote({ github, error: err.message }) + prsNote({ github, error: err.message }));
     }
   }
 

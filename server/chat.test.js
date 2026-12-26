@@ -7,7 +7,10 @@ import path from 'node:path';
 import { once } from 'node:events';
 import { git } from './git.js';
 import { Repo } from './repo.js';
-import { Chats, THINKING, turnPrompt, chatSystemPrompt, takeTasks, taskBlock, taskHowTo, taskModelHowTo, otherProjectHowTo, duringBuildSystemPrompt, duringBuildPrompt } from './chat.js';
+import { Chats, THINKING, turnPrompt, chatSystemPrompt, chatStandingSections, takeTasks, taskBlock, taskHowTo, taskModelHowTo, otherProjectHowTo, duringBuildSystemPrompt, duringBuildPrompt } from './chat.js';
+
+// What a chat is told with a message about what can change between turns (see chatStandingSections), all of it.
+const standing = (o) => chatStandingSections(o).map((s) => s.text).join('');
 import { sessionFromLog } from './jobs.js';
 
 const commit = (cwd, msg) => git(['-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', msg], { cwd });
@@ -448,7 +451,9 @@ test('a question Claude asks is a message in the chat, which can be talked over 
 
 test('while not waiting on a question, the chat is not told about one', () => {
   assert.doesNotMatch(chatSystemPrompt({ branch: 'b', defaultBranch: 'main' }), /NOT their answer/);
-  assert.match(chatSystemPrompt({ branch: 'b', defaultBranch: 'main', asking: { question: 'Which?' } }), /paused[\s\S]*Which\?[\s\S]*Answer and carry on/);
+  assert.doesNotMatch(standing({ branch: 'b' }), /NOT their answer/);
+  // (It changes between turns, so it comes with the message, never in the system prompt: see chatStandingSections.)
+  assert.match(standing({ branch: 'b', asking: { question: 'Which?' } }), /paused[\s\S]*Which\?[\s\S]*Answer and carry on/);
   assert.match(turnPrompt({ text: 'Hi', branch: 'b', fromBuild: true }), /Your work above is finished/);
   assert.doesNotMatch(turnPrompt({ text: 'Hi', branch: 'b', fromBuild: true, asking: { question: 'Which?' } }), /Your work above is finished/);
 });
@@ -465,15 +470,15 @@ test('a task block may say which other open project the task is for', () => {
 });
 
 test('Claude is told about the other open projects, and to use one only when the person says so', () => {
-  assert.doesNotMatch(chatSystemPrompt({ branch: 'main', defaultBranch: 'main' }), /Project: </, 'nothing about it with no other project open');
-  const prompt = chatSystemPrompt({ branch: 'main', defaultBranch: 'main', others: ['bike-fit', 'mujoco-cyclist'] });
+  assert.doesNotMatch(standing({ branch: 'main' }), /Project: </, 'nothing about it with no other project open');
+  const prompt = standing({ branch: 'main', others: ['bike-fit', 'mujoco-cyclist'] });
   assert.match(prompt, /other projects open in Branch Space: "bike-fit", "mujoco-cyclist"/);
   assert.match(prompt, /Project: <its name/);
   assert.match(prompt, /Only when the person says a task is for one of those projects/);
   assert.match(prompt, /Never pick another project yourself/);
   assert.match(prompt, /say which project's list it went on/);
   // Also repeated to a chat that continues the session that built the branch.
-  assert.ok(turnPrompt({ text: 'hi', branch: 'b', continuesBuild: true, others: ['bike-fit'] }).includes(otherProjectHowTo(['bike-fit'])));
+  assert.ok(turnPrompt({ text: 'hi', branch: 'b', continuesBuild: true, standing: standing({ branch: 'b', others: ['bike-fit'] }) }).includes(otherProjectHowTo(['bike-fit'])));
 });
 
 test('asked in the chat to add a task to another open project, it goes on that project\'s list', async () => {
@@ -737,12 +742,12 @@ test('the chat is told about the Model and Reasoning lines only when Claude may 
   assert.match(howTo, /Reasoning levels: "low"/);
 
   assert.ok(taskHowTo('main', [], models).includes(howTo));
-  assert.ok(chatSystemPrompt({ branch: 'main', defaultBranch: 'main', models }).includes(howTo));
+  assert.ok(standing({ branch: 'main', models }).includes(howTo), 'with the message (the usage limits change)');
+  assert.ok(!chatSystemPrompt({ branch: 'main', defaultBranch: 'main', models }).includes(howTo));
   assert.ok(duringBuildSystemPrompt({ branch: 'b', folder: '/w', models }).includes(howTo));
-  assert.ok(turnPrompt({ text: 'hi', branch: 'b', continuesBuild: true, models }).includes(howTo));
   for (const off of [null, { planModels: { suggest: false } }]) {
     assert.doesNotMatch(taskHowTo('main', [], off), /Model:|Reasoning:/);
-    assert.doesNotMatch(chatSystemPrompt({ branch: 'main', defaultBranch: 'main', models: off }), /"Model: <model id>"/);
+    assert.doesNotMatch(standing({ branch: 'main', models: off }), /"Model: <model id>"/);
   }
 });
 

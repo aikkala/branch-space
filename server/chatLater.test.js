@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { git } from './git.js';
 import { Repo } from './repo.js';
-import { Chats, chatSystemPrompt, duringBuildSystemPrompt, turnPrompt } from './chat.js';
+import { Chats, chatSystemPrompt, duringBuildSystemPrompt, turnPrompt, workingNote } from './chat.js';
 import { laterCheck, laterHowTo, takeLaters, waitKind } from './chatLater.js';
 import { laterCard } from '../web/src/chatRun.js';
 
@@ -138,8 +138,11 @@ test('Claude is told how to set up a command for later, in the chat and in the s
   assert.match(prompt, /```when-done\nwait: <work, command, job or everything>/);
   assert.match(prompt, /`wait: job` waits for the latest job asked for in this chat/);
   assert.match(prompt, /Only do this when the person asks for it/);
-  assert.match(prompt, /which it is not right now/);
-  assert.match(chatSystemPrompt({ branch: 'main', defaultBranch: 'main', working: true }), /Claude is working on it right now/);
+  assert.match(prompt, /each message says whether it is/);
+  assert.equal(chatSystemPrompt({ branch: 'main', defaultBranch: 'main', working: true }), prompt, 'whether Claude works there comes with the message');
+  assert.match(workingNote(true), /Claude is working on this branch right now/);
+  assert.match(workingNote(false), /not working on this branch right now/);
+  assert.match(laterHowTo({ working: false }), /which it is not right now/);
   const side = duringBuildSystemPrompt({ branch: 'feature/x', folder: '/tmp/x' });
   assert.match(side, /```when-done/);
   assert.match(side, /it runs only after the work has finished/);

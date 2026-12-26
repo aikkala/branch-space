@@ -1,0 +1,14 @@
+description: "How the chat shows a reply's numbers under its Details toggle and the chat's context size by the message box, with hover text explaining each."
+symbols:
+  contextView:
+    description: "The context indicator's text (\"Context 84k / 1M\"), hover text and whether it is past the warning share; nothing before the first reply has finished."
+    fingerprint: 17b9aaac
+  detailRows:
+    description: "The rows of a reply's Details: when Claude started, first sign, first words and done (from the person's message), tokens read and written, context, cost and model, each with hover text."
+    fingerprint: d6a4adeb
+  tokensShort:
+    description: "A token count in short form for the indicator (84k, 1M)."
+    fingerprint: 3fd30e2d
+  secondsShort:
+    description: "A time in seconds for the Details rows."
+    fingerprint: b5608021

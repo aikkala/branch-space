@@ -21,7 +21,8 @@ const css = read('styles.css');
 
 test('the send keys\' hint is always shown under the chat box, not only as its placeholder', () => {
   assert.match(hint, /<kbd>⇧Enter<\/kbd> \{does\} · <kbd>Enter<\/kbd> newline/);
-  assert.match(chat, /<SendKeyHint \/>\s+<button type=\"submit\" className=\"primary chat-send\"/, 'inline, next to Send');
+  // (In one quiet spot with the chat's context size, just before Send.)
+  assert.match(chat, /<SendKeyHint \/>\s+<\/span>\s+<button type=\"submit\" className=\"primary chat-send\"/, 'inline, next to Send');
   assert.match(chat, /onKeyDown=\{keys\.onKeyDown\}/);
   assert.doesNotMatch(chat, /Shift\+Enter to send, Enter for a new line/, 'the placeholder no longer carries it alone');
   // Quiet, in a colour from the CSS variables, with no nudge colour change.

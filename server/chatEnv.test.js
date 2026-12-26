@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { git } from './git.js';
 import { Repo } from './repo.js';
-import { Chats, chatSystemPrompt, turnPrompt } from './chat.js';
+import { Chats, chatStandingSections, chatSystemPrompt, turnPrompt } from './chat.js';
 import { runHowTo } from './chatRuns.js';
 import { saveBringAlong } from './bringAlong.js';
 import { chatEnvNote, envProcess } from './projectEnv.js';
@@ -89,9 +89,11 @@ test('the run instructions, the chat setup and a continued build session all car
   const env = { kind: 'uv' };
   assert.doesNotMatch(runHowTo(), /uv run/);
   assert.match(runHowTo({ env }), /uv run python script\.py/);
-  assert.match(chatSystemPrompt({ branch: 'main', defaultBranch: 'main', env }), /uv run python script\.py/);
-  assert.doesNotMatch(chatSystemPrompt({ branch: 'main', defaultBranch: 'main' }), /uv run/);
-  assert.match(turnPrompt({ text: 'hi', branch: 'x', continuesBuild: true, env }), /uv run python script\.py/);
+  // (With each message, not in the system prompt, which stays the same: see chatStandingSections.)
+  const told = chatStandingSections({ branch: 'main', env }).map((s) => s.text).join('');
+  assert.match(told, /uv run python script\.py/);
+  assert.doesNotMatch(chatSystemPrompt({ branch: 'main', defaultBranch: 'main', env }), /uv run/);
+  assert.match(turnPrompt({ text: 'hi', branch: 'x', continuesBuild: true, standing: told }), /uv run python script\.py/);
 });
 
 test('in the project\'s own folder poetry keeps using the person\'s environment; in a copy it makes its own', () => {

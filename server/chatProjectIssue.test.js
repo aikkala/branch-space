@@ -9,7 +9,7 @@ import path from 'node:path';
 import { once } from 'node:events';
 import { git } from './git.js';
 import { Repo } from './repo.js';
-import { Chats, chatSystemPrompt, turnPrompt, takeIssues, takeProjectIssues, issueHowTo, projectIssueHowTo, otherProjectIssueHowTo } from './chat.js';
+import { Chats, chatStandingSections, chatSystemPrompt, turnPrompt, takeIssues, takeProjectIssues, issueHowTo, projectIssueHowTo, otherProjectIssueHowTo } from './chat.js';
 
 test('project-issue blocks come out of a reply, with their title and text', () => {
   const { text, issues } = takeProjectIssues('Here is a draft.\n```project-issue\nTitle: Sign-up forgets email\nAfter **signing up** the email is gone.\n```\nCheck it below.');
@@ -128,8 +128,10 @@ test('an issue draft may name another open project the person said it is for', (
 });
 
 test('Claude is told it may draft an issue for another open project, only when the person says so', () => {
-  const prompt = chatSystemPrompt({ branch: 'main', defaultBranch: 'main', github: 'o/p', others: ['bike-fit'] });
+  // (With the message, since other projects open and close: the system prompt stays the same.)
+  const prompt = chatStandingSections({ branch: 'main', github: 'o/p', others: ['bike-fit'] }).map((s) => s.text).join('');
   assert.ok(prompt.includes(otherProjectIssueHowTo(['bike-fit'])));
+  assert.ok(!chatSystemPrompt({ branch: 'main', defaultBranch: 'main', github: 'o/p', others: ['bike-fit'] }).includes(otherProjectIssueHowTo(['bike-fit'])));
   assert.match(otherProjectIssueHowTo(['bike-fit']), /Only when the person says an issue is for one of them/);
   assert.match(otherProjectIssueHowTo(['bike-fit']), /Never pick another project yourself/);
   assert.match(otherProjectIssueHowTo(['bike-fit']), /person checks it and sends it/);
@@ -155,7 +157,7 @@ test('a drafted issue for another open project names it on its card, so the wind
       bin: fake, name: 'here', github: async () => null, otherProjects: () => [{ id: 'bf1', name: 'bike-fit' }],
     });
     const view = await reply(chats, 'Draft an issue for bike-fit about the saddle');
-    assert.match(fs.readFileSync(path.join(dir, 'args.txt'), 'utf8'), /other projects open in Branch Space are "bike-fit"/);
+    assert.match(fs.readFileSync(path.join(dir, 'stdin.txt'), 'utf8'), /other projects open in Branch Space are "bike-fit"/);
     const cards = view.messages.filter((m) => m.role === 'project-issue');
     assert.equal(cards.length, 2);
     assert.deepEqual(cards[0].project, { id: 'bf1', name: 'bike-fit' });

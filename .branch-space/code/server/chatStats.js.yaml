@@ -1,0 +1,23 @@
+description: "How long a chat reply took and what it used, read from Claude Code's stream and its final result event: kept with the reply (shown folded under Details) and, for the context size, with the chat (shown by the message box)."
+symbols:
+  replyStats:
+    description: "Everything kept about one reply: the times from the person's message (Claude started, its first stream event, the first text of the answer, the end, and the preparation before the start by part) and from the result event the tokens (uncached input, cache read, cache write, output), Claude Code's own duration, cost, number of model calls, the model and the context size and limit after the reply."
+    fingerprint: 81d79ba1
+  contextSize:
+    description: "How many tokens Claude holds after a reply: input plus cache-read plus cache-write of the reply's last model call, from the result's per-call usage, else the last assistant event's, else the totals."
+    fingerprint: d1627c06
+  contextLimit:
+    description: "How much context the model that answered can hold: what the result event reports for it, else the table in models.js."
+    fingerprint: 235deb3b
+  answeringModel:
+    description: "The model that answered a reply: the one the stream named, else the one in the result that wrote the most."
+    fingerprint: 5122ba3b
+  usageTokens:
+    description: "The four token counts of one model call's usage."
+    fingerprint: acaf1f5b
+  chatContext:
+    description: "The chat's context size to show, from a reply's stats."
+    fingerprint: ced45727
+  prepTimer:
+    description: "Times the parts of the preparation before a chat turn starts Claude, by name."
+    fingerprint: 734ee92e

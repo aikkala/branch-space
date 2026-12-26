@@ -9,7 +9,7 @@ import path from 'node:path';
 import { once } from 'node:events';
 import { git } from './git.js';
 import { Repo } from './repo.js';
-import { Chats, chatSystemPrompt, duringBuildSystemPrompt, JOB_LOG_RULE } from './chat.js';
+import { Chats, chatStandingSections, chatSystemPrompt, duringBuildSystemPrompt, JOB_LOG_RULE } from './chat.js';
 import { Jobs } from './jobs.js';
 import { readJobLog, jobLogNote, toolLine, TAIL_LINES } from './jobLogNote.js';
 
@@ -120,8 +120,10 @@ test('the compact tail keeps the last lines, each trimmed, never the raw events'
 });
 
 test('the system prompt says to look at the job state first, only when there is a job', () => {
-  assert.ok(chatSystemPrompt({ branch: 'feature/x', defaultBranch: 'main', jobLog: true }).includes(JOB_LOG_RULE));
-  assert.ok(!chatSystemPrompt({ branch: 'feature/x', defaultBranch: 'main' }).includes(JOB_LOG_RULE));
+  const told = (o) => chatStandingSections({ branch: 'feature/x', ...o }).map((s) => s.text).join('');
+  assert.ok(told({ jobLog: true }).includes(JOB_LOG_RULE), 'with the message, only when there is a job');
+  assert.ok(!told({}).includes(JOB_LOG_RULE));
+  assert.ok(!chatSystemPrompt({ branch: 'feature/x', defaultBranch: 'main', jobLog: true }).includes(JOB_LOG_RULE));
   assert.ok(duringBuildSystemPrompt({ branch: 'feature/x', folder: '/w', jobLog: true }).includes(JOB_LOG_RULE));
   assert.ok(!duringBuildSystemPrompt({ branch: 'feature/x', folder: '/w' }).includes(JOB_LOG_RULE));
   assert.match(JOB_LOG_RULE, /stuck/);
@@ -187,7 +189,8 @@ test("the branch's chat is told the job's state, its pending wakeup and log, and
     assert.match(said, /Pending wakeup: ScheduleWakeup set for 2026-12-19T11:00:00\.000Z/);
     assert.ok(said.includes(log), 'the log path');
     assert.ok(run.includes(`--add-dir ${path.dirname(log)}`), 'Claude may read the log folder');
-    assert.ok(run.split('stdin:')[0].includes(JOB_LOG_RULE.slice(0, 60)), 'the system prompt says to look there first');
+    assert.ok(said.includes(JOB_LOG_RULE.slice(0, 60)), 'the message says to look there first');
+    assert.ok(!run.split('stdin:')[0].includes(JOB_LOG_RULE.slice(0, 60)), 'not the system prompt, which stays the same');
 
     // A chat on main: nothing about a job, and no log folder.
     await chats.send('Hi', 'main', { defaultBranch: 'main' });
