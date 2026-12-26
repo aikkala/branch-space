@@ -85,6 +85,25 @@ Two switches next to the table, saved for each project, explain themselves in th
   tasks, for example "Sonnet/low tasks touching web/src/layout.js needed follow-ups in 4 of 6 cases". Off: the
   numbers are still collected and shown, but the prompts are as without them.
 
+### Stopping autopilot
+
+**Stop autopilot** in the task list stops it at once when it is building nothing. Otherwise it asks:
+
+- **Only autopilot**: the tasks being built finish, and nothing new starts.
+- **Stop both**: autopilot goes off, then the jobs of the tasks it is building are stopped. Those tasks aren't marked
+  as failed: they go back on the list with their commits, first among the waiting tasks, and **Start autopilot** (all
+  waiting tasks or picked ones) carries them on from their branches, as after a usage limit. Each can also be
+  continued by hand from its branch.
+
+**Stop Claude** in the branch panel asks the same while autopilot builds that branch's task: **Only this branch**
+(autopilot stays on and moves on to the next task) or **Stop both** (autopilot goes off, then that branch's work is
+stopped; its task goes back on the list to carry on from its branch, as above, while any other tasks being built finish).
+
+Stopping one branch's work with its own **Stop** (or **Only this branch**) marks its task as didn't-finish ("You stopped this task"). Its window
+offers **Continue this task** (now, outside autopilot), **Put back to continue** (back on the list to carry on from its
+branch when autopilot gets to it), **Put back in the list** (start over on a new branch) and **Remove task**. A task
+that continued an existing branch has no **Put back to continue**: putting it back in the list already runs it there.
+
 ## Claude's sign-in
 
 A Claude sign-in has a fixed end (about a month) that using it doesn't move, and only you can renew it, in a browser.

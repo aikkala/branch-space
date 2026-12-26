@@ -1239,9 +1239,17 @@ export async function openProject(repoArg, opts = {}) {
   // it can be continued above or started over from another branch below.
   router.post('/branches/stop', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
-    // "Stop Claude and autopilot": autopilot goes off first, so no new task starts when this one ends.
-    if (req.body.andAutopilot && tasks.autopilot.on) tasks.setAutopilot({ on: false });
-    const job = jobs.stop(branch);
+    // "Stop Claude and autopilot": autopilot goes off first, so no new task starts when this one ends. As with the task
+    // list's "Stop both", the branch's task isn't marked failed: it goes back to the queue to carry on from its branch
+    // when autopilot is started again (see Tasks.stopAutopilotWithTask and jobEnded).
+    const marked = req.body.andAutopilot ? tasks.stopAutopilotWithTask(branch) : null;
+    let job;
+    try {
+      job = jobs.stop(branch);
+    } catch (err) {
+      if (marked) delete marked.stopWithAutopilot; // nothing was stopped: the mark mustn't catch a later ending
+      throw err;
+    }
     res.json({ job, ...(req.body.andAutopilot ? { tasks: tasks.view() } : {}) });
   }));
 
@@ -2478,8 +2486,10 @@ export async function openProject(repoArg, opts = {}) {
   }));
 
   router.post('/tasks/retry', wrap(async (req, res) => {
-    tasks.retry(String(req.body.id), { prompt: req.body.prompt });
-    outcomes.rebuilt({ taskId: String(req.body.id) }); // built again: the earlier build counts as needing rework
+    // carryOn ("Put back to continue"): it waits to carry on from its branch's work instead of starting over.
+    const carryOn = !!req.body.carryOn;
+    tasks.retry(String(req.body.id), { prompt: req.body.prompt, carryOn });
+    if (!carryOn) outcomes.rebuilt({ taskId: String(req.body.id) }); // built again: the earlier build counts as needing rework
     autopilotTick();
     res.json({ tasks: tasks.view() });
   }));
@@ -2519,10 +2529,10 @@ export async function openProject(repoArg, opts = {}) {
     const { on, maxParallel, gather, gatherFrom, resumeAfterLimit, only, stopRunning } = req.body;
     if (on) refuseWhileUpdating();
     // "Stop autopilot and its tasks": autopilot goes off first, then the jobs of the tasks it is building are stopped
-    // (only those: not chats, commands or reviews).
+    // (only those: not chats, commands or reviews). Those tasks go back to the queue and carry on from their branches
+    // when autopilot is started again (see Tasks.stopAutopilotWithTasks and jobEnded).
     if (on === false && stopRunning) {
-      const building = tasks.tasks.filter((t) => t.status === 'building' && t.branch).map((t) => t.branch);
-      tasks.setAutopilot({ on: false, maxParallel, gather, gatherFrom, resumeAfterLimit });
+      const building = tasks.stopAutopilotWithTasks({ maxParallel, gather, gatherFrom, resumeAfterLimit });
       for (const branch of building) {
         try {
           jobs.stop(branch);

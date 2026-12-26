@@ -2769,8 +2769,8 @@ export default function App() {
               await taskApi('/api/tasks/remove', { id: task.id }, { rethrow: true });
               setOpenTask(null);
             }}
-            onRetry={async (prompt) => {
-              await taskApi('/api/tasks/retry', { id: task.id, prompt }, { rethrow: true });
+            onRetry={async (prompt, { carryOn = false } = {}) => {
+              await taskApi('/api/tasks/retry', { id: task.id, prompt, ...(carryOn ? { carryOn: true } : {}) }, { rethrow: true });
               setOpenTask(null);
             }}
             onShowBranch={() => {

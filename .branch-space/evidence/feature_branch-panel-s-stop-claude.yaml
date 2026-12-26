@@ -1,0 +1,20 @@
+done:
+  - The branch panel's "Stop both" (Stop Claude and autopilot) no longer marks the task failed; it goes back on the list to carry on from its branch, as the task list's "Stop both" does
+  - Starting autopilot again carries that task on from the same branch, before the other waiting tasks
+  - Only that branch's task is affected; plain "Stop" / "Only this branch" still marks it didn't-finish
+  - The hover text, docs and Code Space descriptions say so
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: '"Stop Claude and autopilot" on a branch marks that branch''s task like the task list''s "Stop both", so when its job ends as stopped it goes back to waiting with resumeFrom = its branch instead of failing; the mark is taken back if no job was running there.'
+    done: [1, 2, 3]
+    files: [server/tasks.js, server/project.js, server/stop-autopilot.test.js, server/stopAsk.test.js]
+    evidence:
+      - { kind: test, what: Branch stop with autopilot puts the task back and autopilot resumes it on the same branch; no mark left when nothing ran, test: server/stop-autopilot.test.js, result: "passes now; the first test failed on the old /branches/stop route (task went to failed)" }
+      - { kind: test, what: Plain stop still marks the task failed, test: server/stopAutopilotCarryOn.test.js }
+      - { kind: command, what: Full test suite, command: "npm test", result: "2865 tests, 2859 pass, 0 fail, 6 skipped" }
+  - claim: The branch panel's "Stop both" hover text, docs/running.md and the Code Space descriptions say the task goes back on the list to carry on from its branch.
+    done: [4]
+    files: [web/src/stopAsk.js, docs/running.md, .branch-space/code/, .branch-space/evidence/feature_branch-panel-s-stop-claude.yaml]
+    evidence:
+      - { kind: test, what: Hover text matches the task list's wording, test: server/stopAsk.test.js }
+      - { kind: command, what: Lint and build, command: "npm run lint && npx vite build", result: passes }

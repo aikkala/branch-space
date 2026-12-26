@@ -43,7 +43,7 @@ test('the commit panel keeps its own class names next to side-card, and the roll
 });
 
 /** Renders the page's ReleaseSection to HTML; null without the dev packages. */
-async function renderRelease(props) {
+async function renderRelease(props, name = 'ReleaseSection') {
   let vite;
   try {
     vite = await import('vite');
@@ -59,7 +59,7 @@ async function renderRelease(props) {
     const { createElement } = await import('react');
     const { renderToStaticMarkup } = await import('react-dom/server');
     const mod = await server.ssrLoadModule('/web/src/Releases.jsx');
-    return renderToStaticMarkup(createElement(mod.ReleaseSection, props));
+    return renderToStaticMarkup(createElement(mod[name], props));
   } finally {
     await server.close();
   }
@@ -79,4 +79,30 @@ test('ReleaseSection is a card with its buttons in a row and its explanation in 
   const marked = await renderRelease({ sha: 'abc', subject: 'x', state, onMainLine: true, onFix() {} });
   assert.match(marked, /<div class="card-row" data-tour-stack="true"><button title="Start a branch from v1.0/);
   assert.doesNotMatch(marked, /class="wide"/);
+});
+
+for (const name of ['NewerOnRemote', 'BringInRemote', 'SharedCopy']) {
+  test(`${name} is a side-card with its buttons in card-rows, none loose and full-width`, () => {
+    const src = body(name);
+    for (const [, attrs] of src.matchAll(/<section\b([^>]*)>/g)) assert.match(attrs, /className="side-card\b/);
+    assert.match(src, /className="card-row"/);
+    assert.doesNotMatch(src, /\bwide\b/);
+    assert.doesNotMatch(src, /<p className="muted small">/, `${name} still has a note under its button`);
+  });
+}
+
+test('MainLineReleases and FixBranchSection are cards with their buttons in card-rows', async (t) => {
+  const state = {
+    defaultBranch: 'main', branches: [{ name: 'main', sha: 'abc' }, { name: 'fix', sha: 'def' }],
+    releases: [{ name: 'v1.0', sha: 'abc', time: 1700000000 }], commits: [], vsDefault: {},
+  };
+  const main = await renderRelease({ branch: 'main', state: { ...state, releases: [] } }, 'MainLineReleases');
+  if (main === null) return t.skip('vite is not installed');
+  assert.match(main, /^<section class="side-card release-section">/);
+  assert.match(main, /<div class="card-row" data-tour-stack="true"><button title="Mark a point as a version/);
+  assert.doesNotMatch(main, /class="wide"|Mark a point as a version people can use, like <b>/);
+  const fix = await renderRelease({ branch: 'fix', release: 'v1.0', state, busy: false }, 'FixBranchSection');
+  assert.match(fix, /^<section class="side-card release-section fix-section">/);
+  assert.match(fix, /<div class="card-row" data-tour-stack="true"><button/);
+  assert.doesNotMatch(fix, /class="wide"/);
 });

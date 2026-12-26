@@ -49,7 +49,8 @@ web/ (React, SVG)  ⇄  /api + /ws  ⇄  server/ (Express)  ⇄  local git repo
 - `server/chat.js` runs a fresh `claude -p --resume` for every chat reply. Its system prompt is the same in every turn
   (`chatSystemPrompt`), so Claude Code's prompt cache holds; what changes between turns goes with the message, and the
   parts that repeat (task list, open issues and PRs, other branches, where commands run) are sent again only when they
-  changed (`server/chatTold.js`). Each reply keeps its timings and token use (`server/chatStats.js`), shown under its
+  changed (`server/chatTold.js`). The side chat used while a branch is still building does the same
+  (`duringBuildSystemPrompt`, `duringBuildStandingSections`). Each reply keeps its timings and token use (`server/chatStats.js`), shown under its
   "Details" toggle. `node scripts/chat-latency.mjs --out <folder>` measures a short and a long chat with the real
   `claude` CLI in a throwaway clone (it uses your Claude usage).
 

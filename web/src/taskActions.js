@@ -12,6 +12,15 @@ export function canEditTask(task) {
   return task?.status === 'suggested' || task?.status === 'draft' || (task?.status === 'waiting' && !task.resumeFrom);
 }
 
+/**
+ * "Put back to continue" in a task's window: a task that didn't finish, with work on a branch of its own (not one it
+ * continued, onBase), can go back on the list to carry on from that work. Keep in step with Tasks.retry's carryOn in
+ * server/tasks.js.
+ */
+export function canPutBackToContinue(task) {
+  return task?.status === 'failed' && !!task.branch && !task.onBase;
+}
+
 /** 2 -> "2nd", 3 -> "3rd", 4 -> "4th", 11 -> "11th". */
 function ordinal(n) {
   const last = n % 10;

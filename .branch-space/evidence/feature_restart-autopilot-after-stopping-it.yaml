@@ -1,0 +1,48 @@
+done:
+  - Tasks stopped by "Stop autopilot and its tasks" go back to waiting with resumeFrom set to their branch (not failed), with a note saying so; a single branch's Stop still marks its task failed ("You stopped this task")
+  - Starting autopilot again (all waiting or picked tasks) carries such a task on from its branch, as after the usage limit, and "Start autopilot" is enabled when they are the only waiting tasks
+  - The task window of a failed task with work on its own branch (not onBase) offers "Put back to continue" (waiting, resumeFrom = its branch) next to "Put back in the list" and "Remove task", explained in hover text
+  - Tests under server/*.test.js cover the four cases
+  - Code Space descriptions and docs describe the new behaviour
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: '"Stop autopilot and its tasks" marks the tasks being built, and when their stopped (or interrupted) work ends they wait again with resumeFrom = their branch and the note "Stopped with autopilot. …"; a single branch''s Stop is unchanged.'
+    done: [1]
+    files: [server/tasks.js, server/project.js]
+    evidence:
+      - { kind: test, what: Task list logic for the stop, a restart while stopping, and a single Stop, test: server/stopAutopilotCarryOn.test.js }
+      - { kind: test, what: End to end through the routes and real jobs (stand-in claude), test: server/stop-autopilot.test.js }
+      - kind: command
+        what: The stop tests pass
+        command: node --test server/stopAutopilotCarryOn.test.js server/stop-autopilot.test.js
+        expect: "fail 0"
+        result: 12 tests pass
+  - claim: Starting autopilot again carries those tasks on from their own branch (same branch, the stopped attempt kept in its history), in "all" and "pick" mode, and Claude is told it was stopped part-way rather than that it hit the usage limit.
+    done: [2]
+    files: [server/tasks.js]
+    evidence:
+      - { kind: test, what: '"starting autopilot again carries them on…" (all and pick) and the end-to-end restart test', test: [server/stopAutopilotCarryOn.test.js, server/stop-autopilot.test.js] }
+      - { kind: text, what: Start autopilot enabled, text: 'The page enables "Start autopilot" whenever a task is waiting (TasksPanel canStart); the stopped tasks are waiting again, and the server''s hasWorkForAutopilot is true for them (asserted in the unit test).' }
+  - claim: '"Put back to continue" in the task window (failed task, own branch, not onBase) puts it back as waiting with resumeFrom = its branch; the retry route takes carryOn and the "Stop both" hover text says the tasks go back on the list.'
+    done: [3]
+    files: [web/src/Dialogs.jsx, web/src/App.jsx, web/src/taskActions.js, web/src/stopAsk.js, server/project.js, server/tasks.js]
+    evidence:
+      - { kind: test, what: Retry with carryOn and canPutBackToContinue, test: server/stopAutopilotCarryOn.test.js }
+      - { kind: test, what: The rendered failed-task window lists the new button with its hover text, test: server/stoppedWork.test.js }
+      - { kind: picture, what: The failed-task window on a phone, file: put-back-to-continue-phone.png }
+      - { kind: picture, what: The failed-task window on desktop, file: put-back-to-continue-desktop.png }
+      - kind: command
+        what: Phone tour of the task windows and the stop-autopilot question
+        command: npm run phone-tour -- --out .branch-space-run/tour --only task-failed-continue,task-unfinished,tasks-stop-autopilot
+        expect: Phone tour passed
+        result: passed, no broken button rows
+  - claim: Two render tests expected the task window's button rows without the data-tour-stack attribute added by the branch's previous commit; their patterns now allow it.
+    done: [4]
+    files: [server/taskListScreens.test.js, server/stoppedWork.test.js]
+    evidence:
+      - { kind: command, what: Full test suite, command: npm test, expect: "fail 0", result: 2854 tests, all pass apart from skipped toolchain tests }
+  - claim: Code Space descriptions (Tasks.jobEnded, retry, stopAutopilotWithTasks, start, resumePrompt, carriesOn, canPutBackToContinue, TaskDialog, openProject) and docs/running.md ("Stopping autopilot") describe the behaviour.
+    done: [5]
+    files: [.branch-space/code/, docs/running.md, .branch-space/evidence/feature_restart-autopilot-after-stopping-it.yaml]
+    evidence:
+      - { kind: command, what: Descriptions confirmed, command: node bin/branch-space.js map status, result: none of the touched entries listed as out of date }

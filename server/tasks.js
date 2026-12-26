@@ -32,6 +32,9 @@ import { MODELS, EFFORTS, cleanTaskModel, cleanPlanModels, mayPlanModel, ruledOu
  *   on: "Continue this task" on that branch does what "Carry on now" does (heldByAutopilot, carryOnHeld). With
  *   autopilot off, continuing the branch by hand takes the waiting task over (continued), and autopilot never starts
  *   a second copy of work Claude is already doing on that branch (start's isRunning).
+ * - "Stop autopilot and its tasks" (stopAutopilotWithTasks) puts the tasks it stops back in the queue the same way
+ *   (resumeFrom, resumeWhy 'stopped'), so starting autopilot again carries them on from their branches; and a task
+ *   that didn't finish can be put back to carry on from its branch (retry with carryOn, resumeWhy 'unfinished').
  * - When Claude stops a task to ask something, autopilot goes on with the other tasks (not with ones that build on
  *   it) and stays on while the question waits for an answer.
  * - Gathering (on by default): autopilot first makes one new branch (`autopilot/<date>`) from the default branch, or
@@ -59,7 +62,10 @@ import { MODELS, EFFORTS, cleanTaskModel, cleanPlanModels, mayPlanModel, ruledOu
  * continuing: true while Claude picks up the unfinished work on its branch ("Continue this task"; status is
  * 'building', so the page lists it under "In progress" with the others, its row saying it is continued); attempt: which attempt at the task this is (2, 3…)
  * once it has been continued; continuedFrom: (older records) the other branch of the attempt it continues.
- * resumeFrom: while waiting again after Claude hit its usage limit, the branch with the work done so far.
+ * resumeFrom: while waiting again after Claude hit its usage limit (or was signed out, stopped with autopilot, or
+ * put back to continue), the branch with the work done so far. resumeWhy: why it waits to carry on, when not for the
+ * usage limit: 'stopped' (stopped with autopilot) or 'unfinished' (put back to continue; see retry).
+ * stopWithAutopilot: true while its work is being stopped by "Stop autopilot and its tasks" (see jobEnded).
  * gatherInto: the gathering branch its work goes into (or null); gathered: null (not yet), 'merged', 'catching-up'
  * (Claude is fitting it together with the work already gathered), 'clash' (couldn't be added; see note).
  * onBase: true when the task is built right on its `base` branch, committing there, instead of on a new branch made
@@ -136,7 +142,7 @@ export function taskIssues(task) {
 export function removeRefusal(task) {
   if (!task) return 'it is not on the task list';
   if (task.status === 'draft') return null;
-  if (task.status === 'waiting') return task.resumeFrom ? 'Claude has already started on it and carries on after a usage limit' : null;
+  if (task.status === 'waiting') return task.resumeFrom ? `Claude has already started on it and carries on ${task.resumeWhy ? 'from its branch' : 'after a usage limit'}` : null;
   return {
     building: 'Claude is building it',
     question: 'Claude is waiting for an answer about it',
@@ -151,16 +157,20 @@ export function removeRefusal(task) {
 export { looksRateLimited, LIMIT_FALLBACK_MS, limitResetsAt } from './usageLimit.js';
 /**
  * What Claude is asked when a task stopped by the usage limit carries on from `branch` on a new branch (only when
- * that work can't be continued on its own branch, e.g. its record of Claude's work is gone).
+ * that work can't be continued on its own branch, e.g. its record of Claude's work is gone). `why`: the task's
+ * resumeWhy ('stopped', 'unfinished', 'signedout'), or null for the usage limit.
  */
-export function resumePrompt(prompt, branch) {
+export function resumePrompt(prompt, branch, why = null) {
+  const how = why === 'stopped' ? 'was stopped part-way by the person who asked for it'
+    : why === 'unfinished' ? 'didn\'t finish'
+      : why === 'signedout' ? 'was stopped because Claude\'s sign-in had run out'
+      : 'was stopped because Claude reached its usage limit';
   return [
     String(prompt).trim(),
     '',
     '---',
-    `${PICK_UP} An earlier attempt at this task (on branch \`${branch}\`) was stopped because Claude reached its usage ` +
-      'limit. This branch starts from its work, so look at what is already done (git log, the code, the tests) and ' +
-      'finish the task from there instead of starting over.',
+    `${PICK_UP} An earlier attempt at this task (on branch \`${branch}\`) ${how}. This branch starts from its work, so ` +
+      'look at what is already done (git log, the code, the tests) and finish the task from there instead of starting over.',
   ].join('\n');
 }
 
@@ -481,7 +491,8 @@ export function touchesOverlap(a, b) {
 }
 
 /**
- * A waiting task Claude has already started on, stopped by the usage limit (resumeFrom): it carries on before any
+ * A waiting task Claude has already started on, stopped by the usage limit or with autopilot, or put back to
+ * continue (resumeFrom): it carries on before any
  * other waiting task and is never planned again. The page has a copy (carriesOn in web/src/taskActions.js).
  */
 export const carriesOn = (t) => t?.status === 'waiting' && !!t.resumeFrom;
@@ -920,14 +931,27 @@ export class Tasks extends EventEmitter {
   /**
    * Put a failed or skipped task back in the queue (it gets a fresh branch when it starts again, or, continuing a
    * branch (onBase), runs on that branch again, on top of what is there now). `prompt`: a new
-   * description, e.g. made clearer after Claude skipped it as too vague.
+   * description, e.g. made clearer after Claude skipped it as too vague. `carryOn` ("Put back to continue"): a
+   * failed task with its own branch waits to carry on from the work there instead (resumeFrom, as after the usage
+   * limit), when its turn comes or autopilot gets to it.
    */
-  retry(id, { prompt } = {}) {
+  retry(id, { prompt, carryOn = false } = {}) {
     const task = this.get(id);
+    if (carryOn) {
+      if (task.status !== 'failed' || !task.branch) throw new Error('Only a task that didn\'t finish, with its branch, can be put back to continue');
+      if (task.onBase) throw new Error(`This task continues ${task.branch}: put it back in the list to run it there again`);
+      Object.assign(task, {
+        status: 'waiting', continuing: false, resumeFrom: task.branch, resumeWhy: 'unfinished', branch: null, startedAt: null, endedAt: null, gathered: null, gatherTried: false,
+        note: 'Put back to continue. It carries on from where it stopped when autopilot gets to it (or continue it from its branch now).',
+      });
+      delete task.waitsTurn;
+      this.changed();
+      return task;
+    }
     if (task.status !== 'failed' && task.status !== 'skipped') throw new Error('Only a task that didn\'t finish or was skipped can be tried again');
     prompt = String(prompt ?? '').trim();
     if (prompt && prompt !== task.prompt) Object.assign(task, { prompt, title: titleFor(prompt) });
-    Object.assign(task, { status: 'waiting', skipReason: null, belongsIn: null, note: null, branch: null, startedAt: null, endedAt: null, gatherInto: null, gathered: null, gatherTried: false, continuing: false, continuedFrom: null, resumeFrom: null, attempt: null });
+    Object.assign(task, { status: 'waiting', skipReason: null, belongsIn: null, note: null, branch: null, startedAt: null, endedAt: null, gatherInto: null, gathered: null, gatherTried: false, continuing: false, continuedFrom: null, resumeFrom: null, resumeWhy: null, attempt: null });
     delete task.waitsTurn; // (a task continuing a branch keeps doing so: onBase stays)
     this.changed();
     return task;
@@ -1188,6 +1212,31 @@ export class Tasks extends EventEmitter {
     if (on) a.note = null;
     else if (on === false && (a.note?.startsWith(PAUSED) || a.note?.startsWith(ASKING) || a.note?.startsWith(BRANCH_WAIT))) a.note = null;
     this.changed();
+  }
+
+  /**
+   * "Stop autopilot and its tasks": switch autopilot off (with the other `settings`, as setAutopilot) and mark the
+   * tasks being built (stopWithAutopilot), so that when their stopped work ends they go back to the queue to carry on
+   * from their branches (see jobEnded) instead of counting as failed. Returns the branches whose jobs to stop.
+   */
+  stopAutopilotWithTasks(settings = {}) {
+    const building = this.tasks.filter((t) => t.status === 'building' && t.branch);
+    for (const t of building) t.stopWithAutopilot = true;
+    this.setAutopilot({ ...settings, on: false, only: undefined });
+    return building.map((t) => t.branch);
+  }
+
+  /**
+   * "Stop Claude and autopilot" on one branch (the branch panel's "Stop both"): as stopAutopilotWithTasks, but only
+   * the task being built on `branch` is marked to go back to the queue and carry on from there; any other tasks
+   * autopilot builds finish as usual. Returns that task, if there is one.
+   */
+  stopAutopilotWithTask(branch) {
+    const task = this.tasks.find((t) => t.status === 'building' && t.branch === branch) ?? null;
+    if (task) task.stopWithAutopilot = true;
+    if (this.autopilot.on) this.setAutopilot({ on: false });
+    else if (task) this.changed();
+    return task;
   }
 
   /**
@@ -1488,7 +1537,9 @@ export class Tasks extends EventEmitter {
     if (task.resumeFrom && continueJob) {
       let job;
       try {
-        job = await continueJob({ branch: task.resumeFrom, reason: 'limit', model: task.model ?? null });
+        // Stopped with autopilot or put back to continue: Claude is told how its last attempt really ended (from
+        // the job's own record, see Jobs.continueOn), not that it hit the usage limit.
+        job = await continueJob({ branch: task.resumeFrom, reason: task.resumeWhy ? undefined : 'limit', model: task.model ?? null });
       } catch (err) {
         task.status = 'waiting';
         this.changed();
@@ -1518,7 +1569,7 @@ export class Tasks extends EventEmitter {
       if (from && (!this.repo || (await this.repo.branchExists(from))) && !(await this.containedIn(from, task.startedFrom))) {
         base = from;
         movedFrom = null;
-        prompt = resumePrompt(task.prompt, from);
+        prompt = resumePrompt(task.prompt, from, task.resumeWhy);
       }
     } catch (err) {
       task.status = 'waiting';
@@ -1600,7 +1651,7 @@ export class Tasks extends EventEmitter {
     const dirty = await branchDirty?.(branch);
     if (dirty) throw refuse(dirty);
     if (!workOnJob) throw refuse('Claude can\'t continue a branch from here.');
-    const prompt = continuesPrompt(task.resumeFrom ? resumePrompt(task.prompt, branch) : task.prompt, branch);
+    const prompt = continuesPrompt(task.resumeFrom ? resumePrompt(task.prompt, branch, task.resumeWhy) : task.prompt, branch);
     try {
       await workOnJob({ branch, prompt, mainBranch: main ?? undefined, ...this.jobExtras(task) });
     } catch (err) {
@@ -1763,6 +1814,9 @@ export class Tasks extends EventEmitter {
   jobEnded(job) {
     const task = this.tasks.find((t) => t.status === 'building' && t.branch === job.branch);
     if (!task) return null;
+    // Stopped by "Stop autopilot and its tasks" (see stopAutopilotWithTasks): the mark is used up here, whatever happened.
+    const withAutopilot = !!task.stopWithAutopilot;
+    delete task.stopWithAutopilot;
     if (job.status === 'question') {
       Object.assign(task, { continuing: false, status: 'question', question: job.question ?? null, note: null, endedAt: Date.now(), gathered: null });
       this.changed();
@@ -1775,10 +1829,20 @@ export class Tasks extends EventEmitter {
       return task;
     }
     const ok = job.status === 'done';
+    // Stopped together with autopilot (or the app restarted while it stopped): not the task's fault, so, as after the
+    // usage limit, it goes back to the queue and carries on from its branch when autopilot is started again.
+    if (withAutopilot && (job.status === 'stopped' || job.status === 'interrupted')) {
+      Object.assign(task, {
+        continuing: false, status: 'waiting', resumeFrom: task.branch, resumeWhy: 'stopped', branch: null, startedAt: null, endedAt: null, gathered: null, gatherTried: false,
+        note: 'Stopped with autopilot. It carries on from where it stopped when autopilot is started again (or continue it from its branch).',
+      });
+      this.changed();
+      return task;
+    }
     // Its Claude account was signed out: like a usage limit, it waits in the queue and picks up from there.
     if (job.status === 'signedout') {
       Object.assign(task, {
-        continuing: false, status: 'waiting', resumeFrom: task.branch, branch: null, startedAt: null, endedAt: null, gathered: null, gatherTried: false,
+        continuing: false, status: 'waiting', resumeFrom: task.branch, resumeWhy: 'signedout', branch: null, startedAt: null, endedAt: null, gathered: null, gatherTried: false,
         note: `Claude was signed out while working on this. It carries on from where it stopped ${this.autopilot.on ? 'once you sign in again' : 'when you continue it from its branch, or start autopilot, after signing in again'}.`,
       });
       if (!this.accountSignedOut(job.signedOut?.account)) this.changed();
@@ -1793,6 +1857,7 @@ export class Tasks extends EventEmitter {
         continuing: false,
         status: 'waiting',
         resumeFrom: task.branch,
+        resumeWhy: null,
         branch: null,
         startedAt: null,
         endedAt: null,
