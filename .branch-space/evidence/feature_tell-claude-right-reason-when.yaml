@@ -1,0 +1,11 @@
+done:
+  - A task that waited because of a sign-out carries on without being told it hit the usage limit
+  - Jobs.continueOn then uses the job's own status and says the sign-in had run out
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: Signed-out tasks are marked resumeWhy 'signedout', so Tasks.start passes no reason to continueOn (and resumePrompt words it correctly).
+    done: [1, 2]
+    files: [server/tasks.js, server/claudeSignIn.test.js]
+    evidence:
+      - { kind: test, what: Signed-out task has resumeWhy signedout, test: server/claudeSignIn.test.js }
+      - { kind: command, what: Full suite passes, command: npm test, result: 2854 pass, 0 fail }
