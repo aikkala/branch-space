@@ -1,0 +1,8 @@
+done:
+  - The four flagged descriptions in server/tasks.js match the code and are confirmed
+claims:
+  - claim: Descriptions for removeKeeping, tick and resumePrompt now cover behaviour they missed; stopForLimit was already right; all four confirmed.
+    done: [1]
+    files: [.branch-space/code/server/tasks.js.yaml]
+    evidence:
+      - { kind: command, what: map status lists none of them, command: "node bin/branch-space.js map status | grep -c 'tasks.js#\\(Tasks.removeKeeping\\|Tasks.tick\\|Tasks.stopForLimit\\|resumePrompt\\)' || true" }
