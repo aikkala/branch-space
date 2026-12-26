@@ -1,0 +1,13 @@
+description: >
+  `branch-space --approve <code>`: approves (or denies) a device's login code from the terminal, for when no browser is logged in yet, such as a phone that is the first device of a fresh install reached over SSH.
+notes: Uses the same pairing routes as Settings → App → Log in another device, with the token from the token file, sent only to a copy that proved it knows it. See docs/security.md.
+symbols:
+  tidyCode:
+    description: A typed code as it is shown ("k7qf 2mx" → "K7QF-2MX"), read as loosely as the Settings box reads it; empty when it can't be a code.
+    fingerprint: 9bc58a7e
+  describeRequest:
+    description: "What asked to log in, as Settings shows it: the browser and system, where from, and how long ago."
+    fingerprint: 5d5c0c17
+  approveDevice:
+    description: Finds the running copy that keeps its things in the same folder, looks the code up, says what asked, then approves or denies it after asking (default no; with nobody to answer it decides nothing unless told to approve without asking). Says plainly when nothing runs, the code is unknown or expired, or the token isn't accepted; returns the command's exit code (0 only when approved).
+    fingerprint: d5467634

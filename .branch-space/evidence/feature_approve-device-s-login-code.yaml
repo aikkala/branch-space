@@ -1,0 +1,25 @@
+done:
+  - "`branch-space --approve <CODE>` (with `--home`, `--port`, `--yes`) approves a pairing code through the existing lookup/approve/deny routes, with the token read from the token file and only sent to a copy that proved it knows it"
+  - It prints what asked, asks `Approve? [y/N]` (default no, no = deny), and refuses without a terminal unless `--yes`
+  - The code is read as forgivingly as the Settings box (case, dash, spaces, also as separate words)
+  - Clear messages for nothing running, unknown or expired code, approved, denied
+  - The login page's pairing section mentions `branch-space --approve <code>` with the shown code filled in, and the page-order tests still pass
+  - "`--help`, docs/running.md, docs/security.md and the Code Space descriptions are updated"
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The new command finds the running copy, looks the code up, shows what asked, asks, and approves or denies it
+    done: [1, 2, 3, 4]
+    files: [server/approveDevice.js, bin/branch-space.js]
+    evidence:
+      - { kind: test, what: "Real server with a temporary home: approve loosely typed code with --yes, refusal without TTY, no denies, yes approves, unknown code, not running, argument errors, --help", test: server/approveDevice.test.js }
+  - claim: The login page tells the computer's owner to run `branch-space --approve` and fills in the shown code, without changing the order of the page's parts
+    done: [5]
+    files: [server/loginToken.js]
+    evidence:
+      - { kind: test, what: Login page tests, test: [server/loginToken.test.js, server/pairLogin.test.js] }
+  - claim: Docs, help text and Code Space descriptions cover the new option
+    done: [6]
+    files: [docs/running.md, docs/security.md, .branch-space/]
+    evidence:
+      - { kind: command, what: "Help lists the option", command: "node bin/branch-space.js --help", expect: "--approve <code>" }
+      - { kind: text, what: Full suite, result: "npm test: 2814 tests, 0 failed; lint and vite build clean" }

@@ -34,7 +34,13 @@ folder), and made the first time Branch Space starts.
   without 0/O/1/I/L) that it shows large. The person types the code into Settings → App → Log in another device on a
   browser that is logged in, sees which browser asked ("Chrome on Android, from 100.64.0.5, 20 s ago": browser and
   system roughly from its User-Agent, the address it came from), and approves or denies it (`POST
-  /api/login/pair/lookup`, `…/approve`, `…/deny`, which need the token). The waiting page asks every 2 s
+  /api/login/pair/lookup`, `…/approve`, `…/deny`, which need the token).
+  - **From the terminal** (`branch-space --approve <code>`, `server/approveDevice.js`), for when no browser is logged in
+    yet. It calls the same three routes with `Authorization: Bearer <token>`, the token read from `~/.branch-space/token`
+    like `--stop` does (so it only goes to a copy that proved it knows it, see *Programs* below). It needs exactly the
+    access that reading the token file needs: whoever can read it could log in anyway, so this adds no way in. It shows
+    what asked first and asks `Approve? [y/N]` (no denies); with no terminal to answer it approves nothing unless
+    `--yes` is given. Wrong codes count towards the same limit as in the browser. The waiting page asks every 2 s
   (`GET /api/login/pair/<id>`); once approved, that answer sets the login cookie, once, and the request is gone.
   - **Why the id and the code are separate.** The code is short enough to type, so it could be guessed; the id can't
     be. The code only *finds* a request to approve, and approving one logs in the browser that showed it, the only one
@@ -62,7 +68,7 @@ folder), and made the first time Branch Space starts.
   a fresh `Max-Age` of 400 days (the most browsers keep a cookie, RFC 6265bis), at most once a day per browser (a small
   `branch_space_fresh_<port>` cookie that lasts a day marks it). A browser used at least once every 400 days stays
   logged in.
-- **Programs** send `Authorization: Bearer <token>`. The `branch-space` command, `--background` and `--stop` read it
+- **Programs** send `Authorization: Bearer <token>`. The `branch-space` command, `--background`, `--stop` and `--approve` read it
   from the file. Before sending it to a port, the command checks that the server there knows the token: it sends a
   random challenge and checks the answer, which is tied to the port. A program another account runs on 3001 (when
   Branch Space isn't running there) therefore never gets the token.
