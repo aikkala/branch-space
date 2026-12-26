@@ -1227,6 +1227,19 @@ export class Tasks extends EventEmitter {
   }
 
   /**
+   * "Stop Claude and autopilot" on one branch (the branch panel's "Stop both"): as stopAutopilotWithTasks, but only
+   * the task being built on `branch` is marked to go back to the queue and carry on from there; any other tasks
+   * autopilot builds finish as usual. Returns that task, if there is one.
+   */
+  stopAutopilotWithTask(branch) {
+    const task = this.tasks.find((t) => t.status === 'building' && t.branch === branch) ?? null;
+    if (task) task.stopWithAutopilot = true;
+    if (this.autopilot.on) this.setAutopilot({ on: false });
+    else if (task) this.changed();
+    return task;
+  }
+
+  /**
    * While autopilot runs, switch the waiting task `id` on or off for it ("Autopilot: on / off" on its card), without
    * stopping it (see switchedOnly). Tasks added later keep today's default: in for an "every task" run, out for a
    * picked one. When nothing is left for it, the next tick stops autopilot as when its picked tasks are done.

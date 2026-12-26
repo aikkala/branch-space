@@ -49,6 +49,7 @@ test('the branch panel asks only while autopilot is on and builds this branch\'s
   assert.equal(ask.both, 'Stop both');
   assert.equal(ask.only, 'Only this branch');
   assert.match(ask.onlyTitle, /moves on to the next task/);
+  assert.match(ask.bothTitle, /back on the list with its commits, and carries on from its branch when autopilot is started again/, 'as the task list\'s "Stop both"');
 });
 
 test('each answer of the branch panel sends the right stop (autopilot off first only for "both")', () => {
@@ -124,6 +125,6 @@ test('the task list and the branch panel have one stop button each, and the ques
   assert.equal(panel.match(/■ Stop Claude/g).length, 1);
   assert.match(panel, /ask\.ask \? setAsking\(true\) : stop\(\)/);
   assert.match(panel, /asking && ask\.ask && \(\s*<StopAsk/);
-  // The server side stays as it was: autopilot off before any job is stopped.
-  assert.match(readFileSync(new URL('./project.js', import.meta.url), 'utf8'), /if \(req\.body\.andAutopilot && tasks\.autopilot\.on\) tasks\.setAutopilot\(\{ on: false \}\);\s*const job = jobs\.stop\(branch\)/);
+  // The server side: autopilot off (and the branch's task marked to carry on) before the job is stopped.
+  assert.match(readFileSync(new URL('./project.js', import.meta.url), 'utf8'), /req\.body\.andAutopilot \? tasks\.stopAutopilotWithTask\(branch\) : null;[\s\S]{0,80}job = jobs\.stop\(branch\)/);
 });
