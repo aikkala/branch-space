@@ -43,6 +43,7 @@ import { missingDeps, missingDepsNote, missingDepsPrep } from './missingDeps.js'
 import { projectTools } from './toolchains.js';
 import { chatGuardArgs, readFetchRule } from './chatGuard.js';
 import { branchSlug } from './branchFolder.js';
+import { chatContext, prepTimer, replyStats } from './chatStats.js';
 
 // Claude may look at the project (and the web) while chatting, but never change anything. It may ask to run the
 // project's existing scripts, which the app runs only once the person approves (see chatRuns.js); Bash stays blocked.
@@ -1053,6 +1054,7 @@ const emptyChat = (branch) => ({
   fromBuild: false, // the conversation continues the Claude session that built the branch
   buildUnavailable: false, // that session couldn't be continued, so don't try again
   account: null, // the Claude account ({ id, name }) the session last ran on: its conversation is in that account's folder
+  context: null, // how much context the conversation took in the latest reply ({ tokens, limit, model, at }, see chatContext)
   messages: [],
   activity: null,
   error: null,
@@ -1962,6 +1964,8 @@ export class Chats extends EventEmitter {
     if (!text && !attachments.length && !runs.length) throw new Error('Type a message first');
     if (text.length > MAX_MESSAGE) throw new Error('That message is too long');
     if (this.isThinking(branch) || this.sending.get(branch)?.auto === false) throw new Error('Claude is still replying to your last message');
+    // (Each reply's timings count from here, see replyStats.)
+    const at = Date.now();
     const asks = await this.runAsks(runs);
     // (A reply Claude was about to give by itself after commands finished gives way: they go with this message.)
     const before = this.sending.get(branch);
@@ -1972,8 +1976,8 @@ export class Chats extends EventEmitter {
       // (A job still running doesn't hold the chat up: Claude is told how it stands, see jobsNote.)
       // Claude is still building the branch: a separate, read-only Claude answers instead, and the build goes on undisturbed.
       const live = await this.liveWork(branch);
-      if (live) return await this.sendDuringBuild(text, branch, { defaultBranch, attachments, live, asks });
-      return await this.turn(branch, { text, defaultBranch, attachments, asks });
+      if (live) return await this.sendDuringBuild(text, branch, { defaultBranch, attachments, live, asks, at });
+      return await this.turn(branch, { text, defaultBranch, attachments, asks, at });
     } finally {
       if (this.sending.get(branch) === me) this.sending.delete(branch);
     }
@@ -1986,9 +1990,11 @@ export class Chats extends EventEmitter {
    * when the person's message came first (`cancelled`), Claude is already replying or is building the branch. Resolves
    * once Claude has started (null when it didn't).
    */
-  async turn(branch, { text = '', defaultBranch = null, attachments = [], auto = null, asks = [] } = {}) {
+  async turn(branch, { text = '', defaultBranch = null, attachments = [], auto = null, asks = [], at = Date.now() } = {}) {
+    // (How long each part of the preparation before Claude starts takes, kept with the reply: see replyStats.)
+    const { ms: prepMs, part } = prepTimer();
     if (auto && (await this.liveWork(branch))) return null;
-    const sha = await this.repo.resolve(branch);
+    const sha = await part('resolve', this.repo.resolve(branch));
     if (defaultBranch) this.get(branch).defaultBranch = defaultBranch;
     defaultBranch = defaultBranch ?? this.get(branch).defaultBranch ?? null;
     // Commands Claude asked to run that the person hasn't approved: writing instead means not running them.
@@ -2002,8 +2008,8 @@ export class Chats extends EventEmitter {
     // Each of this chat's jobs: its command, how it stands and the end of its output as of now (Claude hears of them
     // with a message, or in a reply by itself after quick ones, see replyByItself).
     // …and the shared Console's tabs (every chat sees them), each with its runs and the version each ran on.
-    const jobs = await this.jobsFor(branch);
-    const consoleTabs = await this.consoleTabsFor();
+    const jobs = await part('jobs', this.jobsFor(branch));
+    const consoleTabs = await part('console', this.consoleTabsFor());
     const consoleRuns = consoleTabs.flatMap((t) => t.runs);
     // (…and the project's queue: what from it runs and what waits, in order.)
     // (…and the files it had made, by the numbers it can ask for a change with.)
@@ -2012,29 +2018,29 @@ export class Chats extends EventEmitter {
     const cutShortTold = chat.messages.filter((m) => m.cutShort && !m.cutShortTold);
     const acted = jobActionReport(chat.messages.filter((m) => m.role === 'job-action' && !m.reported && ACTION_TOLD.includes(m.status)));
     // (…and the project's other branches, which a command can run on, see runBranchOf.)
-    const branchNames = ((await this.repo.branches?.().catch(() => null)) ?? []).slice().sort((a, b) => (b.time ?? 0) - (a.time ?? 0)).map((b) => b.name);
+    const branchNames = ((await part('branches', this.repo.branches?.().catch(() => null))) ?? []).slice().sort((a, b) => (b.time ?? 0) - (a.time ?? 0)).map((b) => b.name);
     // (…and the Claude job that builds or built the branch: how it stands and the end of its log, see jobLogNote.js.)
-    const buildJob = await this.buildJobContext(branch, defaultBranch);
-    const running = cutShortNote(cutShortTold) + (acted ? `(About the jobs you asked to stop, close, remove or take off the queue: ${acted})\n` : '') + (buildJob?.note ?? '') + jobsNote(jobs) + consoleNote(consoleTabs) + this.queueNote() + files.note + otherBranchesNote(branchNames, branch) + (await this.resourcesNote());
+    const buildJob = await part('buildJob', this.buildJobContext(branch, defaultBranch));
+    const running = cutShortNote(cutShortTold) + (acted ? `(About the jobs you asked to stop, close, remove or take off the queue: ${acted})\n` : '') + (buildJob?.note ?? '') + jobsNote(jobs) + consoleNote(consoleTabs) + this.queueNote() + files.note + otherBranchesNote(branchNames, branch) + (await part('resources', this.resourcesNote()));
     // ("Job 2" in a job block Claude writes now means the second job it was told about here.)
     this.toldJobs.set(branch, jobs.map((j) => j.id));
     const readsJobs = jobs.length > 0 || consoleRuns.length > 0 || asks.length > 0;
     const mainFolder = defaultBranch && branch === defaultBranch && !this.runFolderOpt ? this.repo.path : null;
     // (Which branch that folder is on right now: it may not be the one this chat is about, see folderNote.)
-    const runWhere = runPlace(branch, defaultBranch, mainFolder, { here: mainFolder ? await folderHead(mainFolder) : null, sha });
+    const runWhere = runPlace(branch, defaultBranch, mainFolder, { here: mainFolder ? await part('folderHead', folderHead(mainFolder)) : null, sha });
     // The work on the branch may be paused on a question Claude asked: the person talks it over here.
     let asking = null;
     try {
-      asking = (await this.asking(branch)) ?? null;
+      asking = (await part('asking', this.asking(branch))) ?? null;
     } catch {
       /* treat as not asking */
     }
     // What Claude is told about the project's GitHub issues and PRs with this message (it can't open private ones itself).
-    const issues = await this.issueNote(text);
+    const issues = await part('issues', this.issueNote(text));
     // Whether Claude may draft issues for the project's own code (only when the project is on GitHub).
     let github = null;
     try {
-      github = (await this.github()) ?? null;
+      github = (await part('github', this.github())) ?? null;
     } catch {
       /* treat as not on GitHub */
     }
@@ -2043,11 +2049,11 @@ export class Chats extends EventEmitter {
     const issueOthers = this.openOthers().map((p) => p.name);
     const others = this.addTask && this.sendTask ? issueOthers : [];
     // Whether Claude's work on the branch is still going on (paused on a question), so a command can wait for its end.
-    const working = await this.isWorking(branch);
+    const working = await part('working', this.isWorking(branch));
     // How the project's code runs (uv, a conda environment, …), as for tasks: so the commands Claude asks to run use it.
     const env = this.projectEnv();
     // (And its other toolchains, npm, Cargo, Go, CMake, found in the folder its commands run in, see toolchains.js.)
-    const planned = mainFolder ? null : await this.plannedRunFolder(branch).catch(() => null);
+    const planned = mainFolder ? null : await part('runFolder', this.plannedRunFolder(branch).catch(() => null));
     // (A copy not made yet goes by the project folder.)
     const found = projectTools(mainFolder ?? planned);
     const tools = found.length ? found : projectTools(this.repo?.path);
@@ -2070,7 +2076,7 @@ export class Chats extends EventEmitter {
     // Which Claude session to continue, if any: this chat's own, else the one that built the branch.
     let build = null;
     try {
-      build = await this.buildSession(branch);
+      build = await part('buildSession', this.buildSession(branch));
     } catch {
       /* treat as unknown */
     }
@@ -2121,14 +2127,14 @@ export class Chats extends EventEmitter {
       // Claude is told either way when what it reads there isn't what it read in its last reply, or is behind the branch.
       let prepared;
       try {
-        prepared = await this.prepareFolder(branch, step.folder, sha);
+        prepared = await part('folder', this.prepareFolder(branch, step.folder, sha));
       } catch (err) {
         return this.fail(branch, `Couldn't open branch ${branch}: ${err.message}`);
       }
       // (A folder left behind may be read in the project folder instead, when that has the branch checked out.)
-      const { note: aboutFolder, readsProject } = await this.folderNewsFor(branch, { seen, prepared, sha }).catch(() => ({ note: '', readsProject: null }));
+      const { note: aboutFolder, readsProject } = await part('folderNews', this.folderNewsFor(branch, { seen, prepared, sha }).catch(() => ({ note: '', readsProject: null })));
       // (The Console runs asked about, each with whether the code in this folder is the code it used, see codeMatch.)
-      const asked = asks.length ? await this.askedNotes(asks, { folder: step.folder, prepared, branch }) : '';
+      const asked = asks.length ? await part('asked', this.askedNotes(asks, { folder: step.folder, prepared, branch })) : '';
       const args = [
         '-p',
         ...(hasFiles ? ['--add-dir', attachmentsDir(this.dataDir)] : []),
@@ -2162,6 +2168,7 @@ export class Chats extends EventEmitter {
       this.run(branch, args, step.folder, input, {
         resumed: step.resume,
         account,
+        times: { at, prepMs: { ...prepMs } },
         onDone: async (outcome) => {
           // (Only the chat's own copy goes; one a job or command uses, or with changes of its own, stays.)
           if (prepared.own && !this.folderInUse(step.folder)) await this.removeFolder(step.folder).catch(() => {});
@@ -2183,11 +2190,13 @@ export class Chats extends EventEmitter {
               // (The commit its folder was at: the next reply tells Claude when the branch has moved on since.)
               seenSha: prepared.head ?? null,
               account: outcome.account ?? null,
+              // (How much of the conversation Claude re-reads with each reply, shown by the message box: always the latest.)
+              context: chatContext(outcome.stats) ?? this.get(branch).context ?? null,
               fromBuild: step.fork ? true : step.resume ? this.get(branch).fromBuild : false,
               messages: [
                 ...this.get(branch).messages.map((m) => (m.duringBuild && !m.handedOver ? { ...m, handedOver: true } : m)),
                 // (One Claude gave by itself says so, with what it was about.)
-                ...(replyText || !added.length ? [{ role: 'claude', text: replyText, branch, at: Date.now(), ...(auto ? byItselfMark(auto) : {}) }] : []),
+                ...(replyText || !added.length ? [{ role: 'claude', text: replyText, branch, at: Date.now(), ...(auto ? byItselfMark(auto) : {}), ...(outcome.stats ? { stats: outcome.stats } : {}) }] : []),
                 ...added,
               ],
             });
@@ -2299,7 +2308,7 @@ export class Chats extends EventEmitter {
    * conversation with the first message after the work finished (see send). `auto`: a reply by itself about finished
    * files instead of a message (`text` is then what Claude is told), as in `turn`.
    */
-  async sendDuringBuild(text, branch, { defaultBranch = null, attachments = [], live, auto = null, asks = [] }) {
+  async sendDuringBuild(text, branch, { defaultBranch = null, attachments = [], live, auto = null, asks = [], at = Date.now() }) {
     if (defaultBranch) this.get(branch).defaultBranch = defaultBranch;
     if (!auto) this.dropPendingRuns(branch);
     const chat = this.get(branch);
@@ -2366,6 +2375,7 @@ export class Chats extends EventEmitter {
       const input = duringBuildPrompt({ text, branch, live, history: step.history ?? [], attached, taskList: this.taskList(), tasksFile: this.tasksFile, issues, running: (buildJob?.note ?? '') + jobsNote(jobs) + consoleNote(consoleTabs) + this.queueNote() + files.note + machine, chatFiles, asked });
       this.run(branch, args, folder, input, {
         resumed: step.resume,
+        times: { at },
         onDone: async (outcome) => {
           if (!this.chats.has(branch)) return; // forgotten meanwhile
           if (outcome.ok) {
@@ -2381,7 +2391,7 @@ export class Chats extends EventEmitter {
               sideFolder: folder,
               messages: [
                 ...this.get(branch).messages,
-                ...(replyText || !added.length ? [{ role: 'claude', text: replyText, branch, at: Date.now(), duringBuild: true, ...(auto ? byItselfMark(auto) : {}) }] : []),
+                ...(replyText || !added.length ? [{ role: 'claude', text: replyText, branch, at: Date.now(), duringBuild: true, ...(auto ? byItselfMark(auto) : {}), ...(outcome.stats ? { stats: outcome.stats } : {}) }] : []),
                 ...added.map((m) => ({ ...m, duringBuild: true })),
               ],
             });
@@ -4748,22 +4758,30 @@ export class Chats extends EventEmitter {
 
   /**
    * Run one `claude -p` turn (on `account`, when given: the Claude account looked up for it already); calls
-   * `onDone({ ok, text, sessionId, account } | { stopped } | { error })`, `account` being the one it ran on ({ id, name }).
+   * `onDone({ ok, text, sessionId, account, stats } | { stopped } | { error })`, `account` being the one it ran on
+   * ({ id, name }) and `stats` how long the reply took and what it used (see replyStats in chatStats.js), timed from
+   * `times.at` (the person's message) and with `times.prepMs` (the preparation before it, see turn).
    */
-  run(branch, args, cwd, input, { resumed, account: given = null, onDone }) {
+  run(branch, args, cwd, input, { resumed, account: given = null, onDone, times = {} }) {
+    const clock = { at: times.at ?? Date.now() };
     let child;
     try {
       child = spawnClaude(args, { cwd, input, env: this.envFor(cwd, [], { claude: true }), bin: this.bin, use: 'chat', project: this.repo?.path ?? null, account: given });
     } catch (err) {
       return onDone({ error: claudeStartError(err) });
     }
+    clock.spawnedAt = Date.now();
     this.children.set(branch, child);
 
     let result = null;
+    let resultEvent = null;
     let isError = false;
     let sessionId = null;
     let stderr = '';
     let startError = null;
+    let lastUsage = null;
+    let model = null;
+    let compacted = false;
     eachLine(child.stdout, (line) => {
       let ev;
       try {
@@ -4771,9 +4789,15 @@ export class Chats extends EventEmitter {
       } catch {
         return;
       }
+      clock.firstEventAt ??= Date.now();
       if (ev.session_id) sessionId = ev.session_id;
+      // (Claude Code compacted the conversation: the chat's context size drops, and what was told before is summarised.)
+      if (ev.type === 'system' && ev.subtype === 'compact_boundary') compacted = true;
       if (ev.type === 'assistant') {
+        if (ev.message?.usage) lastUsage = ev.message.usage;
+        if (ev.message?.model) model = ev.message.model;
         for (const part of ev.message?.content ?? []) {
+          if (part.type === 'text' && String(part.text ?? '').trim()) clock.firstTextAt ??= Date.now();
           if (part.type === 'tool_use' && this.chats.has(branch)) this.update(branch, { activity: plainToolActivity(part) });
         }
       } else if (ev.type === 'user') {
@@ -4783,6 +4807,7 @@ export class Chats extends EventEmitter {
         if (finished && this.chats.has(branch) && this.get(branch).activity !== THINKING) this.update(branch, { activity: THINKING });
       } else if (ev.type === 'result') {
         result = ev.result ?? '';
+        resultEvent = ev;
         isError = !!ev.is_error;
       }
     });
@@ -4799,7 +4824,8 @@ export class Chats extends EventEmitter {
       if (result == null || isError || code !== 0) {
         return onDone({ error: plainClaudeError((isError && result) || stderr.trim() || `Claude stopped unexpectedly (exit code ${code})`), resumed });
       }
-      onDone({ ok: true, text: String(result).trim(), sessionId, account: child.account ?? null });
+      const stats = replyStats(resultEvent, { times: { ...clock, endedAt: Date.now() }, lastUsage, model, compacted, prepMs: times.prepMs ?? null, resumed: !!resumed });
+      onDone({ ok: true, text: String(result).trim(), sessionId, account: child.account ?? null, stats });
     });
   }
 }

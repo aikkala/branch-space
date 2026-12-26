@@ -27,6 +27,23 @@ export const MODELS = [
   { id: 'haiku', name: 'Haiku (fastest, smallest)' },
 ];
 
+/**
+ * How many tokens of context a model can hold, for when Claude Code's own report doesn't say (its `result` event
+ * gives `modelUsage[model].contextWindow`, which wins: see contextLimit in chatStats.js). Matched in order against the
+ * model's full name ("claude-opus-5-5") or an alias; a "[1m]" name always has a million.
+ */
+export const CONTEXT_WINDOWS = [
+  { match: /\[1m\]/i, tokens: 1_000_000 },
+  { match: /(fable|opus|sonnet|haiku)-5\b|^(fable|opus|sonnet|haiku)$/i, tokens: 1_000_000 },
+  { match: /claude/i, tokens: 200_000 },
+];
+
+/** The context window of `model` from CONTEXT_WINDOWS (200,000 for one it doesn't know), or null without a model. */
+export function contextWindowFor(model) {
+  if (!model) return null;
+  return CONTEXT_WINDOWS.find((w) => w.match.test(String(model)))?.tokens ?? 200_000;
+}
+
 /** Reasoning effort levels Claude Code accepts. '' leaves it to Claude Code. */
 export const EFFORTS = [
   { id: '', name: 'Default' },
