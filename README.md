@@ -46,6 +46,8 @@ git clone https://github.com/aikkala/branch-space.git ~/.branch-space/app && ~/.
 
 This installs the latest release and adds the `branch-space` command. Later, an **Update app** button appears in the
 app when there is a new release; `branch-space --update` does the same from a terminal.
+Add `--every-change` after `install.sh` to install and follow every change on `main` instead (see
+[Updates](docs/running.md#updates)).
 
 ## Run
 

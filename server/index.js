@@ -216,15 +216,23 @@ if (installed && FETCH_MINUTES > 0) {
   fetchLatest().then((ok) => ok && updater.emit('status', updater.status()));
   setInterval(() => fetchLatest().then((ok) => ok && updater.emit('status', updater.status())), FETCH_MINUTES * 60000).unref();
 }
-// Notice soon when `branch-space --update` installed a new version while the app runs (only looks at the disk).
+// Notice soon when `branch-space --update` installed a new version while the app runs (only looks at the disk), or
+// changed how the app updates (`--every-change`, `--releases-only`): the choice is read afresh each time, but open
+// pages only ask again when told, and releases only needs the tags fetched.
+let lastChoice = releasesOnly();
 if (installed) {
   let lastOnDisk = runningVersion;
   setInterval(async () => {
     const now = await startedVersion(appDir).catch(() => null);
-    if (now && now !== lastOnDisk) {
-      lastOnDisk = now;
+    const choice = releasesOnly();
+    if (choice !== lastChoice) {
+      lastChoice = choice;
+      await fetchLatest();
+      updater.emit('status', updater.status());
+    } else if (now && now !== lastOnDisk) {
       updater.emit('status', updater.status());
     }
+    if (now) lastOnDisk = now;
   }, 20000).unref();
 }
 /**
@@ -905,6 +913,7 @@ app.post('/api/update/choice', wrap(async (req, res) => {
   refuseInTestCopy();
   if (!updater || !installed) throw new Error('Only a copy of the app started with the branch-space command can choose how it updates');
   saveUpdateChoice(undefined, { releasesOnly: !!req.body?.releasesOnly });
+  lastChoice = releasesOnly(); // (told to every open page here, not again by the check above)
   await fetchLatest();
   const update = await updateState(null);
   updater.emit('status', updater.status());

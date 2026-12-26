@@ -42,9 +42,24 @@ export function readUpdateChoice(stateDir = STATE_DIR) {
   return { releasesOnly: savedChoice(stateDir)?.releasesOnly !== false };
 }
 
-/** Remember what the person chose in Settings. */
+/** Remember what the person chose (in Settings, `branch-space --update --every-change`/`--releases-only`, or `install.sh --every-change`). */
 export function saveUpdateChoice(stateDir = STATE_DIR, { releasesOnly }) {
   writeChoice(stateDir, { releasesOnly: !!releasesOnly });
+}
+
+/**
+ * `branch-space --update --every-change` or `--releases-only`: save the choice as the person's own, as the Settings
+ * switch does, and return what to tell them.
+ */
+export function chooseUpdates(stateDir = STATE_DIR, { releasesOnly }) {
+  const already = readUpdateChoice(stateDir).releasesOnly === !!releasesOnly;
+  saveUpdateChoice(stateDir, { releasesOnly });
+  return `Updates ${already ? 'already' : 'now'} follow ${releasesOnly ? 'releases only' : 'every change'}.`;
+}
+
+/** What to say when, with releases only, the copy is already past the newest release (`ahead`, see updateInstalledCopy). */
+export function aheadText(release) {
+  return `This copy is newer than the latest release (${release}), so it stays where it is: the next release will be installed when it comes out.`;
 }
 
 /**
@@ -123,8 +138,10 @@ export function checkCopy(appDir) {
  * Pull the latest version and install it. If it can't be installed (for example the page doesn't build), go back
  * to the version from before and install that again.
  *
- * Resolves to { updated, note, broken }: `updated` says whether the new version is now installed; `note` says why
- * not, in plain language; `broken` is true when not even the previous version could be installed again.
+ * Resolves to { updated, note, broken, ahead }: `updated` says whether the new version is now installed; `note` says why
+ * not, in plain language; `broken` is true when not even the previous version could be installed again. With releases
+ * only, `ahead` names the newest release when the copy is already past it (on a newer change, say after "Every change"):
+ * it never moves back, and the next release is installed when it comes out.
  * `install` is the command that installs ([cmd, args], run in `appDir`); `stdio` is passed to the commands.
  */
 export function updateInstalledCopy(appDir, { install = INSTALL, stdio = 'inherit', log = console.log, releasesOnly = false } = {}) {
@@ -180,8 +197,10 @@ function toNewestRelease(appDir, { previous, run, log }) {
   }
   const release = newestRelease(appDir, upstream.ref);
   if (!release) return { updated: false, note: 'Branch Space has no releases yet, so the app stays as it is.', broken: false };
-  // Already there, or newer (for example after updating to every change before).
-  if (gitSync(appDir, ['merge-base', '--is-ancestor', release.sha, previous]).status === 0) return { updated: false, note: null, broken: false };
+  // Already there, or newer (for example after updating to every change before): never back to an older version.
+  if (gitSync(appDir, ['merge-base', '--is-ancestor', release.sha, previous]).status === 0) {
+    return { updated: false, note: null, broken: false, ...(release.sha !== previous && { ahead: release.name }) };
+  }
   log(`branch-space: moving to release ${release.name}…`);
   if (!run(['git', ['merge', '--ff-only', '--quiet', release.sha]])) {
     gitSync(appDir, ['reset', '--hard', '--quiet', previous]);
@@ -197,9 +216,16 @@ function toNewestRelease(appDir, { previous, run, log }) {
  * has them), on a branch that follows GitHub with nothing of its own on it, and only while updates go to releases
  * only. It stays on its branch (set back to the release), so later updates and "Every change" work as usual.
  *
+ * With `everyChange` (`install.sh --every-change`) it doesn't move, and saves "Every change" as the person's own choice.
+ *
  * Resolves to { moved: name } when it moved to that release, or { skipped: reason } (a short plain-language note).
  */
-export function startOnNewestRelease(appDir, { stateDir = STATE_DIR } = {}) {
+export function startOnNewestRelease(appDir, { stateDir = STATE_DIR, everyChange = false } = {}) {
+  // `install.sh --every-change`: install the version downloaded (the newest change), and have updates follow every change.
+  if (everyChange) {
+    saveUpdateChoice(stateDir, { releasesOnly: false });
+    return { skipped: 'every change chosen' };
+  }
   if (fs.existsSync(path.join(appDir, 'node_modules'))) return { skipped: 'already installed' };
   if (!readUpdateChoice(stateDir).releasesOnly) return { skipped: 'updates go to every change' };
   if (!fs.existsSync(path.join(appDir, '.git'))) return { skipped: 'not downloaded with git' };

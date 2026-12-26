@@ -305,6 +305,16 @@ test('the login page lists the other ways in (under the pairing code), with the 
   });
 });
 
+test('the login page tells the computer\'s owner to run branch-space --approve, with the shown code filled in', async () => {
+  await withApp(async ({ go }) => {
+    const page = await (await go('/api/login')).text();
+    const pair = page.slice(page.indexOf('<section class="pair"'), page.indexOf('</section>'));
+    assert.match(pair, /on the computer Branch Space runs on, run <code id="pair-cli">branch-space --approve &lt;the code&gt;<\/code>/);
+    assert.ok(pair.indexOf('Settings → App → Log in another device') < pair.indexOf('branch-space --approve'));
+    assert.ok(page.includes("cliEl.textContent = 'branch-space --approve ' + s.code;"));
+  });
+});
+
 test('the page for a used code names the full path to the device login', async () => {
   await withApp(async ({ go }) => {
     const page = await (await go('/?once=not-a-code')).text();

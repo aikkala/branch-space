@@ -1,9 +1,10 @@
 description: >
-  The `branch-space` command people install: starts the server, opens the page in the browser and restarts the server when the app updates itself, switches between the official and a customised version, or tries a branch of the customised copy. With `--home <folder>` it runs a separate test copy that keeps its things in that folder, joining only a running Branch Space that uses the same folder and otherwise starting apart on the next free port. `--background` starts it without a terminal staying open and `--stop` ends the running copy (see server/background.js). `--uninstall` removes Branch Space from the computer (see server/uninstall.js).
+  The `branch-space` command people install: starts the server, opens the page in the browser and restarts the server when the app updates itself, switches between the official and a customised version, or tries a branch of the customised copy. With `--home <folder>` it runs a separate test copy that keeps its things in that folder, joining only a running Branch Space that uses the same folder and otherwise starting apart on the next free port. `--background` starts it without a terminal staying open and `--stop` ends the running copy (see server/background.js). `--approve <code>` approves a device's login code from the terminal (see server/approveDevice.js), `--yes` approving without asking. `--uninstall` removes Branch Space from the computer (see server/uninstall.js).
 symbols:
   selfUpdate:
     description: "`branch-space --update`: brings the installed app up to date, keeping a customised version's changes when one is in use (not while a branch is being tried, nor in a test copy started with --home)."
-    fingerprint: 8e18b2b3
+    notes: With `--every-change` or `--releases-only` it first saves that choice (as Settings → App updates does) and says so; with releases only, a copy newer than the latest release stays where it is and says the next release comes when it is out.
+    fingerprint: 4071ad1b
   resolveProject:
     description: Checks what was typed after the command. A web address is passed on as it is, a folder must exist and be a git project.
     fingerprint: 1be6a3ae
