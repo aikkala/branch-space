@@ -23,7 +23,7 @@ export const PAGE_SOURCES = ['web', 'vite.config.js', 'package.json', 'package-l
 /** The /api answers' header that names the page build the server serves (see web/src/pageVersion.js). */
 export const PAGE_HEADER = 'X-Branch-Space-Page';
 /** What to run by hand when the page couldn't be built again. */
-export const FIX_COMMAND = 'npm install && npx vite build';
+export const FIX_COMMAND = 'npm install --ignore-scripts && npx vite build';
 
 const hash = (text) => crypto.createHash('sha1').update(text).digest('hex').slice(0, 12);
 
@@ -99,11 +99,16 @@ export function staleText(state) {
     : `the web page was built by an older version, which didn't note what it was built from (the app runs ${runs})`;
 }
 
-/** The commands that build the page in `appDir`: `npm install` first when `install`, then `npx vite build`. */
+/**
+ * The commands that build the page in `appDir`: `npm install --ignore-scripts` first when `install`, then
+ * `npx vite build`. The install skips package.json's "prepare" (which would build the page too), so the page is built
+ * exactly once, by the build that follows, as in scripts/install.sh and scripts/self-host.sh. That build also runs when
+ * npm's ignore-scripts is set, so a page that doesn't build is always noticed.
+ */
 export function buildCommands({ install = false } = {}) {
   const win = process.platform === 'win32';
   return [
-    ...(install ? [[win ? 'npm.cmd' : 'npm', ['install', '--no-audit', '--no-fund', '--loglevel=error']]] : []),
+    ...(install ? [[win ? 'npm.cmd' : 'npm', ['install', '--ignore-scripts', '--no-audit', '--no-fund', '--loglevel=error']]] : []),
     [win ? 'npx.cmd' : 'npx', ['vite', 'build', '--logLevel', 'warn']],
   ];
 }
@@ -123,9 +128,9 @@ function runCommand([cmd, args], { cwd, stdio }) {
 
 /**
  * Make sure the page in `appDir`/dist is built from the version of the app that runs (see pageState): if it is
- * missing or stale, build it again (`npm install` first when package-lock.json changed, see buildCommands). Says what
- * happened with `log` (the app log). `commands(state)` gives the commands to run (tests use a stand-in), `stdio` is
- * passed to them. With `rebuild: false` it only looks (when an earlier try already failed).
+ * missing or stale, build it again, once (`npm install --ignore-scripts` first when package-lock.json changed, see
+ * buildCommands). Says what happened with `log` (the app log). `commands(state)` gives the commands to run (tests use
+ * a stand-in), `stdio` is passed to them. With `rebuild: false` it only looks (when an earlier try already failed).
  *
  * Resolves to { ok, status, rebuilt, built, running }: `ok` false means the page is still missing or older than the
  * app (serve it with pageHtml's banner).
@@ -142,15 +147,9 @@ export async function ensurePage(appDir, {
   if (!rebuild) return { ok: false, rebuilt: false, ...state };
   log(`branch-space: ${staleText(state)}; building it again…`);
   let ran = true;
-  const list = commands(state);
-  for (const [i, command] of list.entries()) {
+  for (const command of commands(state)) {
     ran = await runCommand(command, { cwd: appDir, stdio });
     if (!ran) break;
-    // `npm install` builds the page itself (package.json's "prepare"): then there is no need to build it twice.
-    if (i < list.length - 1) {
-      const now = await pageState(appDir, { distDir });
-      if (now.status === 'fresh') break;
-    }
   }
   state = await pageState(appDir, { distDir });
   if (ran && (state.status === 'fresh' || state.status === 'unknown')) {

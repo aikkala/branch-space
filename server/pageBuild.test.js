@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { git } from './git.js';
 import {
   BUILD_INFO,
+  buildCommands,
   ensurePage,
   FIX_COMMAND,
   pageBuildInfo,
@@ -145,6 +146,42 @@ test('a changed package-lock.json, or no node_modules, asks for npm install befo
 
     fs.rmSync(path.join(dir, 'node_modules'), { recursive: true });
     assert.equal((await pageState(dir)).needsInstall, true);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the page is built exactly once: npm install skips "prepare", then a single vite build', () => {
+  const name = (cmd) => path.basename(cmd).replace(/\.cmd$/, '');
+  const withInstall = buildCommands({ install: true });
+  assert.deepEqual(withInstall.map(([cmd]) => name(cmd)), ['npm', 'npx']);
+  assert.equal(withInstall[0][1][0], 'install');
+  assert.ok(withInstall[0][1].includes('--ignore-scripts'), 'npm install must not build the page through "prepare"');
+  assert.deepEqual(withInstall[1][1].slice(0, 2), ['vite', 'build']);
+  const without = buildCommands();
+  assert.deepEqual(without.map(([cmd, args]) => [name(cmd), ...args.slice(0, 2)]), [['npx', 'vite', 'build']]);
+
+  // The fix shown to the person builds once too.
+  assert.match(FIX_COMMAND, /^npm install --ignore-scripts && npx vite build$/);
+  assert.equal(FIX_COMMAND.match(/vite build/g).length, 1);
+});
+
+test('ensurePage runs every command it is given, in order, and stops at the first that fails', async () => {
+  const dir = await appCopy();
+  try {
+    const log = path.join(dir, 'steps.log');
+    const step = (name, code = 0) => [process.execPath, ['-e', `require('fs').appendFileSync(${JSON.stringify(log)}, '${name}\\n'); process.exit(${code})`]];
+    const build = standInBuild(dir);
+    const [buildStep] = build.commands({});
+    const r = await ensurePage(dir, { commands: () => [step('install'), buildStep], stdio: 'ignore', log: () => {} });
+    assert.equal(r.ok, true);
+    assert.deepEqual(fs.readFileSync(log, 'utf8').split('\n').filter(Boolean), ['install']);
+    assert.equal(build.runs(), 1, 'the build runs once, after the install');
+
+    await commit(dir, 'web/src/main.jsx', 'console.log(3);\n');
+    const failed = await ensurePage(dir, { commands: () => [step('broken install', 1), buildStep], stdio: 'ignore', log: () => {} });
+    assert.equal(failed.ok, false);
+    assert.equal(build.runs(), 1, 'no build after a failed install');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

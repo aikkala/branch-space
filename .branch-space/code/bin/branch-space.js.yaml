@@ -16,7 +16,7 @@ symbols:
     description: Keeps the server running for as long as the command runs, starting it again on the same projects after an update or a switch of version.
     responsibilities: What git and npm print while updating or switching goes to the app log, where the page shows it once the app runs again.
     notes: If a customised version stops by itself right after being switched to, it goes back to the official version; a tried branch goes back to what ran before. When the newer version is already on disk ("Restart to use the new version", also when the copy's branch moved on after a merge), it builds the web page again first if its sources changed, running `npm install` too when package-lock.json did (see server/pageBuild.js).
-    fingerprint: af99dc42
+    fingerprint: 440b20f1
   startInBackground:
     description: "`--background`: starts this command again apart from the terminal (or scripts/self-host.sh, for npm run self-host), waits until Branch Space answers and says its address, or why it could not start."
     fingerprint: b4078cf7

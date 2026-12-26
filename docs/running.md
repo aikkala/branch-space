@@ -169,15 +169,16 @@ The server has no build step, so a restart runs new server code at once, but the
 when it is built again. Every build notes what it was built from in `dist/build-info.json` (the commit, and a
 fingerprint of the page's sources: `web/`, `vite.config.js`, `package.json`, `package-lock.json`).
 
-- Every way the app restarts builds the page when its sources changed: **Update app** (`scripts/install.sh` runs
-  `npm install`, which builds it), `npm run self-host` (builds on every restart), and **Restart to use the new
-  version**, when the newer version is already on disk (after `branch-space --update`, or when you run `branch-space`
-  from a checkout whose branch moved on, as Branch Space's own repository does after a merge). `npm install` runs
-  first when `package-lock.json` changed.
+- Every way the app restarts builds the page when its sources changed: **Update app** (`scripts/install.sh`),
+  `npm run self-host` (builds on every restart), and **Restart to use the new version**, when the newer version is
+  already on disk (after `branch-space --update`, or when you run `branch-space` from a checkout whose branch moved on,
+  as Branch Space's own repository does after a merge). Each builds the page exactly once: `npm install
+  --ignore-scripts` (so package.json's `prepare` doesn't build it too), then one `npx vite build`. The restart runs
+  `npm install` only when `package-lock.json` changed.
 - When the app starts (with `branch-space` or `npm run self-host`), it compares `dist/build-info.json` with the commit
   it runs. A page that is missing or built from other page sources is built again before it is served. If that fails,
   the page is served with a banner saying it is older than the app and the command that fixes it
-  (`npm install && npx vite build` in the app's folder). The app log (Settings → App → App log) says what happened
+  (`npm install --ignore-scripts && npx vite build` in the app's folder). The app log (Settings → App → App log) says what happened
   either way. A commit that changes only the server doesn't rebuild anything.
 - Pages already open, say on a phone or the home-screen app, keep the JavaScript they loaded. Each answer from the
   server names the page build it serves. When that isn't the open page's own, the page reloads by itself, or, while
