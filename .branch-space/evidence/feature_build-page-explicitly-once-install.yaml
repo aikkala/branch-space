@@ -1,0 +1,55 @@
+done:
+  - scripts/install.sh builds the page with an explicit `npx vite build`, and a failed build stops the script (also when npm's ignore-scripts is set)
+  - build() in scripts/self-host.sh builds the page exactly once (npm install --ignore-scripts, then one npx vite build)
+  - install.sh builds exactly once too, so both scripts behave alike
+  - Both scripts pass `bash -n`; self-host.sh is never run against the real instance on port 3001
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: install.sh installs with --ignore-scripts and then runs `npx vite build` itself, so a page that doesn't build stops it before the command is linked.
+    done: [1, 3]
+    files: [scripts/install.sh, server/installBuild.test.js]
+    evidence:
+      - { kind: test, what: install.sh builds once and stops on a failed build (npm/npx stood in for), test: server/installBuild.test.js, result: "passes; 2 of its install.sh tests fail on the old script" }
+      - kind: text
+        what: Real run of install.sh in a throwaway clone (temp npm prefix and HOME, release step skipped), page source broken
+        result: "install.sh exit=1, page built: no, command linked: no (vite's 'Transform failed' error shown). Unbroken: exit=0, page built, command linked."
+  - claim: install.sh no longer builds the page twice; `npm link` also ran package.json's "prepare" (a second build), so it gets --ignore-scripts too (the command link is still made).
+    done: [3]
+    files: [scripts/install.sh]
+    evidence:
+      - kind: table
+        what: Page builds counted in a real install.sh run (throwaway clone, vite.config.js noting each load)
+        table: |
+          script          | page builds
+          old install.sh  | 2 (npm install's prepare + npm link's prepare)
+          new install.sh  | 1 (npx vite build)
+      - { kind: test, what: npm install and npm link both get --ignore-scripts, one vite build, test: server/installBuild.test.js }
+  - claim: self-host.sh's build() runs `npm install --ignore-scripts` and then the one `npx vite build`, so each restart builds the page once and a broken page always fails the update.
+    done: [2]
+    files: [scripts/self-host.sh, server/installBuild.test.js]
+    evidence:
+      - { kind: test, what: build() installs without scripts, builds once, fails on a failed build, test: server/installBuild.test.js, result: "passes; the builds-once test fails on the old script" }
+      - kind: table
+        what: Page builds counted running only build() (never the server) in a throwaway clone with real npm and vite
+        table: |
+          script                | exit | page builds
+          old self-host build() | 0    | 2
+          new self-host build() | 0    | 1
+          new, page broken      | 1    | 1
+      - { kind: text, what: Dependencies with install scripts checked, result: "Only esbuild (its binary comes from @esbuild/<platform>; the postinstall only checks it) and fsevents (macOS-only, optional). A fresh copy installed with --ignore-scripts builds the page fine." }
+  - claim: Both scripts are valid bash.
+    done: [4]
+    files: [scripts/install.sh, scripts/self-host.sh]
+    evidence:
+      - { kind: command, what: bash -n on both scripts, command: "bash -n scripts/install.sh && bash -n scripts/self-host.sh && echo ok", expect: ok }
+  - claim: The existing install.sh tests stand in for npx too (they would otherwise run the real npx, which downloads vite), and expect the build between install and link.
+    done: [1, 3]
+    files: [server/startOnRelease.test.js, server/updateChoiceTerminal.test.js]
+    evidence:
+      - { kind: test, what: install.sh end-to-end tests, test: [server/startOnRelease.test.js, server/updateChoiceTerminal.test.js] }
+      - { kind: command, what: Full test suite, command: "npm test", result: "2877 pass, 0 fail (one earlier run had a load-related timeout in background.test.js, which doesn't run these scripts; it passed alone and on the rerun)" }
+  - claim: Code Space descriptions note the new test and how the scripts build.
+    done: [1, 2]
+    files: [.branch-space/code/server/installBuild.test.js.yaml, .branch-space/code/server/startOnRelease.test.js.yaml, .branch-space/code/scripts/self-host.sh.yaml, .branch-space/evidence/feature_build-page-explicitly-once-install.yaml]
+    evidence:
+      - { kind: file, what: The descriptions, file: .branch-space/code/server/installBuild.test.js.yaml }

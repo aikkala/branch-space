@@ -141,13 +141,16 @@ test('scripts/install.sh on a fresh download installs the newest release', async
     await s.publish('not released yet');
     const app = await s.download();
 
-    // Stand-in for npm: notes what it was asked and which version it was in.
+    // Stand-ins for npm and npx (which builds the page): note what they were asked and which version they were in.
     const bin = path.join(s.dir, 'bin');
     fs.mkdirSync(bin);
     const npmLog = path.join(s.dir, 'npm.log');
     fs.writeFileSync(path.join(bin, 'npm'), `#!/usr/bin/env bash
 if [ "$1" = prefix ]; then echo "${s.dir}"; exit 0; fi
 echo "$1 $(cat version.txt)" >> "${npmLog}"
+`, { mode: 0o755 });
+    fs.writeFileSync(path.join(bin, 'npx'), `#!/usr/bin/env bash
+echo "$1 $2 $(cat version.txt)" >> "${npmLog}"
 `, { mode: 0o755 });
     const env = { ...process.env, PATH: `${bin}:${process.env.PATH}`, BRANCH_SPACE_HOME: s.home };
     delete env.BRANCH_SPACE_STARTED_ON_RELEASE;
@@ -156,8 +159,8 @@ echo "$1 $(cat version.txt)" >> "${npmLog}"
     assert.match(run.stdout, /Starting from the latest release of Branch Space, v1\.0\./);
     assert.equal(s.version(app), '1.0');
     assert.equal(await s.branchOf(app), 'main');
-    // Installed once, in the release.
-    assert.deepEqual(fs.readFileSync(npmLog, 'utf8').trim().split('\n'), ['install 1.0', 'link 1.0']);
+    // Installed and built once, in the release.
+    assert.deepEqual(fs.readFileSync(npmLog, 'utf8').trim().split('\n'), ['install 1.0', 'vite build 1.0', 'link 1.0']);
 
     // Run again (as an update does, once installed): stays as it is.
     fs.mkdirSync(path.join(app, 'node_modules'));
