@@ -555,7 +555,7 @@ export function chatStandingSections({ branch, github = null, asking = null, wor
   const otherBranches = (branches ?? []).filter((n) => n && n !== branch);
   return [
     { name: 'asking', text: asking ? `(${askingNote(asking)})\n` : '', key: asking ? String(asking.question ?? '') : '', label: 'the question the work is paused on (still not answered: what the person writes here is not the answer)', gone: '(The work on this branch is no longer paused on a question.)\n' },
-    { name: 'working', text: workingNote(working), label: `whether Claude is working on this branch (${working ? 'it is' : 'it is not'})` },
+    { name: 'working', text: workingNote(working), label: `whether Claude is working on this branch: ${working ? 'it is' : 'it is not'}` },
     { name: 'runs', text: runs ? `(About the commands you ask to run: ${runs})\n` : '', label: 'where and how the commands you ask to run run', gone: '(The earlier notes about where and how your commands run no longer apply.)\n' },
     { name: 'projects', text: projects ? `(${projects})\n` : '', label: 'the other open projects', gone: '(No other project is open in Branch Space now: tasks and issues are for this project only.)\n' },
     { name: 'models', text: chatSuggestsModels(models) ? `(${taskModelHowTo(models)})\n` : '', label: 'the models a task may suggest', gone: '(You may no longer suggest a model or reasoning level for a task: leave those lines out.)\n' },
