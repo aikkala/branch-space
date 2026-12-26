@@ -44,7 +44,7 @@ import { projectTools } from './toolchains.js';
 import { chatGuardArgs, readFetchRule } from './chatGuard.js';
 import { branchSlug } from './branchFolder.js';
 import { chatContext, prepTimer, replyStats } from './chatStats.js';
-import { taskListTold, toldKey, toldSections, unchangedLine } from './chatTold.js';
+import { taskListTold, toldSections, unchangedLine } from './chatTold.js';
 
 // Claude may look at the project (and the web) while chatting, but never change anything. It may ask to run the
 // project's existing scripts, which the app runs only once the person approves (see chatRuns.js); Bash stays blocked.
@@ -79,6 +79,12 @@ export const THINKING = null;
  * (see Chats.replyByItself), so the person needn't ask how it went. Longer ones (servers, watchers) never do.
  */
 export const QUICK_JOB_MS = 60_000;
+
+/**
+ * Past this share of the model's context, a chat conversation is told everything in full again with each message
+ * (see chatTold.js): Claude Code may soon compact it, which would summarise away what "unchanged" points back to.
+ */
+export const TOLD_UNTIL = 0.6;
 
 /** How a request to stop, close or take a job off the queue (```job) may end up, each told to Claude once. */
 const ACTION_TOLD = ['done', 'failed', 'skipped', 'unclear'];
@@ -1290,6 +1296,8 @@ export class Chats extends EventEmitter {
     this.asking = asking;
     this.github = github;
     this.file = path.join(dataDir, 'chats.json');
+    // folder -> the removal of a chat's own copy after a reply, still going on (see putAwayFolder).
+    this.puttingAway = new Map();
     this.tasksFile = path.join(dataDir, 'tasks.json'); // where Tasks saves the list: chat Claude may read it (see taskListNote)
     this.archiveFile = path.join(dataDir, 'chat-archive.json');
     this.chats = new Map(); // branch -> state
@@ -1535,7 +1543,7 @@ export class Chats extends EventEmitter {
 
   /** What the browser gets for one branch (the Claude session id stays on the server). */
   viewOf(branch) {
-    const { sessionId, folder, buildUnavailable, defaultBranch, sideSessionId, sideFolder, account, ...rest } = this.chats.get(branch) ?? emptyChat(branch);
+    const { sessionId, folder, buildUnavailable, defaultBranch, sideSessionId, sideFolder, account, told, ...rest } = this.chats.get(branch) ?? emptyChat(branch);
     // (A command shows whether it is on the "always allowed" list now, so the page can offer to ask again.)
     // (A request to stop, close or take a job off the queue, still waiting for the person, shows how that job stands now.)
     // (A run's files that are gone since show as removed, see madeNow.)
@@ -1945,6 +1953,8 @@ export class Chats extends EventEmitter {
    * chat's own copy (removed again after the reply) }.
    */
   async prepareFolder(branch, folder, sha) {
+    // (The copy of an earlier reply may still be being put away: wait for that first.)
+    await this.puttingAway.get(folder);
     const head = fs.existsSync(folder) ? (await folderHead(folder))?.sha ?? null : null;
     let kept = null;
     if (realPath(folder) === realPath(this.repo.path)) kept = 'project';
@@ -1981,6 +1991,18 @@ export class Chats extends EventEmitter {
     }
     if (seen && prepared.head && seen !== prepared.head) return { note: folderNews({ branch, seen, head: prepared.head, ...(await between(seen, prepared.head)) }), readsProject: null };
     return { note: '', readsProject: null };
+  }
+
+  /**
+   * Remove the chat's own copy `folder` after a reply (see removeFolder), noted so a next message waits for it before
+   * making the copy again (see prepareFolder). Never rejects.
+   */
+  putAwayFolder(folder) {
+    const done = this.removeFolder(folder).catch(() => {}).finally(() => {
+      if (this.puttingAway.get(folder) === done) this.puttingAway.delete(folder);
+    });
+    this.puttingAway.set(folder, done);
+    return done;
   }
 
   /** A checkout of `sha` in `folder`, made afresh (a folder left over from earlier is replaced). */
@@ -2079,8 +2101,35 @@ export class Chats extends EventEmitter {
     // Each of this chat's jobs: its command, how it stands and the end of its output as of now (Claude hears of them
     // with a message, or in a reply by itself after quick ones, see replyByItself).
     // …and the shared Console's tabs (every chat sees them), each with its runs and the version each ran on.
-    const jobs = await part('jobs', this.jobsFor(branch));
-    const consoleTabs = await part('console', this.consoleTabsFor());
+    const mainFolder = defaultBranch && branch === defaultBranch && !this.runFolderOpt ? this.repo.path : null;
+    // What Claude was told earlier in this conversation (see chatTold.js): the parts that repeat from message to message
+    // are sent again only when they changed. Not after Claude Code compacted it, nor when it may be about to (a long
+    // conversation), since what was told may then be summarised away.
+    const toldBefore = chat.told?.session && !(chat.context?.limit && chat.context.tokens / chat.context.limit > TOLD_UNTIL) ? chat.told : null;
+    // These don't depend on each other, so they are read at the same time (see prepMs in the reply's stats):
+    // each of this chat's jobs (its command, how it stands and the end of its output as of now; Claude hears of them
+    // with a message, or in a reply by itself after quick ones, see replyByItself), the shared Console's tabs (every chat
+    // sees them, each with its runs and the version each ran on), the project's other branches (a command can run on
+    // them, see runBranchOf), the Claude job that builds or built the branch (how it stands and the end of its log, see
+    // jobLogNote.js), the computer's resources, which branch the project folder is on right now (it may not be the one
+    // this chat is about, see folderNote), the question the work may be paused on (the person talks it over here), the
+    // project's GitHub issues and PRs for this message (Claude can't open private ones itself), whether the project is
+    // on GitHub (Claude may draft issues for its code only then), whether Claude's work on the branch still goes on (so
+    // a command can wait for its end), the copy the commands will run in, and which Claude session to continue.
+    const [jobs, consoleTabs, branchList, buildJob, machine, here, asking, gh, github, working, planned, build] = await Promise.all([
+      part('jobs', this.jobsFor(branch)),
+      part('console', this.consoleTabsFor()),
+      part('branches', Promise.resolve(this.repo.branches?.()).catch(() => null)),
+      part('buildJob', this.buildJobContext(branch, defaultBranch)),
+      part('resources', this.resourcesNote()),
+      part('folderHead', mainFolder ? folderHead(mainFolder) : null),
+      part('asking', Promise.resolve().then(() => this.asking(branch)).catch(() => null)),
+      part('issues', this.issueTurn(text, toldBefore?.github ?? null)),
+      part('github', Promise.resolve().then(() => this.github()).catch(() => null)),
+      part('working', this.isWorking(branch)),
+      part('runFolder', mainFolder ? null : this.plannedRunFolder(branch).catch(() => null)),
+      part('buildSession', Promise.resolve().then(() => this.buildSession(branch)).catch(() => null)),
+    ]);
     const consoleRuns = consoleTabs.flatMap((t) => t.runs);
     // (…and the project's queue: what from it runs and what waits, in order.)
     // (…and the files it had made, by the numbers it can ask for a change with.)
@@ -2088,43 +2137,22 @@ export class Chats extends EventEmitter {
     // (…and what came of the jobs it asked to stop, close or take off the queue: done, declined, or naming no one job.)
     const cutShortTold = chat.messages.filter((m) => m.cutShort && !m.cutShortTold);
     const acted = jobActionReport(chat.messages.filter((m) => m.role === 'job-action' && !m.reported && ACTION_TOLD.includes(m.status)));
-    // (…and the project's other branches, which a command can run on, see runBranchOf.)
-    const branchNames = ((await part('branches', this.repo.branches?.().catch(() => null))) ?? []).slice().sort((a, b) => (b.time ?? 0) - (a.time ?? 0)).map((b) => b.name);
-    // (…and the Claude job that builds or built the branch: how it stands and the end of its log, see jobLogNote.js.)
-    const buildJob = await part('buildJob', this.buildJobContext(branch, defaultBranch));
-    const running = cutShortNote(cutShortTold) + (acted ? `(About the jobs you asked to stop, close, remove or take off the queue: ${acted})\n` : '') + (buildJob?.note ?? '') + jobsNote(jobs) + consoleNote(consoleTabs) + this.queueNote() + files.note + otherBranchesNote(branchNames, branch) + (await part('resources', this.resourcesNote()));
+    const branchNames = (branchList ?? []).slice().sort((a, b) => (b.time ?? 0) - (a.time ?? 0)).map((b) => b.name);
+    const running = cutShortNote(cutShortTold) + (acted ? `(About the jobs you asked to stop, close, remove or take off the queue: ${acted})\n` : '') + (buildJob?.note ?? '') + jobsNote(jobs) + consoleNote(consoleTabs) + this.queueNote() + files.note + machine;
     // ("Job 2" in a job block Claude writes now means the second job it was told about here.)
     this.toldJobs.set(branch, jobs.map((j) => j.id));
     const readsJobs = jobs.length > 0 || consoleRuns.length > 0 || asks.length > 0;
-    const mainFolder = defaultBranch && branch === defaultBranch && !this.runFolderOpt ? this.repo.path : null;
-    // (Which branch that folder is on right now: it may not be the one this chat is about, see folderNote.)
-    const runWhere = runPlace(branch, defaultBranch, mainFolder, { here: mainFolder ? await part('folderHead', folderHead(mainFolder)) : null, sha });
-    // The work on the branch may be paused on a question Claude asked: the person talks it over here.
-    let asking = null;
-    try {
-      asking = (await part('asking', this.asking(branch))) ?? null;
-    } catch {
-      /* treat as not asking */
-    }
-    // What Claude is told about the project's GitHub issues and PRs with this message (it can't open private ones itself).
-    const issues = await part('issues', this.issueNote(text));
-    // Whether Claude may draft issues for the project's own code (only when the project is on GitHub).
-    let github = null;
-    try {
-      github = (await part('github', this.github())) ?? null;
-    } catch {
-      /* treat as not on GitHub */
-    }
+    // (Where the commands run, for the system prompt, which stays the same; which branch that folder is on now is told
+    // with the message, see chatStandingSections.)
+    const runWhere = runPlace(branch, defaultBranch, mainFolder);
+    const hereNote = mainFolder ? folderNote(here, branch, sha) : '';
     // The other open projects Claude may put a task on, when the person says it is for one (and they can be reached),
     // or draft an issue for (the "New issue" window then opens with that project chosen).
     const issueOthers = this.openOthers().map((p) => p.name);
     const others = this.addTask && this.sendTask ? issueOthers : [];
-    // Whether Claude's work on the branch is still going on (paused on a question), so a command can wait for its end.
-    const working = await part('working', this.isWorking(branch));
     // How the project's code runs (uv, a conda environment, …), as for tasks: so the commands Claude asks to run use it.
     const env = this.projectEnv();
     // (And its other toolchains, npm, Cargo, Go, CMake, found in the folder its commands run in, see toolchains.js.)
-    const planned = mainFolder ? null : await part('runFolder', this.plannedRunFolder(branch).catch(() => null));
     // (A copy not made yet goes by the project folder.)
     const found = projectTools(mainFolder ?? planned);
     const tools = found.length ? found : projectTools(this.repo?.path);
@@ -2144,13 +2172,7 @@ export class Chats extends EventEmitter {
     // (Every file attached in the chat, this message's too, goes along with a task added from it: Claude is told which.)
     const chatFiles = this.chatAttachments(branch, attachments).map((a) => a.name);
 
-    // Which Claude session to continue, if any: this chat's own, else the one that built the branch.
-    let build = null;
-    try {
-      build = await part('buildSession', this.buildSession(branch));
-    } catch {
-      /* treat as unknown */
-    }
+    // Which Claude session to continue, if any: this chat's own, else the one that built the branch (`build`, above).
     // (The commit the folder Claude read in was at in its last reply, see folderNewsFor.)
     const seen = chat.seenSha ?? null;
     const plan = [];
@@ -2221,7 +2243,8 @@ export class Chats extends EventEmitter {
         '--output-format', 'stream-json',
         '--verbose',
         '--disallowedTools', BLOCKED_TOOLS,
-        '--append-system-prompt', chatSystemPrompt({ branch, defaultBranch, asking, runWhere, github, others, issueOthers, working, env, tools, code, vars, models: this.taskModels(), jobLog: !!buildJob, missing, sites: this.webSites }),
+        // (The same in every turn of the conversation, so its prompt cache holds: see chatSystemPrompt.)
+        '--append-system-prompt', chatSystemPrompt({ branch, defaultBranch, runWhere, github, sites: this.webSites }),
       ];
       // (What it may read and open: its folders above and the project folder, and the allowed sites; see chatGuard.js.)
       args.push(...chatGuardArgs(args, { cwd: step.folder, project: this.repo?.path ?? null, files: [this.tasksFile], sites: this.webSites }));
@@ -2235,18 +2258,28 @@ export class Chats extends EventEmitter {
       // (A conversation told afresh has the side chat in its history already.)
       // (The builder's session never saw the handoff note; a conversation told afresh has it in its history.)
       const handoff = step.fork ? earlier.filter((m) => m.role === 'handoff') : [];
-      const input = turnPrompt({ text: auto ? byItselfText(auto) : text, branch, fromBuild: !!step.fork, continuesBuild, build: step.resume ? null : build, history: step.history ?? [], attached, asking, runWhere, ran, github, others, issueOthers, sideTalk: step.resume ? sideTalk : [], handoff, working, taskList: this.taskList(), tasksFile: this.tasksFile, env, code, vars, issues, running, models: this.taskModels(), folderNews: aboutFolder, chatFiles, tools, asked, missing });
+      // What repeats from message to message goes in full only when this conversation hasn't been told it yet (a new or
+      // forked session, the history told afresh) or it changed; otherwise one line says it is unchanged (see chatTold.js).
+      const told = step.resume && !step.fork && toldBefore?.session === step.resume ? toldBefore : null;
+      const tasks = taskListTurn(this.taskList(), { tasksFile: this.tasksFile, before: told?.tasks ?? null });
+      const sections = toldSections(chatStandingSections({ branch, github, asking, working, here: hereNote, env, tools, missing, vars, code, others, issueOthers, models: this.taskModels(), jobLog: !!buildJob, branches: branchNames }), told?.keys ?? null);
+      const unchanged = [...(tasks.same ? ['the task list'] : []), ...sections.unchanged];
+      const standing = sections.parts.join('') + unchangedLine(unchanged);
+      const nowTold = { session: null, keys: sections.keys, tasks: tasks.keys, github: gh.told };
+      const input = turnPrompt({ text: auto ? byItselfText(auto) : text, branch, fromBuild: !!step.fork, continuesBuild, build: step.resume ? null : build, history: step.history ?? [], attached, asking, runWhere: runPlace(branch, defaultBranch, mainFolder, { here, sha }), ran, github, sideTalk: step.resume ? sideTalk : [], handoff, taskNote: tasks.text, standing, issues: told ? gh.note : gh.full, running, folderNews: aboutFolder, chatFiles, asked });
       this.run(branch, args, step.folder, input, {
         resumed: step.resume,
         account,
         times: { at, prepMs: { ...prepMs } },
         onDone: async (outcome) => {
-          // (Only the chat's own copy goes; one a job or command uses, or with changes of its own, stays.)
-          if (prepared.own && !this.folderInUse(step.folder)) await this.removeFolder(step.folder).catch(() => {});
-          if (!this.chats.has(branch)) return; // forgotten meanwhile
+          // (Only the chat's own copy goes; one a job or command uses, or with changes of its own, stays. After a reply,
+          // only once it is shown.)
+          const putAway = () => (prepared.own && !this.folderInUse(step.folder) ? this.putAwayFolder(step.folder) : null);
+          if (!outcome.ok) await putAway();
+          if (!this.chats.has(branch)) return putAway(); // forgotten meanwhile
           if (outcome.ok) {
             const { replyText, added, commands } = await this.replyParts(branch, outcome.text, { github, issueOthers, fromAutoReply: !!auto });
-            if (!this.chats.has(branch)) return; // forgotten meanwhile
+            if (!this.chats.has(branch)) return putAway(); // forgotten meanwhile
             // The side chat has now been handed over: it was given to this conversation (or is in its history).
             const sideOver = this.get(branch).sideFolder;
             if (sideOver) fs.rmSync(sideOver, { recursive: true, force: true });
@@ -2263,6 +2296,8 @@ export class Chats extends EventEmitter {
               account: outcome.account ?? null,
               // (How much of the conversation Claude re-reads with each reply, shown by the message box: always the latest.)
               context: chatContext(outcome.stats) ?? this.get(branch).context ?? null,
+              // (What this conversation has been told now; forgotten once Claude Code compacted it, see chatTold.js.)
+              told: outcome.stats?.compacted || !outcome.sessionId ? null : { ...nowTold, session: outcome.sessionId },
               fromBuild: step.fork ? true : step.resume ? this.get(branch).fromBuild : false,
               messages: [
                 ...this.get(branch).messages.map((m) => (m.duringBuild && !m.handedOver ? { ...m, handedOver: true } : m)),
@@ -2272,6 +2307,7 @@ export class Chats extends EventEmitter {
               ],
             });
             this.save();
+            await putAway();
             this.checkLater();
             this.nameNew(branch);
             // (New commands are looked at; commands that ended while Claude replied are given to it now.)
@@ -4574,11 +4610,23 @@ export class Chats extends EventEmitter {
    * '' when that isn't set up or can't be found out, so the chat works as before.
    */
   async issueNote(text) {
-    if (!this.issuesOpt) return '';
+    return (await this.issueTurn(text)).full;
+  }
+
+  /**
+   * issueNote for one turn of the conversation (`told`: the keys of the open lists told earlier in it, see
+   * chatIssueNote in github.js): { note: with lists told before left out, full: with every list, told: the keys now }.
+   * An `issues` option that gives plain text is taken as both.
+   */
+  async issueTurn(text, told = null) {
+    const none = { note: '', full: '', told: {} };
+    if (!this.issuesOpt) return none;
     try {
-      return String((await this.issuesOpt(String(text ?? ''))) ?? '');
+      const got = await this.issuesOpt(String(text ?? ''), told);
+      if (got && typeof got === 'object') return { note: String(got.note ?? ''), full: String(got.full ?? got.note ?? ''), told: got.told ?? {} };
+      return { note: String(got ?? ''), full: String(got ?? ''), told: {} };
     } catch {
-      return '';
+      return none;
     }
   }
 

@@ -252,7 +252,9 @@ test('a task-remove block gives a card; the task is removed only when the person
     fs.writeFileSync(path.join(t.dir, 'reply.json'), JSON.stringify('Fine.'));
     await t.ask('Thanks');
     const sent = fs.readFileSync(path.join(t.dir, 'runs.log'), 'utf8');
-    assert.equal(sent.split('Task 2: "Dark mode"').length - 1, 2, 'on the list at the first message and again at the second');
+    assert.equal(sent.split('Task 2: "Dark mode"').length - 1, 1, 'on the list at the first message');
+    // (Put back exactly as it was, so the list is the one Claude was told then: one line says so, see taskListTurn.)
+    assert.match(sent.split('=== run').at(-1), /Unchanged since an earlier message in this conversation[^)]*the task list/, 'the second says the list is as it was');
   } finally {
     t.done();
   }

@@ -8,7 +8,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { git } from './git.js';
 import { Repo } from './repo.js';
-import { Chats, chatSystemPrompt, turnPrompt } from './chat.js';
+import { Chats, chatStandingSections, chatSystemPrompt, turnPrompt } from './chat.js';
 import { runHowTo } from './chatRuns.js';
 import { missingDeps, missingDepsLines, missingDepsNote, missingDepsPrep } from './missingDeps.js';
 import { poetryEnvName } from './projectEnv.js';
@@ -271,8 +271,10 @@ test('the chat\'s Claude is told which packages aren\'t installed and the instal
   assert.match(note, /never installs anything there/);
   assert.ok(runHowTo({ missing: note }).includes(note));
   assert.ok(!runHowTo({}).includes('dependencies aren\'t installed'));
-  assert.ok(chatSystemPrompt({ branch: 'main', defaultBranch: 'main', missing: note }).includes(note), 'in the chat\'s standing instructions');
-  assert.ok(turnPrompt({ text: 'hi', branch: 'main', fromBuild: true, missing: note }).includes(note), 'and when a builder\'s session carries on as the chat');
+  const told = chatStandingSections({ branch: 'main', missing: note }).map((s) => s.text).join('');
+  assert.ok(told.includes(note), 'told with the message (it changes once installed)');
+  assert.ok(!chatSystemPrompt({ branch: 'main', defaultBranch: 'main', missing: note }).includes(note), 'not in the system prompt, which stays the same');
+  assert.ok(turnPrompt({ text: 'hi', branch: 'main', fromBuild: true, standing: told }).includes(note), 'and when a builder\'s session carries on as the chat');
 });
 
 test('a main-line chat command in a project folder without node_modules starts with the line; the folder stays as it is', async () => {

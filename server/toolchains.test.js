@@ -9,7 +9,7 @@ import path from 'node:path';
 import { projectTools, toolLabel } from './toolchains.js';
 import { chatEnvNote, envHow, envPrompt, envState } from './projectEnv.js';
 import { runHowTo } from './chatRuns.js';
-import { chatSystemPrompt, turnPrompt } from './chat.js';
+import { chatStandingSections, chatSystemPrompt, turnPrompt } from './chat.js';
 import { systemPrompt } from './jobs.js';
 import { newPackages } from '../web/src/newPackages.js';
 import { toolsWords } from '../web/src/environment.js';
@@ -144,8 +144,10 @@ test('the chat and files made for the person hear the commands too, and the chat
   assert.match(both, /into an environment the person uses themselves or globally \(no `pip install`, `conda install`, `yarn global add`/);
 
   assert.match(runHowTo({ tools }), /yarn run test/);
-  assert.match(chatSystemPrompt({ branch: 'main', defaultBranch: 'main', tools }), /yarn run test/);
-  assert.match(turnPrompt({ text: 'hi', branch: 'x', continuesBuild: true, tools }), /yarn run test/);
+  const told = chatStandingSections({ branch: 'main', tools }).map((s) => s.text).join('');
+  assert.match(told, /yarn run test/);
+  assert.doesNotMatch(chatSystemPrompt({ branch: 'main', defaultBranch: 'main', tools }), /yarn run/);
+  assert.match(turnPrompt({ text: 'hi', branch: 'x', continuesBuild: true, standing: told }), /yarn run test/);
   assert.doesNotMatch(runHowTo(), /yarn run/);
 });
 

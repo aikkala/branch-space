@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { git } from './git.js';
 import { Repo } from './repo.js';
-import { Chats, chatSystemPrompt, turnPrompt } from './chat.js';
+import { Chats, chatStandingSections, turnPrompt } from './chat.js';
 import { Jobs, systemPrompt } from './jobs.js';
 import { jobsNote } from './chatJobs.js';
 import { consoleNote } from './consoleTabs.js';
@@ -204,8 +204,8 @@ test('secret values never appear in what Claude is told: tasks, chats, files it 
   const task = systemPrompt({ kind: 'task', branch: 'feature/x', base: 'main', worktree: '/nowhere' }, { vars });
   assert.match(task, /WANDB_API_KEY` \(secret/);
   assert.ok(!task.includes(SECRET));
-  const chat = chatSystemPrompt({ branch: 'main', defaultBranch: 'main', vars: note });
-  const turn = turnPrompt({ text: 'hi', branch: 'main', fromBuild: true, vars: note });
+  const chat = chatStandingSections({ branch: 'main', vars: note }).map((s) => s.text).join('');
+  const turn = turnPrompt({ text: 'hi', branch: 'main', fromBuild: true, standing: chat });
   for (const p of [chat, turn]) {
     assert.match(p, /WANDB_API_KEY/);
     assert.ok(!p.includes(SECRET));
