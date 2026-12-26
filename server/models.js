@@ -69,6 +69,11 @@ function writeFile(stateDir, data) {
   fs.writeFileSync(path.join(stateDir, FILE), JSON.stringify(data, null, 2));
 }
 
+/** Whether models.json exists in the state folder: false on a fresh install (or after `--uninstall`). Reading never creates it. */
+export function modelsFileExists(stateDir = STATE_DIR) {
+  return fs.existsSync(path.join(stateDir, FILE));
+}
+
 /** The saved choices, every kind of work present ('' where nothing was chosen). */
 export function readModelChoices(stateDir = STATE_DIR) {
   return cleanModelChoices(readFile(stateDir));

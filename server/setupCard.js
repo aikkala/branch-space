@@ -1,5 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { modelsFileExists, saveModelChoices } from './models.js';
+import { STATE_DIR } from './projects.js';
 
 // The "Set up this project" card on a project's page: shown once, the first time a project is opened in Branch
 // Space, until the person dismisses it ("Looks good", ×, or "Open Settings"). Kept per project in its data folder
@@ -9,6 +11,13 @@ import path from 'node:path';
 // or the Console), or Branch Space branches in its main line) counts as set up: the first time it is asked about, that is written down, so the answer stays
 // the same afterwards. A new project's "not set up yet" is written down too, so adding a first task before answering
 // the card doesn't make it vanish.
+//
+// A fresh install counts too: while the app's global model settings file (models.json in its home folder, see
+// models.js) doesn't exist, the install is not set up, and every project shows the card, whatever its history (the
+// commits of an earlier install are still in the repo after `--uninstall`, but the settings are back to defaults).
+// Nothing writes models.json just from reading, so it appears when the card is answered (dismiss() confirms the
+// settings by writing it) or the person saves a model choice. A fresh install writes nothing in the project's
+// setup.json; once models.json is there, the rules above apply again and a project with history stays hidden.
 
 export const SETUP_FILE = 'setup.json';
 
@@ -52,15 +61,20 @@ export async function mainLineHasBranchSpaceWork(repo, main) {
  * hasHistory); it is only asked the first time, and its answer is kept.
  */
 export class SetupCard {
-  constructor(dataDir, { history = async () => false, now = () => Date.now() } = {}) {
+  constructor(dataDir, { history = async () => false, now = () => Date.now(), stateDir = STATE_DIR } = {}) {
     this.dataDir = dataDir;
+    this.stateDir = stateDir;
     this.history = history;
     this.now = now;
     this.asking = null;
   }
 
-  /** Whether the card shows: true until it is dismissed; false for a project in use before the card existed. */
+  /**
+   * Whether the card shows: true until it is dismissed; false for a project in use before the card existed, unless
+   * this is a fresh install (no models.json yet), where it shows for any project until answered once.
+   */
   async show() {
+    if (!modelsFileExists(this.stateDir)) return true;
     const kept = readSetup(this.dataDir);
     if (kept) return !kept.done;
     // (Two requests at once ask the project's history once.)
@@ -80,8 +94,10 @@ export class SetupCard {
     return !setup.done;
   }
 
-  /** The person answered the card ("Looks good", × or "Open Settings"): it doesn't come back for this project. */
+  /** The person answered the card ("Looks good", × or "Open Settings"): it doesn't come back for this project, and the install counts as set up. */
   dismiss() {
+    // Confirms the global settings (writes models.json if it isn't there), so the install counts as set up.
+    saveModelChoices(this.stateDir, {});
     writeSetup(this.dataDir, { done: true, why: 'dismissed', at: this.now() });
     return false;
   }
