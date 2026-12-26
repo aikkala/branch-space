@@ -109,13 +109,12 @@ test('while the queue is paused, the card says once when the job would run, for 
 test('what the buttons do, under them: where the job goes, "Start now" against a new slot, Skip and exactly what "Always allow" allows', () => {
   assert.match(startNowWords(), /outside the slots: nothing can be lined up behind it/);
   assert.match(startNowWords(true), /while the queue stays paused: it jumps ahead, and the jobs waiting in the slots keep waiting/);
-  const cmd = choiceWords({ canAlways: true });
-  assert.deepEqual(cmd, ['“Skip” doesn\'t run it; Claude hears that you skipped it. Writing a new message instead also leaves it unrun, but you can still run it after all.', '“Always allow this command” runs it now, and from then on runs exactly this command without asking you whenever Claude asks for it again, in any chat of this project. Other commands and jobs still ask.']);
-  assert.deepEqual(choiceWords({ mismatched: true, canAlways: true }), ['“Cancel” doesn\'t run it. Writing a new message instead also leaves it unrun, but you can still run it after all.']);
-  const job = choiceWords({ asJob: true, several: true, slotLine: 'Slot 3 is free, so it starts right away.', canAlways: true, alwaysSlot: 3 });
-  assert.equal(job[0], 'Slot 3 is free, so it starts right away.');
-  assert.match(job[1], /^“Start now” runs it right away, outside the slots/);
-  assert.match(job[3], /^“Always allow this job” adds it to slot 3 now, and from then on queues exactly this command without asking you/);
+  // Under the buttons only what is true now; what the buttons do is in their hover texts.
+  assert.deepEqual(choiceWords({ canAlways: true }), []);
+  assert.deepEqual(choiceWords({ mismatched: true, canAlways: true }), []);
+  assert.deepEqual(choiceWords({ asJob: true, several: true, slotLine: 'Slot 3 is free, so it starts right away.', canAlways: true, alwaysSlot: 3 }), ['Slot 3 is free, so it starts right away.']);
+  assert.deepEqual(choiceWords({ asJob: true, emptyQueue: true }), ['Nothing runs or waits in the queue, so it starts right away.']);
+  assert.deepEqual(choiceWords({ asJob: true, newSlot: 2 }), []);
   // The button's own label and hover text say exactly what it allows from now on, and what it doesn't.
   assert.equal(alwaysWords({ asJob: true }).label, 'Always allow this job');
   assert.equal(alwaysWords().label, 'Always allow this command');
@@ -123,12 +122,6 @@ test('what the buttons do, under them: where the job goes, "Start now" against a
   assert.match(title, /^Adds it to a new slot 4 now\. From then on, exactly this command \(as written above\) is added to the queue without asking you whenever Claude asks for it again, in any chat of this project; other commands and jobs still ask\./);
   assert.match(title, /Later runs go into the slot Claude suggests, else the least busy one\./);
   assert.match(alwaysWords().title, /^Runs it now\. .*It still asks when it would run on another branch than the chat's, with variables of its own, or once it is no longer a plain run of a script the project has\. “Ask me next time”/);
-  // Paused: the paused notice says what "Start now" does, so it isn't said twice.
-  assert.ok(!choiceWords({ asJob: true, several: true, paused: true, slotLine: 'x' }).some((w) => /Start now/.test(w)));
-  // One busy slot, with "+ New slot".
-  const one = choiceWords({ asJob: true, newSlot: 2 });
-  assert.match(one[0], /“Add to queue” waits until the jobs before it in the queue have ended; “Start now” runs it right away/);
-  assert.equal(one[1], '“+ New slot” adds a slot 2 just for now: it starts right away, and later jobs can wait behind it.');
 });
 
 test('the computer\'s numbers on a job\'s card are one short line', () => {

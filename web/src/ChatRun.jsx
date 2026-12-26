@@ -3,9 +3,9 @@ import { createPortal } from 'react-dom';
 import { Modal } from './Dialogs.jsx';
 import { TypeNote } from './ConsoleType.jsx';
 import { api, apiUrl } from './api.js';
-import { AFTER_ALL_TITLE, alwaysWords, askedWhy, choiceWords, codeWarning, droppedCard, earlierNote, folderWarning, jobCard, laterCard, numbered, outputLines, runCard, runOnLine, runWhere, switchChoice, switchedNote } from './chatRun.js';
+import { AFTER_ALL_TITLE, alwaysWords, askedWhy, choiceWords, codeWarning, droppedCard, earlierNote, folderWarning, jobCard, laterCard, numbered, outputLines, runCard, runOnLine, runWhere, skipTitle, switchChoice, switchedNote } from './chatRun.js';
 import { movedWords, rerunChoices } from './consoleTabs.js';
-import { addWords, busySlotLine, newSlotNumber, newSlotShort, newSlotWords, pausedJobWords, pickedSlot, queueEmpty, slotLines, slotPickWords, startNowTitle, startNowWords } from './runQueue.js';
+import { addWords, busySlotLine, newSlotNumber, newSlotShort, newSlotWords, pausedJobWords, pickedSlot, queueEmpty, slotLines, slotPickWords, startNowTitle } from './runQueue.js';
 import { MoveSlot, QueuePausedNotice, SlotChoice, useQueuePaused } from './Slots.jsx';
 import { UnsavedChanges } from './UnsavedChanges.jsx';
 import { RepairedNote } from './RepairedNote.jsx';
@@ -304,20 +304,18 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
                 {busy === 'approve-always-queue' ? 'Adding…' : always.label}
               </button>
             )}
-            <button className="msg-build run-skip" onClick={() => act('skip')} disabled={!!busy} title={mismatched ? "Don't run it" : "Don't run it. Claude hears that you skipped it with your next message."}>
+            <button className="msg-build run-skip" onClick={() => act('skip')} disabled={!!busy} title={skipTitle(mismatched)}>
               {mismatched ? 'Cancel' : 'Skip'}
             </button>
           </span>
         </div>
       )}
-      {/* What the buttons do, in plain words: where the job goes (or "Start now" instead), Skip and "Always allow". */}
-      {asking && !editing && (
-        <p className="run-choice-hint small">
-          {choiceWords({ asJob, several, paused, emptyQueue, newSlot, mismatched, canAlways: !!m.canAlways,
-                         slotLine: asJob && several ? (chosen === 'new' ? newSlotShort(next, paused) : slotPickWords(jobs, chosen, paused)) : '',
-                         alwaysSlot: asJob && several ? alwaysSlot : null, next }).map((w, i) => <span key={i}>{w} </span>)}
-        </p>
-      )}
+      {/* Only what is true now (the slot picked, an empty queue); what each button does is in its hover text. */}
+      {asking && !editing && (() => {
+        const words = choiceWords({ asJob, several, paused, emptyQueue,
+                                    slotLine: asJob && several ? (chosen === 'new' ? newSlotShort(next, paused) : slotPickWords(jobs, chosen, paused)) : '' });
+        return words.length > 0 && <p className="run-choice-hint small">{words.join(' ')}</p>;
+      })()}
       {asking && !editing && switching && <span className="muted small">{switching.hint}</span>}
       {m.status === 'approved' && (
         <div className="msg-task-buttons">
