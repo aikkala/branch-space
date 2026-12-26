@@ -1,0 +1,1 @@
+description: "Measures chat replies end to end with the real claude CLI: a throwaway clone of a project, the app's own chat code, a short and a long list of messages, and for each reply its timings, tokens, context size, turn-message size and whether the system prompt changed. Uses the person's Claude usage, so it is run by hand."

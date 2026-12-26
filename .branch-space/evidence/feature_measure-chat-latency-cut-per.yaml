@@ -1,0 +1,73 @@
+done:
+  - Each chat reply records, on disk with the chat, the time to spawn (with the preparation by part), to the first stream event, to the first text and in total, plus the result's input, cache-read, cache-write and output tokens, duration and cost
+  - The chat shows those numbers only under a closed "Details" toggle on each reply, small, explained in hover text
+  - Measured on a short and a long chat before and after, and used to decide what matters
+  - The chat's system prompt is identical across the turns of a chat; what changes goes in the turn message
+  - The task list, issues/PRs and branch list are sent in full the first time and when changed, else as one "unchanged" line; full again when the session is told afresh; empty boilerplate is one line
+  - Preparation before spawn is measured and cheaply improved; whether a long-lived Claude process is worth it is reported
+  - The chat shows its context size (input + cache-read + cache-write of the latest reply) against the model's limit, hidden until the first reply, in a warning colour with "Start a new chat" past 65%
+  - Tests for the stable system prompt, the told-once task list and the context-size calculation; Code Space descriptions updated; CLAUDE.md checks and the chat screens of the phone tour run
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: Every chat reply keeps its timings (from the person's message to Claude starting, its first event, first text and end, with the preparation by part) and the result event's tokens, duration, cost, model and context size, saved with the reply in chats.json.
+    done: [1]
+    files: [server/chatStats.js, server/chat.js, server/models.js]
+    evidence:
+      - { kind: test, what: Reply stats, context size and limit from a sample result event, test: server/chatLatency.test.js }
+      - { kind: command, what: The stats and context tests pass, command: "node --test --test-name-pattern='context size|context limit|stats' server/chatLatency.test.js", expect: "fail 0" }
+  - claim: Each reply has a closed "Details" toggle with those numbers, and the chat shows "Context 84k / 1M" by the message box, hidden before the first reply, in a new warning colour (--c-context-warn, every theme) with a "Start a new chat" link past 65% that does what New chat does.
+    done: [2, 7]
+    files: [web/src/chatStats.js, web/src/ChatPanel.jsx, web/src/styles.css, server/clearerChatConsole.test.js]
+    evidence:
+      - { kind: test, what: Indicator text, 65% threshold, Details rows, test: server/chatLatency.test.js }
+      - { kind: picture, what: Phone chat with the closed Details toggle and the warning indicator, file: tour/chat-360x740.png }
+      - { kind: picture, what: Phone chat with a reply's Details open, file: tour/chat-reply-details-390x844.png }
+      - { kind: picture, what: Desktop chat with Details open and the indicator beside the send keys, file: tour-desktop/chat-reply-details-1280x800.png }
+  - claim: scripts/chat-latency.mjs measures a short (3 turns) and a long (8 turns) chat with the real claude CLI and the app's own chat code in a throwaway clone; before and after numbers are below (Opus 5.5, medium effort, the person's chat setting).
+    done: [3, 6]
+    files: [scripts/chat-latency.mjs, docs/development.md]
+    evidence:
+      - kind: table
+        what: Medians per turn, before → after (results in the branch's outputs folder, before/ and after/)
+        table: |
+          | chat | Claude started | first event | first text | total | turn message (later turns) | new cache tokens (later turns) | context at the end | system prompts |
+          | short, 3 turns | 101 → 98 ms | 419 → 360 ms | 7.5 → 5.4 s | 8.4 → 6.1 s | 2,572 → 396 chars | 2,246 → 455 | 38.0k → 34.4k | 1 → 1 |
+          | long, 8 turns | 100 → 100 ms | 422 → 362 ms | 5.8 → 5.1 s | 6.6 → 5.8 s | 2,558 → 382 chars | 2,536 → 1,712 | 51.7k → 49.1k | 1 → 1 |
+        result: "Before Claude's first event the app spends ~0.1 s (86 ms of it git worktree add for the chat's copy; every other part 0–5 ms) and the CLI ~0.3 s. The rest, 3–10 s, is the model itself: thinking and reading files in several calls. First-text and total times vary a lot between runs, so their drop is mostly noise; the message-size and cache-write drops are real. A one-call later turn now writes ~350 new cache tokens instead of ~1,200."
+      - kind: text
+        what: The person's real chat transcripts (205 later turns in this project's chats)
+        text: "Cache reads grew turn after turn in every chat: the system prompt was already stable in practice. The 6 cache misses all came after a gap of more than an hour (the cache's lifetime), at the switch from the build session to the chat, or after a compaction. Changing --add-dir or --append-system-prompt between two resumed turns did not cost the cache in Claude Code 2.1.331 (tested with Haiku), so the stable system prompt is a safeguard rather than a speed-up with this CLI."
+      - kind: text
+        what: Long-lived Claude process
+        text: "Not worth it now: it would save about 0.3 s of CLI start-up on replies that take 3–10 s (3–10%), at the cost of keeping a process per chat alive and changing how stop, accounts and resume work."
+  - claim: The chat's system prompt depends only on the branch, where commands run, the GitHub repository and the allowed sites; the question the work is paused on, whether Claude works, the project folder's branch, environment, toolchains, missing dependencies, variables, other projects, task models, the job-log rule and the other branches go in the turn message.
+    done: [4]
+    files: [server/chat.js, server/chatLater.js, server/chat.test.js, server/chatEnv.test.js, server/chatJobLog.test.js, server/chatLater.test.js, server/chatProjectIssue.test.js, server/missingDeps.test.js, server/projectVars.test.js, server/toolchains.test.js]
+    evidence:
+      - { kind: test, what: Same system prompt across turns where branches, working state, other projects and the task list changed, test: server/chatLatency.test.js }
+      - { kind: test, what: Updated tests that now look for these in the turn message, test: [server/chat.test.js, server/chatEnv.test.js, server/chatJobLog.test.js, server/chatLater.test.js, server/chatProjectIssue.test.js, server/missingDeps.test.js, server/projectVars.test.js, server/toolchains.test.js] }
+      - { kind: text, what: Real CLI, text: "The system prompt's fingerprint was the same on all turns of both measured chats (one per chat)." }
+  - claim: The task list (only new, changed and removed tasks after the first time), the open issues and PRs, the other branches and the other changing sections are sent in full only when new to the conversation or changed, else named in one "unchanged" line; a fresh, forked or replayed session, or one Claude Code compacted or may soon compact (past 60% of the context), gets everything in full; "no open issues/PRs" is one line.
+    done: [5]
+    files: [server/chatTold.js, server/chat.js, server/github.js, server/project.js, server/chatGithubIssues.test.js, server/chatGithubPrs.test.js, server/chatTaskRemove.test.js]
+    evidence:
+      - { kind: test, what: Task list full first, unchanged line, only the changes, full again when --resume fails, test: server/chatLatency.test.js }
+      - { kind: test, what: Issue and PR notes in one line, test: [server/chatGithubIssues.test.js, server/chatGithubPrs.test.js] }
+      - { kind: test, what: A removed-then-restored task gives the unchanged line, test: server/chatTaskRemove.test.js }
+  - claim: The independent reads before a turn (jobs, Console, branches, build job, resources, folder head, question, GitHub, working state, run folder, build session) run at the same time, and the chat's copy is removed after the reply is shown rather than before.
+    done: [6]
+    files: [server/chat.js]
+    evidence:
+      - { kind: test, what: Full test suite, test: server/chatLatency.test.js }
+      - { kind: text, what: Measured, text: "Those reads took 0–5 ms each in the measurement, so running them together saves only a few ms; the visible gain is that the reply no longer waits for git worktree remove." }
+  - claim: The phone tour's sample chat has a reply with numbers and a long context, and a new screen shows a reply's Details open; the chat screens pass the tour at phone and desktop sizes.
+    done: [2, 7, 8]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: command, what: Chat screens of the phone tour, command: "npm run phone-tour -- --out /tmp/chat-tour --only chat,chat-reply-details --phone-only", expect: "Phone tour passed" }
+  - claim: Code Space descriptions describe the new and changed functions and files, and the developer docs say how chat replies are built and measured.
+    done: [8]
+    files: [.branch-space/code/, .branch-space/system.yaml, docs/development.md, .branch-space/evidence/feature_measure-chat-latency-cut-per.yaml]
+    evidence:
+      - { kind: command, what: Descriptions up to date for the touched files, command: "node bin/branch-space.js map status", result: "Only server/chat.js#Chats.rerun is listed for these files, which was already flagged before this work" }
+      - { kind: command, what: CLAUDE.md checks, command: "npm test && npm run lint && npx vite build", result: "2845 tests, 0 failing; lint clean; build OK" }

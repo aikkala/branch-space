@@ -1,0 +1,14 @@
+description: "What Claude in a chat conversation has been told already, so the parts of the turn message that repeat (task list, other branches, where commands run, other projects, open issues and PRs) are sent in full only the first time and when they changed, and otherwise as one short line saying they are unchanged."
+symbols:
+  toldSections:
+    description: "Decides for each section of the turn message whether to send it in full (new to the conversation or changed), leave it out as unchanged, or say once that it has gone, and returns the fingerprints told now."
+    fingerprint: 9eb33869
+  unchangedLine:
+    description: "The one line that stands for the sections left out, naming them, so Claude relies on what it was told earlier."
+    fingerprint: 945d04a7
+  taskListTold:
+    description: "The task list for one turn: the whole note first, nothing when no listed task changed, else only the new, changed and removed tasks, or the whole note when that is shorter. A task pushed out of the list's window is not called removed."
+    fingerprint: c092e23e
+  toldKey:
+    description: "A short fingerprint of what a section said, kept with the chat instead of its text."
+    fingerprint: 14a31ac4
