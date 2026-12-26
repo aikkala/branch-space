@@ -1,0 +1,12 @@
+done:
+  - Opening paragraph and first "Why use it" sentence explain the idea in general terms
+  - Login token explained once (Good to know), with what to do if the browser asks
+  - Install no longer mentions --every-change; docs/running.md#updates covers it
+  - Strongest bullets first; drag-and-drop bullet reworded around conflicts
+  - All README links resolve
+claims:
+  - claim: README opening, bullets and token/install text were reworded as requested
+    done: [1, 2, 3, 4, 5]
+    files: [README.md]
+    evidence:
+      - { kind: command, what: Local links point to existing files, command: "for f in docs/code-space.md docs/customising.md docs/development.md docs/evidence.md docs/images/branch-space.png docs/running.md docs/security.md LICENSE; do test -e $f || exit 1; done; grep -q '^## Uninstalling' docs/running.md && grep -q '^## Updates' docs/running.md && grep -q -- '--every-change' docs/running.md" }
