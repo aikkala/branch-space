@@ -1,0 +1,8 @@
+done:
+  - The phone tour no longer fails on task-unfinished and task-failed-continue because of the task window's buttons
+claims:
+  - claim: The task window's footer and its button group are marked as allowed to wrap, so the phone tour accepts them
+    done: [1]
+    files: [web/src/Dialogs.jsx]
+    evidence:
+      - { kind: command, what: Tour of the two screens at phone sizes, command: "npm run phone-tour -- --out /tmp/tw --only task-unfinished,task-failed-continue --phone-only", expect: "Phone tour passed", result: "passed, all 6 screenshots ok" }

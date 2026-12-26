@@ -1366,13 +1366,13 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
                            onContinue={(model) => onContinue(model)} />
       )}
       {error && <div className="error">{error}</div>}
-      <div className="actions task-actions">
+      <div className="actions task-actions" data-tour-stack>
         <button className="danger" onClick={run('remove', onRemove)} disabled={!!busy}
                 title={hasBranch ? 'Take it off the list; its branch, with the work so far, stays' : 'Take it off the list'}>
           {busy === 'remove' ? 'Removing…' : 'Remove task'}
         </button>
         <span className="spacer" />
-        <span className="task-actions-main">
+        <span className="task-actions-main" data-tour-stack>
         <button onClick={onCancel} title="Close this window; nothing changes">Cancel</button>
         {canEdit && (
           <button onClick={() => setEditing(true)} disabled={!!busy} title="Change what the task asks for, or the branch it starts from">Edit</button>
