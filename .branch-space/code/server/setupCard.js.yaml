@@ -18,7 +18,7 @@ symbols:
     fingerprint: 99cf2f40
   SetupCard.show:
     description: "Whether the card shows: always on a fresh install; otherwise the first time asks the project's history once and writes the answer down."
-    fingerprint: 64756edb
+    fingerprint: ab072656
   SetupCard.dismiss:
     description: "Records that the person answered the card (Looks good, × or Open Settings), so it never shows again for this project, and confirms the global model settings by writing models.json."
-    fingerprint: a44fdf87
+    fingerprint: 8e5e04f2
