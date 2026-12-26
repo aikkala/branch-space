@@ -28,6 +28,10 @@ symbols:
     description: >
       Decides whether the Tasks panel's "✦ Plan tasks" button is usable and what its tooltip says: two or more waiting tasks plan as before; with exactly one it only picks that task's model (no building), when Settings lets Claude choose models and the task has none of its own; with none it stays greyed out. Tasks stopped by the usage limit don't count, as they are never planned.
     fingerprint: 4c88cba8
+  canPutBackToContinue:
+    description: >
+      Whether a task's window offers "Put back to continue": it didn't finish and has work on a branch of its own (not one it continued). The page's copy of Tasks.retry's check.
+    fingerprint: add9abed
   carriesOn:
     description: >
       Whether a waiting task carries on after Claude's usage limit stopped it; the page's copy of the server's check.
