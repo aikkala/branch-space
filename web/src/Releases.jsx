@@ -218,18 +218,23 @@ export function MainLineReleases({ branch, state }) {
   if (!sha) return null;
   const subject = state.commits?.find((c) => c.sha === sha)?.subject ?? '';
   return (
-    <section className="release-section">
+    <section className="side-card release-section">
       <h3>Releases</h3>
       {at.length > 0 ? (
-        <p className="muted small">The newest commit on {branch} is release <b>{at.join(', ')}</b>.</p>
+        <p>The newest commit on {branch} is release <b>{at.join(', ')}</b>.</p>
       ) : (
         <>
-          <p className="muted small">
+          <p>
             {since?.previous
               ? <>Latest release: <b>{since.previous}</b>{since.count > 0 && <>, with {since.count === 1 ? '1 piece of work' : `${since.count} pieces of work`} added since</>}.</>
-              : <>No releases yet. Mark a point as a version people can use, like <b>v1.0</b>.</>}
+              : <>No releases yet.</>}
           </p>
-          <button className="wide" onClick={() => setMarking(true)}>⚑ Mark the newest {branch} as release…</button>
+          <div className="card-row" data-tour-stack>
+            <button onClick={() => setMarking(true)}
+                    title="Mark a point as a version people can use, like v1.0, with notes on what is new in it">
+              ⚑ Mark the newest {branch} as release…
+            </button>
+          </div>
         </>
       )}
       {marking && createPortal(<MarkReleaseDialog sha={sha} subject={subject} state={state} onClose={() => setMarking(false)} />, document.body)}
@@ -253,7 +258,7 @@ export function FixBranchSection({ branch, release, state, busy }) {
   const inMain = state.vsDefault?.[branch]?.status === 'merged';
   const subject = state.commits?.find((c) => c.sha === sha)?.subject ?? '';
   return (
-    <section className="release-section fix-section">
+    <section className="side-card release-section fix-section">
       <h3>Fixes release {release}</h3>
       <ol className="fix-steps">
         <li className={changed ? 'done' : ''}>
@@ -265,7 +270,12 @@ export function FixBranchSection({ branch, release, state, busy }) {
           ) : (
             <>
               Mark the fixed version as a release.
-              <button className="wide" disabled={!changed || busy} onClick={() => setMarking(true)}>⚑ Mark as release…</button>
+              <div className="card-row" data-tour-stack>
+                <button disabled={!changed || busy} onClick={() => setMarking(true)}
+                        title={`Mark the fixed version as a release, like ${release}.1`}>
+                  ⚑ Mark as release…
+                </button>
+              </div>
             </>
           )}
         </li>

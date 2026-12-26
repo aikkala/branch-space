@@ -1458,16 +1458,11 @@ function SharedCopy({ branch, cmp, sending, onSend }) {
   const remoteName = `${cmp.remote}/${branch}`;
   const canSend = cmp.missing || cmp.ahead > 0;
   return (
-    <section className="shared-copy">
+    <section className="side-card shared-copy">
       <h3>On {where}</h3>
       {cmp.missing && <p>{where} doesn't have a copy of <b>{branch}</b> yet (or it hasn't been downloaded here).</p>}
       {!cmp.missing && !cmp.ahead && !cmp.behind && <p className="muted">Same as on {where}. Nothing to send.</p>}
-      {cmp.ahead > 0 && (
-        <p>
-          Has {plural(cmp.ahead, 'commit', 'commits')} that {where} doesn't have yet. Send them so {where}'s copy matches
-          this one. Nothing there is overwritten.
-        </p>
-      )}
+      {cmp.ahead > 0 && <p>Has {plural(cmp.ahead, 'commit', 'commits')} that {where} doesn't have yet.</p>}
       {cmp.behind > 0 && (
         <p>
           {where} has {plural(cmp.behind, 'commit', 'commits')} that aren't here. Bring them in first with{' '}
@@ -1476,9 +1471,12 @@ function SharedCopy({ branch, cmp, sending, onSend }) {
         </p>
       )}
       {canSend && (
-        <button className={cmp.behind > 0 ? 'wide' : 'primary wide'} onClick={onSend} disabled={sending}>
-          {sending ? `Sending to ${where}…` : `⇪ Send ${branch} to ${where}`}
-        </button>
+        <div className="card-row" data-tour-stack>
+          <button className={cmp.behind > 0 ? '' : 'primary'} onClick={onSend} disabled={sending}
+                  title={`Send ${branch} to ${where} so its copy there matches this one. Nothing there is overwritten.`}>
+            {sending ? `Sending to ${where}…` : `⇪ Send ${branch} to ${where}`}
+          </button>
+        </div>
       )}
     </section>
   );
@@ -1580,21 +1578,21 @@ function NewerOnRemote({ branch, remoteName, ahead, github, busy, fromRemote = f
     }
   };
   return (
-    <section className="newer-on-remote">
+    <section className="side-card newer-on-remote">
       <h3>Newer version on {where}</h3>
       <p>
         {fromRemote ? <>This is newer than <b>{branch}</b> here: it</> : <>{github ? 'GitHub' : 'The shared copy'}'s <b>{remoteName}</b></>}{' '}
         has {plural(ahead, 'commit', 'commits')} that <b>{branch}</b> here doesn't have yet (made in another copy of the
         project), and <b>{branch}</b> here has nothing of its own that is missing there.
       </p>
-      <p className="muted small">
-        Taking the newest version only adds those changes; nothing here is lost. Afterwards the picture shows one line
-        for it again.
-      </p>
-      <button className="primary wide" onClick={get} disabled={working || busy}
-              title={busy ? 'Wait for Claude to finish this branch first' : `Bring ${branch} here up to date with ${where}`}>
-        {working ? 'Getting it…' : `⤓ Get the newest version from ${where}`}
-      </button>
+      <div className="card-row" data-tour-stack>
+        <button className="primary" onClick={get} disabled={working || busy}
+                title={busy
+                  ? 'Wait for Claude to finish this branch first'
+                  : `Bring ${branch} here up to date with ${where}. It only adds those changes; nothing here is lost, and afterwards the picture shows one line for it again.`}>
+          {working ? 'Getting it…' : `⤓ Get the newest version from ${where}`}
+        </button>
+      </div>
     </section>
   );
 }
@@ -1622,46 +1620,38 @@ function BringInRemote({ branch, remoteName, theirs, ours, github, busy, compact
     }
   };
   const waitTitle = busy ? 'Wait for Claude to finish this branch first' : undefined;
+  const Where = where === 'GitHub' ? 'GitHub' : 'The shared copy';
   if (done) {
     return (
-      <section className="bring-in-remote done">
-        <h3>{where === 'GitHub' ? 'GitHub' : 'The shared copy'}'s changes are in</h3>
-        <p>{done.message}</p>
-        <p className="muted small">
-          <b>{branch}</b> here now has your changes and {where}'s. {where === 'GitHub' ? 'GitHub' : 'The shared copy'} doesn't
-          have them together yet: send <b>{branch}</b> when you're ready.
-        </p>
+      <section className="side-card bring-in-remote done">
+        <h3>{Where}'s changes are in</h3>
+        <p>{done.message} <b>{branch}</b> here now has your changes and {where}'s; {where} doesn't have them together yet.</p>
         {onSend && (
-          <button className="primary wide" onClick={press(onSend)} disabled={working || busy} title={waitTitle ?? `Send ${branch} to ${where}; nothing there is overwritten`}>
-            {working ? 'Sending…' : `⤒ Send ${branch} to ${where}`}
-          </button>
+          <div className="card-row" data-tour-stack>
+            <button className="primary" onClick={press(onSend)} disabled={working || busy} title={waitTitle ?? `Send ${branch} to ${where}; nothing there is overwritten`}>
+              {working ? 'Sending…' : `⤒ Send ${branch} to ${where}`}
+            </button>
+          </div>
         )}
       </section>
     );
   }
+  const how = `Gets ${where}'s newest version and first checks whether it fits together with ${branch} here. If it does, ${where}'s changes are added to ${branch}; nothing of yours is lost or redone. If they clash, nothing is changed and Claude can sort it out. Nothing is sent to ${where} until you press Send.`;
   const button = (
-    <button className={compact ? 'wide bring-in-button' : 'primary wide bring-in-button'} onClick={press(() => onBringIn(branch))} disabled={working || busy}
-            title={waitTitle ?? `Add ${where}'s newest changes to ${branch} here, if the two fit together`}>
+    <button className={compact ? 'bring-in-button' : 'primary bring-in-button'} onClick={press(() => onBringIn(branch))} disabled={working || busy}
+            title={waitTitle ?? `${how} (Adds ${where}'s newest changes to ${branch} here, if the two fit together.)`}>
       {working ? 'Bringing them in…' : `⇣ ${bringInWords(github)}`}
     </button>
   );
-  const how = (
-    <p className="muted small">
-      This gets {where}'s newest version and first checks whether it fits together with <b>{branch}</b> here. If it
-      does, {where}'s changes are added to <b>{branch}</b>; nothing of yours is lost or redone. If they clash, nothing is
-      changed and Claude can sort it out. Nothing is sent to {where} until you press Send.
-    </p>
-  );
-  if (compact) return <div className="bring-in-remote compact">{how}{button}</div>;
+  if (compact) return <div className="bring-in-remote compact"><div className="card-row" data-tour-stack>{button}</div></div>;
   return (
-    <section className="bring-in-remote">
+    <section className="side-card bring-in-remote">
       <h3>Changed here and on {where}</h3>
       <p>
         <b>{branch}</b> here and {where}'s copy (<b>{remoteName}</b>) have both changed: {plural(theirs, 'commit', 'commits')}{' '}
         only on {where}, {plural(ours, 'commit', 'commits')} only here.
       </p>
-      {how}
-      {button}
+      <div className="card-row" data-tour-stack>{button}</div>
     </section>
   );
 }
