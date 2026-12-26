@@ -135,8 +135,10 @@ stamp() {
   done
 }
 
+# Install without package.json's scripts (its "prepare" would build the page too), then build the page once, here, so
+# a page that doesn't build always fails the update, whether or not ignore-scripts is set. As in scripts/install.sh.
 build() {
-  (cd "$1" && npm install --silent --no-audit --no-fund && npx vite build --logLevel warn)
+  (cd "$1" && npm install --ignore-scripts --silent --no-audit --no-fund && npx vite build --logLevel warn)
 }
 
 main "$@"

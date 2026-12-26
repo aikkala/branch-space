@@ -48,7 +48,11 @@ elif [ -z "${BRANCH_SPACE_STARTED_ON_RELEASE:-}" ]; then
 fi
 
 echo "Installing Branch Space from $(pwd)…"
-npm install --no-audit --no-fund --loglevel=error
+# Install without package.json's scripts (its "prepare" builds the page, which npm skips anyway when ignore-scripts
+# is set), then build the page here, exactly once: a page that doesn't build stops the script, so an update notices
+# and goes back to the previous version (see server/selfupdate.js). scripts/self-host.sh builds the same way.
+npm install --ignore-scripts --no-audit --no-fund --loglevel=error
+npx vite build --logLevel warn
 
 # The `branch-space` command goes in npm's global folder. With Node.js installed for the whole system (apt, dnf, …)
 # that folder belongs to root: then it goes in ~/.local instead (its bin folder is usually on the PATH), never sudo.
@@ -58,7 +62,8 @@ if ! writable "$PREFIX/lib/node_modules" || ! writable "$PREFIX/bin"; then
   echo "npm's global folder ($PREFIX) isn't yours, so the branch-space command goes in $HOME/.local/bin instead."
   PREFIX="$HOME/.local"
 fi
-npm_config_prefix="$PREFIX" npm link --no-audit --no-fund --loglevel=error >/dev/null
+# (--ignore-scripts: `npm link` would otherwise run "prepare" and build the page a second time.)
+npm_config_prefix="$PREFIX" npm link --ignore-scripts --no-audit --no-fund --loglevel=error >/dev/null
 
 BIN_DIR="$PREFIX/bin"
 echo
