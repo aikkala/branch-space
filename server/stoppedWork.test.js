@@ -153,8 +153,10 @@ test('rendered: the split button, the "This task didn\'t finish" window and the 
   assert.match(text(failedWin), /This task didn't finish Make it excited #5/);
   assert.match(failedWin, /What it did so far is on <button type="button" class="link branch-link"[^>]*>feature\/excited<\/button>/);
   // (Remove task at the far left of the same row, like the other task windows.)
-  assert.deepEqual(actionButtons(failedWin), ['Remove task', 'Cancel', 'Put back in the list', '↻ Continue this task', 'Other ways to carry on']);
-  assert.match(failedWin, /<div class="actions task-actions"><button class="danger"[^>]*>Remove task<\/button><span class="spacer"><\/span>/);
+  // ("Put back to continue": back on the list to carry on from its branch's work, rather than start over.)
+  assert.deepEqual(actionButtons(failedWin), ['Remove task', 'Cancel', 'Put back in the list', 'Put back to continue', '↻ Continue this task', 'Other ways to carry on']);
+  assert.match(failedWin, /title="Puts it back on the list to carry on from the work on feature\/excited \(not start over\)[^"]*"[^>]*>Put back to continue/);
+  assert.match(failedWin, /<div class="actions task-actions"[^>]*><button class="danger"[^>]*>Remove task<\/button><span class="spacer"><\/span>/);
   assert.doesNotMatch(failedWin, /task-remove-row/);
   assert.match(failedWin, /title="Starts the task over, fresh, on a new branch, when its turn comes[^"]*"[^>]*>Put back in the list/);
   // Stopped by the usage limit (back on the list): the same window, leading with what works.

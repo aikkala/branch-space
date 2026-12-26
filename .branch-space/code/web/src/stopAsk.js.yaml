@@ -8,7 +8,7 @@ symbols:
     fingerprint: 1e26cca2
   stopAutopilotAsk:
     description: "Whether the task list's Stop autopilot asks (only when it builds tasks) and what the question says, naming the task or how many, with the labels and hover texts of its answers."
-    fingerprint: a1f001bb
+    fingerprint: 2101f736
   stopAutopilotRequest:
     description: "The request each answer to the task list's question sends to /api/tasks/autopilot (autopilot off, and also the tasks stopped for \"both\")."
     fingerprint: fdce4905

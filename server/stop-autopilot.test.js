@@ -107,7 +107,7 @@ test('plain "Stop Claude" lets autopilot move on to the next task', async () => 
   });
 });
 
-test('"Stop autopilot and the task" stops the task and leaves autopilot off; plain stop lets it finish', async () => {
+test('"Stop autopilot and the task" stops the task (back on the list to carry on) and leaves autopilot off; plain stop lets it finish', async () => {
   await setup(tmp(), async ({ call, until, tasks, jobs, tasksList }) => {
     const first = tasks()[0].branch;
     let r = await call('/tasks/autopilot', { on: false });
@@ -119,7 +119,54 @@ test('"Stop autopilot and the task" stops the task and leaves autopilot off; pla
     assert.equal(r.status, 200, JSON.stringify(r.data));
     assert.equal(tasksList.autopilot.on, false);
     await until(() => jobs.list()[first].status === 'stopped');
-    await until(() => tasks()[0].status === 'failed');
+    await until(() => tasks()[0].status === 'waiting');
+    assert.equal(tasks()[0].resumeFrom, first, 'it carries on from its branch when autopilot starts again');
+    assert.match(tasks()[0].note, /^Stopped with autopilot/);
     assert.equal(tasks()[1].status, 'waiting');
+  });
+});
+
+test('starting autopilot again carries the stopped task on from its branch, before the others', async () => {
+  await setup(tmp(), async ({ call, until, tasks, jobs, tasksList }) => {
+    const first = tasks()[0].branch;
+    let r = await call('/tasks/autopilot', { on: false, stopRunning: true });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    await until(() => tasks()[0].status === 'waiting' && tasks()[0].resumeFrom === first);
+    r = await call('/tasks/autopilot', { on: true, gather: false, maxParallel: 1 });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    await until(() => tasks()[0].status === 'building' && jobs.list()[first]?.status === 'running');
+    assert.equal(tasks()[0].branch, first, 'on the same branch, not a new one');
+    assert.equal(tasks()[0].resumeFrom, null);
+    assert.equal(jobs.list()[first].attempts?.length, 1, 'the stopped attempt is kept in its history');
+    assert.match(jobs.list()[first].resumeText ?? jobs.list()[first].prompt, /stopped part-way by the person/);
+    assert.equal(tasks()[1].status, 'waiting', 'the stopped task went first');
+    assert.equal(tasksList.autopilot.on, true);
+    // (Let the work end before the project goes, so nothing is saved into its removed folder.)
+    await call('/tasks/autopilot', { on: false });
+    await call('/branches/stop', { branch: first });
+    await until(() => tasks()[0].status !== 'building');
+  });
+});
+
+test('"Put back to continue" after a single Stop carries the task on from its branch', async () => {
+  await setup(tmp(), async ({ call, until, tasks, jobs }) => {
+    const first = tasks()[0].branch;
+    let r = await call('/tasks/autopilot', { on: false });
+    r = await call('/branches/stop', { branch: first });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    await until(() => tasks()[0].status === 'failed');
+    assert.equal(tasks()[0].note, 'You stopped this task');
+    r = await call('/tasks/retry', { id: tasks()[0].id, carryOn: true });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.equal(tasks()[0].status, 'waiting');
+    assert.equal(tasks()[0].resumeFrom, first);
+    r = await call('/tasks/start', { id: tasks()[0].id });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    await until(() => tasks()[0].status === 'building' && jobs.list()[first]?.status === 'running');
+    assert.equal(tasks()[0].branch, first);
+    // (Let the work end before the project goes, so nothing is saved into its removed folder.)
+    await call('/tasks/autopilot', { on: false });
+    await call('/branches/stop', { branch: first });
+    await until(() => tasks()[0].status !== 'building');
   });
 });

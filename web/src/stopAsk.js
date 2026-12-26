@@ -24,7 +24,7 @@ export function stopAutopilotAsk(building) {
     title: 'Stop autopilot?',
     text: `Autopilot is building ${one ? building[0].title : `${building.length} tasks`}. Stop ${one ? 'it' : 'them'} too?`,
     both: 'Stop both',
-    bothTitle: `Switch autopilot off, then stop ${one ? 'the task it is building' : `the ${building.length} tasks it is building`}. ${one ? 'It counts' : 'They count'} as stopped and keep their commits`,
+    bothTitle: `Switch autopilot off, then stop ${one ? 'the task it is building' : `the ${building.length} tasks it is building`}. ${one ? 'It goes' : 'They go'} back on the list with ${one ? 'its' : 'their'} commits, and carr${one ? 'ies' : 'y'} on from ${one ? 'its branch' : 'their branches'} when autopilot is started again`,
     only: 'Only autopilot',
     onlyTitle: `${one ? 'The current task finishes' : 'The current tasks finish'}, and nothing new starts`,
   };
