@@ -1015,6 +1015,9 @@ function StartOver({ job, branch, branches, defaultBranch, onRestart, onClose })
   );
 }
 
+// What a PR from someone else's copy is, in its panel's hover text (it used to be a note under the header).
+const FORK_PR_HINT = "It isn't one of your branches, so you can't build on it or merge it here. You can look at it, have Claude review it, and accept it on GitHub if you like it.";
+
 /**
  * A PR from someone else's copy of the project (drawn as a faint line from space): what it is, who sent it, a link
  * to GitHub and Claude's review. It isn't one of the person's branches, so nothing here builds on it or merges it.
@@ -1023,28 +1026,38 @@ function ForkPrPanel({ pr, state, onClose, onReview }) {
   const who = pr.author ?? pr.owner ?? 'Someone';
   return (
     <Window as="aside" className="panel" id="side-panel" layer="panel" restoreKey={`fork-pr-${pr.number}`} onClose={onClose}>
-      <PanelHead title={`PR #${pr.number}: ${pr.title || 'untitled'}`} chip={<div className="chip fork-pr">From {copyName(pr)}</div>} />
+      <PanelHead title={`PR #${pr.number}: ${pr.title || 'untitled'}`}
+                 chip={<div className="chip fork-pr" title={FORK_PR_HINT}>From {copyName(pr)}</div>} />
       <p className="muted small">
         <b>{who}</b> suggested this change from their own copy of the project on GitHub
         {pr.base ? <>, to go into <b>{pr.base}</b></> : null}. Its work started from the point on{' '}
         <b>{state.defaultBranch}</b> where its row leaves that line.
       </p>
-      <p className="muted small">
-        It isn't one of your branches, so you can't build on it or merge it here. You can look at it, have Claude
-        review it, and accept it on GitHub if you like it.
-      </p>
-      <button className="primary wide" onClick={() => onReview({ number: pr.number, title: pr.title, branch: pr.branch, base: pr.base })}
-              title="Claude reads the change and says how it fits the project and what looks risky. Nothing is changed or posted.">
-        Review with Claude
-      </button>
-      {pr.url && (
-        <a className="button-like wide fork-pr-link" href={pr.url} target="_blank" rel="noreferrer">Open PR #{pr.number} on GitHub ↗</a>
-      )}
-      <button className="wide" onClick={() => { saveShowForkPrs(false); onClose(); }}
-              title="Stops drawing the rows for PRs from other people's copies. You can turn them back on in Settings, under Look.">
-        Hide these rows
-      </button>
-      <section>
+      <section className="side-card">
+        <h3>Look at it</h3>
+        <div className="card-row" data-tour-stack>
+          <button className="primary" onClick={() => onReview({ number: pr.number, title: pr.title, branch: pr.branch, base: pr.base })}
+                  title={`Claude reads the change and says how it fits the project and what looks risky. Nothing is changed or posted. ${FORK_PR_HINT}`}>
+            Review with Claude
+          </button>
+          {pr.url && (
+            <a className="button-like fork-pr-link" href={pr.url} target="_blank" rel="noreferrer"
+               title="Look at it on GitHub, where it can be accepted">
+              Open PR #{pr.number} on GitHub ↗
+            </a>
+          )}
+        </div>
+      </section>
+      <section className="side-card side-picture">
+        <h3>In the picture</h3>
+        <div className="card-row" data-tour-stack>
+          <button onClick={() => { saveShowForkPrs(false); onClose(); }}
+                  title="Stops drawing the rows for PRs from other people's copies. You can turn them back on in Settings, under Look.">
+            Hide these rows
+          </button>
+        </div>
+      </section>
+      <section className="side-card">
         <h3>Details</h3>
         <p className="small">
           From: {copyName(pr)}{pr.branch ? <> (their branch <b>{pr.branch}</b>)</> : null}
@@ -1112,31 +1125,45 @@ function RemotePanel({ remote, state, prLink, prLine, details, onClose, onNewBra
   // The branch of the same name here is only behind this copy: it can simply take it.
   const behindHere = cmp?.local && newerRemoteCopy(cmp.local, state.remoteVsLocal, remote.remote) === remote.name ? cmp.local : null;
   const def = state.defaultBranch;
+  // Claude can fix the PR's clash in a branch of its own (not when the branch here must first take GitHub's newest version).
+  const canFixClash = !!(prLink?.conflict && onFixPrClash && !behindHere && !(vs?.status === 'conflict' && vs.unrelated && prLink.base === def));
   return (
     <Window as="aside" className="panel" id="side-panel" layer="panel" restoreKey={remote.name} onClose={onClose}>
-      <PanelHead title={remote.name} chip={<div className="chip remote">On GitHub ({remote.remote})</div>} />
+      <PanelHead title={remote.name} chip={<div className="chip remote" title="Nothing you do here changes the remote.">On GitHub ({remote.remote})</div>} />
       <p className="muted small">
         This is the branch <b>{remote.branch}</b> as it was on GitHub when it was last downloaded.
-        Nothing you do here changes the remote.
       </p>
 
       {behindHere && onGetNewest && (
         <NewerOnRemote branch={behindHere} remoteName={remote.name} ahead={cmp.ahead} github={!!state.repo.github}
                        busy={state.jobs?.[behindHere]?.status === 'running'} onGetNewest={onGetNewest} fromRemote />
       )}
-      <button className={behindHere && onGetNewest ? 'wide' : 'primary wide'} onClick={() => onNewBranch(remote.name)}>＋ New branch from here</button>
-      {onCodeSpace && (
-        <button className="wide codespace-button" onClick={() => onCodeSpace(remote.name)}
-                title="See this branch's code as a space: the parts of the project, their files, classes and functions, what each is for and what uses what">
-          ✦ View in Code Space
-        </button>
-      )}
-      {remote.name !== `origin/${state.defaultBranch}` && (
-        <ReviewButton branch={remote.name} details={details} onReviewBranch={onReviewBranch} />
-      )}
-      {remote.name !== `origin/${state.defaultBranch}` && <TryButton branch={remote.name} state={state} remote onTry={onTry} />}
+      <section className="side-card">
+        <h3>Work with it</h3>
+        <div className="card-row" data-tour-stack>
+          <button className={behindHere && onGetNewest ? '' : 'primary'} onClick={() => onNewBranch(remote.name)}
+                  title="Start a new branch here from this branch as it is on GitHub">
+            ＋ New branch from here
+          </button>
+          {onCodeSpace && (
+            <button className="codespace-button" onClick={() => onCodeSpace(remote.name)} title={CODE_SPACE_TITLE}>
+              ✦ View in Code Space
+            </button>
+          )}
+        </div>
+        {remote.name !== `origin/${state.defaultBranch}` && (
+          <div className="card-row" data-tour-stack>
+            <ReviewButton branch={remote.name} details={details} onReviewBranch={onReviewBranch} />
+          </div>
+        )}
+        {remote.name !== `origin/${state.defaultBranch}` && (
+          <div className="card-row" data-tour-stack>
+            <TryButton branch={remote.name} state={state} remote onTry={onTry} />
+          </div>
+        )}
+      </section>
 
-      <section>
+      <section className="side-card">
         <h3>Compared with your branches here</h3>
         {!cmp?.local && <p>There is no branch called <b>{remote.branch}</b> here; it exists only on GitHub.</p>}
         {cmp?.local && !cmp.ahead && !cmp.behind && <p>Exactly the same as <b>{cmp.local}</b> here.</p>}
@@ -1172,7 +1199,7 @@ function RemotePanel({ remote, state, prLink, prLine, details, onClose, onNewBra
       </section>
 
       {prLink && (
-        <section>
+        <section className="side-card">
           <h3>PR #{prLink.number} into {prLink.base}</h3>
           {prLink.conflict ? (
             <p className="error">
@@ -1190,38 +1217,35 @@ function RemotePanel({ remote, state, prLink, prLine, details, onClose, onNewBra
               Get the newest version into <b>{behindHere}</b> first (above); Claude can then sort out the clash there.
             </p>
           )}
-          {prLink.conflict && onFixPrClash && !behindHere && !(vs?.status === 'conflict' && vs.unrelated && prLink.base === def) && (
-            <div className="pr-clash">
-              <p className="muted small">
-                Claude can make a branch here from this PR's work, bring the newest <b>{prLink.base}</b> into it and sort out
-                the clash. You then check the result and press <b>Send the newest changes</b>; nothing is sent by itself.
-              </p>
-              <button className="wide" disabled={fixing}
-                      onClick={async () => {
-                        setFixing(true);
-                        try {
-                          await onFixPrClash({ number: prLink.number, branch: null });
-                        } finally {
-                          setFixing(false);
-                        }
-                      }}>
-                {fixing ? 'Starting…' : 'Fix the clash with Claude'}
-              </button>
-            </div>
-          )}
-          {onReviewPr && (
-            <div className="row">
-              <button onClick={() => onReviewPr({ number: prLink.number, title: prLink.title, branch: prLink.branch, base: prLink.base })}
-                      title="See what the PR changes, have Claude review how it fits the project, read and write comments">
-                Review
-              </button>
+          {(canFixClash || onReviewPr) && (
+            <div className="card-row" data-tour-stack>
+              {canFixClash && (
+                <button disabled={fixing}
+                        title={`Claude makes a branch here from this PR's work, brings the newest ${prLink.base} into it and sorts out the clash. You then check the result and press "Send the newest changes"; nothing is sent by itself.`}
+                        onClick={async () => {
+                          setFixing(true);
+                          try {
+                            await onFixPrClash({ number: prLink.number, branch: null });
+                          } finally {
+                            setFixing(false);
+                          }
+                        }}>
+                  {fixing ? 'Starting…' : 'Fix the clash with Claude'}
+                </button>
+              )}
+              {onReviewPr && (
+                <button onClick={() => onReviewPr({ number: prLink.number, title: prLink.title, branch: prLink.branch, base: prLink.base })}
+                        title="See what the PR changes, have Claude review how it fits the project, read and write comments">
+                  Review
+                </button>
+              )}
             </div>
           )}
         </section>
       )}
 
       {details && (
-        <section>
+        <section className="side-card">
           <h3>{details.comparedTo ? `Changes not in ${details.comparedTo}` : 'Recent changes'}</h3>
           {details.commits.length === 0 && <p className="muted">None.</p>}
           <ul className="commits">
@@ -1232,7 +1256,12 @@ function RemotePanel({ remote, state, prLink, prLine, details, onClose, onNewBra
         </section>
       )}
 
-      <PrLineChoice link={prLink} prLine={prLine} />
+      {prLink && prLine && (
+        <section className="side-card side-picture">
+          <h3>In the picture</h3>
+          <PrLineChoice link={prLink} prLine={prLine} inCard />
+        </section>
+      )}
     </Window>
   );
 }
@@ -1311,7 +1340,7 @@ function CommitPanel({ sha, state, onClose, onNewBranch, onSelectBranch, onRollb
 
           {state.combined?.some((c) => c.commit === sha) && <CombinedStep sha={sha} state={state} onSelectBranch={onSelectBranch} />}
 
-          <section>
+          <section className="side-card">
             <h3>On these branches</h3>
             {info.branches.length === 0 && <p className="muted">Not on any branch here (only on GitHub).</p>}
             <ul className="commit-branches">
@@ -1325,13 +1354,13 @@ function CommitPanel({ sha, state, onClose, onNewBranch, onSelectBranch, onRollb
           </section>
 
           {info.diffstat && (
-            <section>
+            <section className="side-card">
               <h3>What it changed</h3>
               <pre className="diffstat">{info.diffstat}</pre>
             </section>
           )}
 
-          <section className="from-commit">
+          <section className="side-card from-commit">
             <h3>Build on it</h3>
             {tipOf.length === 0 && nearest && (
               <p className="muted small">
@@ -1340,26 +1369,28 @@ function CommitPanel({ sha, state, onClose, onNewBranch, onSelectBranch, onRollb
                 <button className="link" onClick={() => onSelectBranch(nearest.name)}>{nearest.name}</button> instead.
               </p>
             )}
-            <button className="wide" onClick={() => onNewBranch({ sha: info.sha, subject: info.subject, newer: tipOf.length ? null : nearest })}>
-              ＋ New branch from this commit…
-            </button>
+            <div className="card-row" data-tour-stack>
+              <button onClick={() => onNewBranch({ sha: info.sha, subject: info.subject, newer: tipOf.length ? null : nearest })}
+                      title="Start a new branch from the code as it was at this commit">
+                ＋ New branch from this commit…
+              </button>
+            </div>
           </section>
 
           <ReleaseSection sha={info.sha} subject={info.subject} state={state}
                           onMainLine={info.branches.some((b) => b.name === state.defaultBranch)} onFix={onFixRelease} />
 
           {rollable.length > 0 && (
-            <section className="rollback">
+            <section className="side-card rollback">
               <h3>Go back to this point</h3>
-              <p className="muted small">
-                Puts a branch back the way it was at this commit, undoing the work that came after it. You'll see
-                exactly what would be undone before anything changes.
-              </p>
-              {rollable.map((b) => (
-                <button key={b.name} className="wide" onClick={() => onRollback({ branch: b.name, sha: info.sha, subject: info.subject })}>
-                  ↶ Roll {b.name} back to here…
-                </button>
-              ))}
+              <div className="card-row" data-tour-stack>
+                {rollable.map((b) => (
+                  <button key={b.name} onClick={() => onRollback({ branch: b.name, sha: info.sha, subject: info.subject })}
+                          title={`Puts ${b.name} back the way it was at this commit, undoing the work that came after it. You'll see exactly what would be undone before anything changes.`}>
+                    ↶ Roll {b.name} back to here…
+                  </button>
+                ))}
+              </div>
             </section>
           )}
         </>
@@ -1388,7 +1419,7 @@ function CombinedStep({ sha, state, onSelectBranch }) {
   // A PR from someone else's copy of the project is remembered as "owner:branch": no branch here goes by that name.
   const elsewhere = r.branch.includes(':');
   return (
-    <section className="combined-step">
+    <section className="side-card combined-step">
       <h3>Squashed from a branch</h3>
       <p>
         This commit holds the work of <b>{r.branch}</b>
@@ -1396,9 +1427,11 @@ function CombinedStep({ sha, state, onSelectBranch }) {
         {r.pr ? ` (accepted on GitHub as PR #${r.pr})` : ''}.
       </p>
       {data?.branchHere === 'same' && (
-        <button className="wide" onClick={() => onSelectBranch(r.branch)} title="Open the branch, with its own commits, as they were before they were squashed">
-          Show {r.branch} and its commits
-        </button>
+        <div className="card-row" data-tour-stack>
+          <button onClick={() => onSelectBranch(r.branch)} title="Open the branch, with its own commits, as they were before they were squashed">
+            Show {r.branch} and its commits
+          </button>
+        </div>
       )}
       {data?.branchHere === 'moved' && (
         <p className="muted small">

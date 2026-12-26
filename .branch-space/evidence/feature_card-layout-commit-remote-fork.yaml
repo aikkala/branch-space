@@ -1,0 +1,43 @@
+done:
+  - The commit panel's groups (On these branches, What it changed, Build on it, Release, Go back to this point, Squashed from a branch) are side-cards with their headings, keeping their own class names
+  - The remote branch panel and the fork PR panel group their content in side-cards too
+  - Buttons sit in card-rows (data-tour-stack) instead of loose full-width buttons
+  - Explanations that don't depend on the state are hover text; state notes stay visible
+  - No change to behaviour, routes or the order of groups
+  - Checks pass and phone-tour screenshots of the panels exist (with screens added where missing)
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The commit panel, its squashed-step card and its release card use the branch panel's cards, card-rows and hover-text explanations
+    done: [1, 3, 4, 5]
+    files: [web/src/SidePanel.jsx, web/src/Releases.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Panel card conventions, test: server/graphPanelCards.test.js }
+      - { kind: picture, what: Commit panel top (phone), file: commit-390x844.png, result: "On these branches, What it changed and Build on it as cards; the older-point note stays visible" }
+      - { kind: picture, what: Commit panel end (phone), file: commit-end-390x844.png, result: "Release and Go back to this point as cards, roll-back buttons stacked in one card-row" }
+  - claim: The remote branch panel and the fork PR panel group their content in cards ("Work with it", comparison, PR, changes, "In the picture"; "Look at it", "In the picture", "Details")
+    done: [2, 3, 4, 5]
+    files: [web/src/SidePanel.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Panel card conventions, test: server/graphPanelCards.test.js }
+      - { kind: picture, what: Remote branch panel (phone), file: remote-branch-390x844.png }
+      - { kind: picture, what: Fork PR panel (phone), file: fork-pr-390x844.png, result: "Review with Claude and Open PR on GitHub side by side in one row" }
+      - { kind: picture, what: Branch panel for comparison, file: branch-plain-390x844.png }
+  - claim: The phone tour has screens for the fork PR panel, a remote-only branch's panel and the commit panel's end, with sample data for a branch left only on the stand-in GitHub
+    done: [6]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: command, what: Tour on the affected screens, command: "npm run phone-tour -- --out .branch-space-run/tour --only commit,commit-end,fork-pr,remote-branch,branch-plain --phone-only", expect: "Phone tour passed" }
+  - claim: Checks in CLAUDE.md pass and the Code Space descriptions match
+    done: [6]
+    files: [.branch-space/code/, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Test suite, command: "npm test", result: "2830 pass, 0 fail, 6 skipped" }
+      - { kind: command, what: Lint, command: "npm run lint" }
+      - { kind: command, what: Build, command: "npx vite build" }
+  - claim: The full phone tour shows no problems from this change; its 3 failing checks (the task window's button row wrapping in task-failed-continue and task-unfinished) fail the same way on the base commit
+    done: [6]
+    files: [.branch-space/evidence/feature_card-layout-commit-remote-fork.yaml]
+    evidence:
+      - { kind: command, what: Full phone tour, command: "npm run phone-tour -- --out .branch-space-run/tour-full", result: "698 screenshots; fork-pr, remote-branch, commit and commit-end pass at all four sizes; 3 failing checks only on task-failed-continue / task-unfinished" }
+      - { kind: text, what: Same screens on the base commit a52c1c41, text: "Same 3 failing checks, 0 pictures changed compared with this branch's run" }
+      - { kind: picture, what: Remote branch panel on desktop, file: remote-branch-1280x800.png }

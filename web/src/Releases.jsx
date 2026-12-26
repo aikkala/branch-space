@@ -22,7 +22,7 @@ export function ReleaseSection({ sha, subject, state, onMainLine, onFix }) {
   const [removing, setRemoving] = useState(null);
   const here = (state.releases ?? []).filter((r) => r.sha === sha);
   return (
-    <section className="release-section">
+    <section className="side-card release-section">
       <h3>{here.length ? (here.length === 1 ? `Release ${here[0].name}` : 'Releases') : 'Release'}</h3>
       {here.map((r) => (
         <div key={r.name} className="release-entry">
@@ -30,21 +30,26 @@ export function ReleaseSection({ sha, subject, state, onMainLine, onFix }) {
           <p className="muted small">Marked {new Date(r.time * 1000).toLocaleDateString()}</p>
           {r.notes ? <pre className="commit-body">{r.notes}</pre> : <p className="muted small">No release notes.</p>}
           {onFix && (
-            <button className="wide" onClick={() => onFix({ name: r.name, sha })}
-                    title={`Start a branch from ${r.name} as it was released, to fix it without the work that came after it`}>
-              🔧 Fix {r.name}…
-            </button>
+            <div className="card-row" data-tour-stack>
+              <button onClick={() => onFix({ name: r.name, sha })}
+                      title={`Start a branch from ${r.name} as it was released, to fix it without the work that came after it`}>
+                🔧 Fix {r.name}…
+              </button>
+            </div>
           )}
           <button className="link small" onClick={() => setRemoving(r.name)}>Remove the {r.name} mark…</button>
         </div>
       ))}
       {!here.length && (
         <>
-          <p className="muted small">
-            Mark this point as a version people can use, like <b>v1.4</b>, with notes on what is new in it.
-            {!onMainLine && <> It isn't on the main line ({state.defaultBranch}), which is where releases usually go.</>}
-          </p>
-          <button className="wide" onClick={() => setMarking(true)}>⚑ Mark as release…</button>
+          {!onMainLine && (
+            <p className="muted small">It isn't on the main line ({state.defaultBranch}), which is where releases usually go.</p>
+          )}
+          <div className="card-row" data-tour-stack>
+            <button onClick={() => setMarking(true)} title="Mark this point as a version people can use, like v1.4, with notes on what is new in it">
+              ⚑ Mark as release…
+            </button>
+          </div>
         </>
       )}
       {/* The windows go on the page itself, not inside the side panel (which would restyle and clip them). */}
