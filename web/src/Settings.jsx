@@ -717,8 +717,8 @@ function PlanModels({ data, saving, onSave, usedUp = {} }) {
 
 /**
  * "Chats and Console": how many closed chats are kept and listed in the chat's "Earlier chats" (beyond it the oldest are deleted),
- * how many closed Console tabs are kept, how many days unused make a chat old, for its "Close …" and "Delete … older than …" buttons, and the sites chat Claude
- * may open (see WebSitesField). Kept for the whole app; a number is saved when the person leaves the box or presses Enter.
+ * how many closed Console tabs are kept, how many days unused make a chat old, for its "Close …" and "Delete … older than …" buttons, and
+ * the reply-details switch; then "What chat Claude may open", the sites chat Claude may open (see WebSitesField). Kept for the whole app; a number is saved when the person leaves the box or presses Enter.
  */
 export function ChatsSection() {
   const [data, setData] = useState(null);
@@ -805,6 +805,7 @@ export function ChatsSection() {
     </label>
   );
   return (
+    <>
     <SettingsSection title="Chats and Console" scope="Saved for all projects">
       {!data && !error && <p className="muted">Loading…</p>}
       {data && field('keepClosed', 'Earlier chats to keep',
@@ -815,13 +816,17 @@ export function ChatsSection() {
         'After this long unused, the buttons in “Earlier chats” offer to close a chat, or to delete it once closed.',
         Number(draft.oldDays ?? data.settings.oldDays) === 1 ? 'day' : 'days')}
       {data && (
-        <SettingSwitch checked={data.settings.showReplyDetails === true} disabled={saving} onChange={saveShowReplyDetails}
+        <SettingSwitch checked={data.settings.showReplyDetails === true} disabled={saving} onChange={saveShowReplyDetails} inList
                        title="Show reply details (time, tokens)"
                        hint="Adds a “Details” toggle under each of Claude's chat replies with when it started, how long it took, tokens, context, cost and model. Replies keep recording them either way, so turning this on also shows them for older replies. The context size by the message box is always shown." />
       )}
-      {data && <WebSitesField data={data} saving={saving} onSave={saveSites} />}
       {error && <p className="error">{error}</p>}
     </SettingsSection>
+    <SettingsSection title="What chat Claude may open" scope="Saved for all projects">
+      {!data && !error && <p className="muted">Loading…</p>}
+      {data && <WebSitesField data={data} saving={saving} onSave={saveSites} />}
+    </SettingsSection>
+    </>
   );
 }
 
@@ -901,16 +906,22 @@ function SettingsSection({ title, scope = null, children }) {
   );
 }
 
-/** An on/off choice: its name and a short explanation on the left, a switch on the right. */
-function SettingSwitch({ checked, onChange, title, hint, disabled = false }) {
+/**
+ * An on/off choice: its name and a short explanation on the left, a switch on the right. `inList`: it sits among the
+ * number rows (same space above, and a switch slot as wide as theirs so every description wraps at the same edge).
+ */
+function SettingSwitch({ checked, onChange, title, hint, disabled = false, inList = false }) {
+  const box = (
+    <input type="checkbox" role="switch" className="switch" checked={checked} disabled={disabled}
+           onChange={(e) => onChange(e.target.checked)} />
+  );
   return (
-    <label className="setting-row setting-switch">
+    <label className={`setting-row setting-switch${inList ? ' in-list' : ''}`}>
       <span className="setting-text">
         <strong>{title}</strong>
         {hint && <span className="muted">{hint}</span>}
       </span>
-      <input type="checkbox" role="switch" className="switch" checked={checked} disabled={disabled}
-             onChange={(e) => onChange(e.target.checked)} />
+      {inList ? <span className="setting-switch-slot">{box}</span> : box}
     </label>
   );
 }

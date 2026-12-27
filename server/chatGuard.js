@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 //
 // - it reads only in the folders Branch Space gives it (its working folder, the --add-dir folders: the branch's copy,
 //   attachments, job output, logs, files it made) and the project folder; and
-// - WebFetch opens only pages on the sites the person allows in Settings → Chats and Console (each with its subdomains), while
+// - WebFetch opens only pages on the sites the person allows in Settings → What chat Claude may open (each with its subdomains), while
 //   WebSearch, which only sends a search query to the search service, stays free.
 //
 // Two layers keep it so. Claude Code's own permissions: Read, Glob and Grep are no longer allowed everywhere, so they
@@ -201,7 +201,7 @@ export function guardDecision(input, { folders = [], sites = [], cwd = null } = 
     if (urlAllowed(args.url, sites)) return null;
     return {
       block:
-        `Branch Space blocked this: in a chat, WebFetch only opens pages on the sites the person allowed in Settings → Claude → Chats and Console (${sitesText(sites)}, each with its subdomains), ` +
+        `Branch Space blocked this: in a chat, WebFetch only opens pages on the sites the person allowed in Settings → Claude → What chat Claude may open (${sitesText(sites)}, each with its subdomains), ` +
         `and ${hostOf(args.url) || 'this address'} isn't one of them. Use WebSearch instead, or tell the person which site you would like to read so they can add it there.`,
     };
   }
@@ -252,8 +252,8 @@ export function readFetchRule(sites = DEFAULT_WEB_SITES) {
   const fetch = sites.includes(ANY_SITE)
     ? 'WebFetch may open any site.'
     : sites.length
-      ? `WebFetch only opens pages on these sites (and their subdomains), which the person can change in Settings → Claude → Chats and Console: ${sitesText(sites)}. For another site, use WebSearch, or say which site you would like to read so the person can add it.`
-      : 'WebFetch is turned off (the person allowed no sites in Settings → Claude → Chats and Console); use WebSearch.';
+      ? `WebFetch only opens pages on these sites (and their subdomains), which the person can change in Settings → Claude → What chat Claude may open: ${sitesText(sites)}. For another site, use WebSearch, or say which site you would like to read so the person can add it.`
+      : 'WebFetch is turned off (the person allowed no sites in Settings → Claude → What chat Claude may open); use WebSearch.';
   return [
     'You can only read files in the folders Branch Space gives you (the project and its copies, attachments, job output and logs, and the task list file when the task list tells you where it is); reads elsewhere on the computer are refused.',
     `WebSearch works for anything. ${fetch}`,

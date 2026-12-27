@@ -48,7 +48,7 @@ import { howToTold, taskListTold, toldSections, unchangedLine } from './chatTold
 
 // Claude may look at the project (and the web) while chatting, but never change anything. It may ask to run the
 // project's existing scripts, which the app runs only once the person approves (see chatRuns.js); Bash stays blocked.
-// It reads only in the folders it is given and opens web pages only on the sites allowed in Settings → Chats and Console, so text
+// It reads only in the folders it is given and opens web pages only on the sites allowed in Settings → What chat Claude may open, so text
 // in an issue or a page can't have it send a file elsewhere (see chatGuard.js: chatGuardArgs gives the allowed tools).
 // Claude Code's own to-do tools are blocked too: they are not Branch Space's task list (see taskHowTo).
 // (Nor timers to wake itself later, which would keep it open after its reply: see NO_TIMER_TOOLS.)
@@ -1485,7 +1485,7 @@ export class Chats extends EventEmitter {
     return this.settings.oldDays * DAY_MS;
   }
 
-  /** The sites chat Claude may open with WebFetch (Settings → Chats and Console; see chatGuard.js). */
+  /** The sites chat Claude may open with WebFetch (Settings → What chat Claude may open; see chatGuard.js). */
   get webSites() {
     return this.settings.webSites;
   }

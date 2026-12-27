@@ -208,7 +208,7 @@ asked about every time.
 
 Chat Claude reads files only in the folders Branch Space gives it: its copy of the branch, the project folder,
 attachments, job output and logs, and the files it made. WebFetch opens pages only on the sites listed in
-**Settings → Claude → Chats → Sites Claude may open** (each with its subdomains; by default code hosts and the
+**Settings → Claude → What chat Claude may open → Sites Claude may open** (each with its subdomains; by default code hosts and the
 documentation of common languages and tools, none where a page's owner sees the addresses it is opened with). WebSearch
 stays free: it only sends a search query. So text in an issue or a page can't have Claude read `~/.ssh` or a token and
 put it in a web address. Two layers keep it so: Claude Code's own permissions (no blanket `Read` rule, `WebFetch(domain:…)`
