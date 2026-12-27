@@ -1,0 +1,30 @@
+description: >
+  Settings → Project → "Folders chat Claude may read": folders outside the project that the project's chats may read, read-only (a dataset, another checkout, notes). Each is one more --add-dir for chat Claude (the normal chat, the side chat while Claude builds, "Ask Claude" about a Console run), so chatGuard.js's hook allows reads there with no special case; build jobs and make-files don't use it.
+notes:
+  - "The guard keeps text in an issue or a page from having Claude read a secret and send it out, so a folder is checked strictly when added and again before each chat message (links followed): it must exist and be a folder, and may not be /, the home folder, a parent of it, or anything that is, holds or sits in ~/.ssh, ~/.config, ~/.claude and the like or Branch Space's own data. At most 20."
+  - "Kept per project in chat-read-folders.json in the project's data folder; a change counts from the next chat message."
+symbols:
+  tildePath:
+    description: A path written with ~ for the home folder, for what the person reads.
+    fingerprint: b542c7bc
+  sensitiveFolders:
+    description: The folders no added folder may be, hold or sit in, each as written and with links followed, from the list of folders under the home folder where keys, passwords, tokens and Claude's own settings live (SENSITIVE_IN_HOME), plus Branch Space's own folder and the project's data folder.
+    fingerprint: 2d1933b2
+  checkReadFolder:
+    description: One folder as the list keeps it (its full path with links followed, ~ expanded), or the reason it can't be added, in words for the person.
+    fingerprint: f7a33df7
+  readReadFolders:
+    description: The project's saved list, each folder once, nonsense dropped.
+    fingerprint: 705b96f9
+  saveReadFolders:
+    description: Saves the project's list; an empty one removes its file.
+    fingerprint: 70c56a3b
+  readFolderRows:
+    description: The saved list as Settings shows it, each folder with the reason when it no longer passes the checks and is left out of chats.
+    fingerprint: 4717a388
+  usableReadFolders:
+    description: The folders the project's chats may read right now, the saved ones that still pass the checks, in their saved order so Claude's instructions stay the same while the list does.
+    fingerprint: 74caefef
+  changeReadFolders:
+    description: The list changed by one step (add a path as typed, or remove a saved one), refusing with a reason a folder that fails the checks, is on the list already, is inside one on it, or one too many.
+    fingerprint: d0724697

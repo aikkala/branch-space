@@ -42,6 +42,7 @@ import { copiesInstallPrep, nodeInstallPrep, parkNodeModules, unparkNodeModules,
 import { missingDeps, missingDepsNote, missingDepsPrep } from './missingDeps.js';
 import { projectTools } from './toolchains.js';
 import { chatGuardArgs, readFetchRule } from './chatGuard.js';
+import { usableReadFolders } from './chatReadFolders.js';
 import { branchSlug } from './branchFolder.js';
 import { chatContext, prepTimer, replyStats } from './chatStats.js';
 import { howToTold, taskListTold, toldSections, unchangedLine } from './chatTold.js';
@@ -495,11 +496,12 @@ export function askingNote(asking) {
  * Standing instructions for every turn of the chat: the same text in every turn of a conversation, so Claude Code's
  * prompt cache (this prompt and the conversation after it) holds from one reply to the next. It depends only on what
  * stays put for a chat: its `branch` and `defaultBranch`, `runWhere` (where its commands run, without which branch
- * that folder has open right now, see runPlace), the project's `github` and the allowed `sites`. Everything that can
+ * that folder has open right now, see runPlace), the project's `github`, the allowed `sites` and the folders outside
+ * the project it may read (`readFolders`, Settings → Project). Everything that can
  * change between turns (the question the work is paused on, whether Claude is working, the environment, the other
  * open projects, which models a task may suggest, …) goes in the turn message instead, see chatStandingSections.
  */
-export function chatSystemPrompt({ branch, defaultBranch, runWhere = null, github = null, sites = CHAT_SETTINGS_DEFAULTS.webSites }) {
+export function chatSystemPrompt({ branch, defaultBranch, runWhere = null, github = null, sites = CHAT_SETTINGS_DEFAULTS.webSites, readFolders = [] }) {
   return [
     'You are chatting with the owner of this software project inside Branch Space, an app where Claude builds each',
     'feature on its own branch. In this chat nothing gets built: the person wants to talk about this branch, toy',
@@ -507,7 +509,7 @@ export function chatSystemPrompt({ branch, defaultBranch, runWhere = null, githu
     `The current folder holds the project as it is on branch \`${branch}\`${branch === defaultBranch ? ' (the main line)' : ''}.`,
     'Read files when it helps you give a grounded answer, but do not change anything and do not offer to make changes',
     'yourself: if an idea is worth building, say so and describe it in a sentence or two.',
-    readFetchRule(sites),
+    readFetchRule(sites, readFolders),
     PROJECT_FILE_CHAT_RULE,
     taskHowTo(branch, [], null),
     issueHowTo(),
@@ -603,11 +605,11 @@ export function duringBuildStandingSections({ task = null, github = null, others
  * that answers questions about the work in progress (the builder's folder is `folder`). It can't change anything,
  * can't run commands, and can't pass messages to the builder. Like chatSystemPrompt, the same text in every turn of
  * the side conversation, so its prompt cache holds: it depends only on the `branch`, the builder's `folder`, the
- * project's `github` and the allowed `sites`. What can change between turns (the other open projects, the models a
+ * project's `github`, the allowed `sites` and the extra `readFolders`. What can change between turns (the other open projects, the models a
  * task may suggest, whether there is a job to look into, what the builder was asked) goes in the turn message
  * instead, see duringBuildStandingSections.
  */
-export function duringBuildSystemPrompt({ branch, folder, github = null, sites = CHAT_SETTINGS_DEFAULTS.webSites }) {
+export function duringBuildSystemPrompt({ branch, folder, github = null, sites = CHAT_SETTINGS_DEFAULTS.webSites, readFolders = [] }) {
   return [
     'You are chatting with the owner of this software project inside Branch Space, an app where Claude builds each',
     `feature on its own branch. Right now another Claude (the builder) is still working on branch \`${branch}\`: the work`,
@@ -620,7 +622,7 @@ export function duringBuildSystemPrompt({ branch, folder, github = null, sites =
     'plainly that they can wait for the work to finish and then ask for changes in this chat, or stop the work.',
     'Never say the work is done or that something definitely works: say what you see so far, and that it may still change.',
     'When the work finishes, this conversation is shown to the builder as background for the next chat message.',
-    readFetchRule(sites),
+    readFetchRule(sites, readFolders),
     PROJECT_FILE_CHAT_RULE,
     taskHowTo(branch, [], null),
     issueHowTo(),
@@ -1270,7 +1272,7 @@ const emptyChat = (branch) => ({
 export const QUEUE_RESUME_MS = 5000;
 
 export class Chats extends EventEmitter {
-  constructor(repo, dataDir, { bin, buildSession = () => null, folderFor, building = () => null, addTask = null, taskModels = () => null, listTasks = () => [], editTask = null, removeTask = null, restoreTask = null, asking = () => null, runFolder = null, github = () => null, otherProjects = () => [], sendTask = null, setTaskAttachment = null, name = null, workStatus = () => null, busyEverywhere = () => 0, settleMs = SETTLE_MS, settings = () => CHAT_SETTINGS_DEFAULTS, projectEnv = () => null, projectVars = () => [], issues = null, jobs = null, console: consoleTabs = null, made = null, resources = async () => null, quickJobMs = QUICK_JOB_MS, gatherMs = GATHER_MS, nameTopic = null, runDeps = null, branchEnvs = null, buildJob = () => null, onBaseRefusal = null } = {}) {
+  constructor(repo, dataDir, { bin, buildSession = () => null, folderFor, building = () => null, addTask = null, taskModels = () => null, listTasks = () => [], editTask = null, removeTask = null, restoreTask = null, asking = () => null, runFolder = null, github = () => null, otherProjects = () => [], sendTask = null, setTaskAttachment = null, name = null, workStatus = () => null, busyEverywhere = () => 0, settleMs = SETTLE_MS, settings = () => CHAT_SETTINGS_DEFAULTS, projectEnv = () => null, projectVars = () => [], issues = null, jobs = null, console: consoleTabs = null, made = null, resources = async () => null, quickJobMs = QUICK_JOB_MS, gatherMs = GATHER_MS, nameTopic = null, runDeps = null, branchEnvs = null, buildJob = () => null, onBaseRefusal = null, readFolders = null } = {}) {
     super();
     // Which branch of each other project a command runs against (see runDeps.js); null: none are looked for.
     this.runDeps = runDeps;
@@ -1327,6 +1329,8 @@ export class Chats extends EventEmitter {
     this.projectEnvOpt = projectEnv;
     this.projectVarsOpt = projectVars;
     this.settingsOpt = settings;
+    // (Settings → Project → Folders chat Claude may read: the folders outside the project its chats may read, see chatReadFolders.js.)
+    this.readFoldersOpt = readFolders ?? (() => usableReadFolders(dataDir, { project: repo?.path ?? null }));
     this.workStatus = workStatus;
     this.busyEverywhere = busyEverywhere;
     this.settleMs = settleMs;
@@ -1488,6 +1492,18 @@ export class Chats extends EventEmitter {
   /** The sites chat Claude may open with WebFetch (Settings → What chat Claude may open; see chatGuard.js). */
   get webSites() {
     return this.settings.webSites;
+  }
+
+  /**
+   * The folders outside the project this project's chats may read (Settings → Project → Folders chat Claude may read,
+   * checked again now, see chatReadFolders.js): each one more --add-dir, so the guard allows reads there.
+   */
+  get readFolders() {
+    try {
+      return this.readFoldersOpt() ?? [];
+    } catch {
+      return [];
+    }
   }
 
   /**
@@ -2198,6 +2214,8 @@ export class Chats extends EventEmitter {
     // ("Job 2" in a job block Claude writes now means the second job it was told about here.)
     this.toldJobs.set(branch, jobs.map((j) => j.id));
     const readsJobs = jobs.length > 0 || consoleRuns.length > 0 || asks.length > 0;
+    // (Checked once per message, so every attempt of this turn reads the same folders; see the readFolders getter.)
+    const readFolders = this.readFolders;
     // (Where the commands run, for the system prompt, which stays the same; which branch that folder is on now is told
     // with the message, see chatStandingSections.)
     const runWhere = runPlace(branch, defaultBranch, mainFolder);
@@ -2296,11 +2314,13 @@ export class Chats extends EventEmitter {
         ...(buildJob?.logDir ? ['--add-dir', buildJob.logDir] : []),
         // (The files it had made, to look at when asked about them.)
         ...files.folders.flatMap((f) => ['--add-dir', f]),
+        // (Folders outside the project the person lets this project's chats read, see chatReadFolders.js.)
+        ...readFolders.flatMap((f) => ['--add-dir', f]),
         '--output-format', 'stream-json',
         '--verbose',
         '--disallowedTools', BLOCKED_TOOLS,
         // (The same in every turn of the conversation, so its prompt cache holds: see chatSystemPrompt.)
-        '--append-system-prompt', chatSystemPrompt({ branch, defaultBranch, runWhere, github, sites: this.webSites }),
+        '--append-system-prompt', chatSystemPrompt({ branch, defaultBranch, runWhere, github, sites: this.webSites, readFolders }),
       ];
       // (What it may read and open: its folders above and the project folder, and the allowed sites; see chatGuard.js.)
       args.push(...chatGuardArgs(args, { cwd: step.folder, project: this.repo?.path ?? null, files: [this.tasksFile], sites: this.webSites }));
@@ -2499,6 +2519,8 @@ export class Chats extends EventEmitter {
     if (auto && (auto.cancelled || this.isThinking(branch))) return null;
     this.jobs.markTold([...jobs, ...consoleRuns].filter((j) => j.fresh).map((j) => j.id));
     const readsJobs = jobs.length > 0 || consoleRuns.length > 0 || asks.length > 0;
+    // (Checked once per message, so every attempt of this turn reads the same folders; see the readFolders getter.)
+    const readFolders = this.readFolders;
     // (The Console runs asked about: this helper reads the builder's folder, never the run's own copy.)
     const asked = asks.length ? await this.askedNotes(asks, { building: true, branch }) : '';
     const files = this.filesFor(branch);
@@ -2533,11 +2555,12 @@ export class Chats extends EventEmitter {
         ...(readsJobs && this.jobs.textDir ? ['--add-dir', this.jobs.textDir] : []),
         ...(buildJob?.logDir ? ['--add-dir', buildJob.logDir] : []),
         ...files.folders.flatMap((f) => ['--add-dir', f]),
+        ...readFolders.flatMap((f) => ['--add-dir', f]),
         '--output-format', 'stream-json',
         '--verbose',
         '--disallowedTools', BLOCKED_TOOLS,
         // (The same in every turn of the side conversation, so its prompt cache holds: see duringBuildSystemPrompt.)
-        '--append-system-prompt', duringBuildSystemPrompt({ branch, folder: live.folder, github, sites: this.webSites }),
+        '--append-system-prompt', duringBuildSystemPrompt({ branch, folder: live.folder, github, sites: this.webSites, readFolders }),
       ];
       // (It reads the builder's folder and its other folders above, never the project folder: see chatGuard.js.)
       args.push(...chatGuardArgs(args, { cwd: folder, files: [this.tasksFile], sites: this.webSites }));

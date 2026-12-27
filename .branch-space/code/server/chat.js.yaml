@@ -158,7 +158,7 @@ symbols:
   Chats.sendDuringBuild:
     description: "A message while Claude is still building the branch goes to a separate, read-only Claude conversation, never to the builder, which can't be resumed while it runs. It is also told how the builder's job stands and the end of its log (whether it already gave its final result but stays open, a pending wakeup; the log's folder readable, see buildJobContext), every job of the chat, the Console's tabs and the project's queue, with the end of their output (see jobsNote, consoleNote and queueNote), and how much of the computer's memory, CPU and graphics card is free (see Chats.resourcesNote). That Claude only reads the builder's folder (the half-finished work, changes not committed yet included) from an empty folder of its own, is told the builder's latest steps, and can't run commands, so the work is never stopped, slowed or changed; it can only set one up to run once the work has finished. A Console run the message asks about gets its note too, saying the helper reads the builder's folder, not the run's code."
     notes: Its messages are marked as said during the build and stay in the chat. Later side messages continue the same side conversation until the build's own conversation takes over. What repeats from message to message (the task list, the open issues and PRs, the told-with-the-message sections) is sent in full only when that side conversation hasn't been told it or it changed, and again in full after a failed resume, a compaction or past TOLD_UNTIL of the context (kept as sideTold, never sent to the page).
-    fingerprint: "c2ad844c"
+    fingerprint: "2ffe0c61"
   Chats.replyParts:
     description: "Takes what the app acts on out of Claude's reply in the chat (tasks to add or change, issues to check and send, files to make for the person, commands set up to run later and, outside the side chat, commands and jobs to run, marked as coming from the same reply, and requests to stop, close, remove or take a job off the queue, told apart from jobs to run by the first line of their job block) and makes their chat messages. Commands asked for in a reply Claude gave by itself are marked so (see Chats.quickJob)."
     notes: All kinds of block are found in one pass over the reply (see takeBlocks in server/chatBlocks.js), so a block mentioned or quoted inside another one, such as a run block in a task's description, stays that block's text and is never acted on by itself. A message made from a block whose uneven code fences were repaired is marked repaired, so its card says to check where the block ends.
@@ -174,9 +174,9 @@ symbols:
     fingerprint: b15b9865
   duringBuildSystemPrompt:
     description: >
-      The standing instructions of the side chat while Claude is still building: the work isn't finished, it can only look and can't change anything or run commands, and it can't pass messages to the builder, so the person can't steer the work from there. Like the main chat prompt, it also says the project's CLAUDE.md rules the code but Branch Space's way wins on branches and pull requests, and what it may read and open (see readFetchRule in chatGuard.js). It depends only on the branch, the builder's folder, the project's GitHub repository and the allowed sites, so it is the same in every turn and the prompt cache holds.
+      The standing instructions of the side chat while Claude is still building: the work isn't finished, it can only look and can't change anything or run commands, and it can't pass messages to the builder, so the person can't steer the work from there. Like the main chat prompt, it also says the project's CLAUDE.md rules the code but Branch Space's way wins on branches and pull requests, and what it may read and open (see readFetchRule in chatGuard.js). It depends only on the branch, the builder's folder, the project's GitHub repository, the allowed sites and the folders outside the project it may read (named by full path), so it is the same in every turn and the prompt cache holds.
     notes: "What can change between turns (the other open projects, the models a task may suggest, the job-log rule, what the builder was asked) is told with the message instead: see duringBuildStandingSections."
-    fingerprint: be823cd3
+    fingerprint: 97c87ed8
   duringBuildPrompt:
     description: What the side chat is sent for each message, with how the work stands right now (what the builder is doing, its latest steps, its commits so far and the files changed since, the output so far of the chat's commands still running and the Console's tabs), the told-with-the-message sections and the task list as told in this turn (in full only when new to the conversation or changed), the GitHub issues and PRs the message mentions, the notes on the Console runs the message asks about, and the chat so far when its conversation is new.
     fingerprint: 5edc94e1
@@ -295,6 +295,9 @@ symbols:
   Chats.webSites:
     description: The sites chat Claude may open with WebFetch, from Settings → What chat Claude may open; every chat run, normal or the side chat, is kept to them and to its own folders (see chatGuard.js).
     fingerprint: 9960a5bf
+  Chats.readFolders:
+    description: The folders outside the project this project's chats may read, from Settings → Project → Folders chat Claude may read, checked again each time (see chatReadFolders.js). Each becomes one more --add-dir for the normal chat and the side chat while Claude builds, read once per message, so the guard allows reads there; nothing lets the chat write in them.
+    fingerprint: 86ac39aa
   Chats.oldMs:
     description: How long unused makes a chat old, from Settings → Chats and Console, used when closing old chats and deleting old closed ones.
     fingerprint: 452e0d63
@@ -688,9 +691,9 @@ symbols:
     description: "One task as it stands, said on its own for the task list's changes: whether Claude may change or remove it, with a waiting task's description cut like the full list's."
     fingerprint: 1ed11645
   chatSystemPrompt:
-    description: "The chat's standing instructions: what the chat is for, how to add, change or remove tasks, write issues, run commands and jobs, set up a command for later and make files. It depends only on what stays put for a chat (its branch, where its commands run, the project's GitHub repository, the allowed sites), so it is the same in every turn and Claude Code's prompt cache holds from one reply to the next."
+    description: "The chat's standing instructions: what the chat is for, how to add, change or remove tasks, write issues, run commands and jobs, set up a command for later and make files. It depends only on what stays put for a chat (its branch, where its commands run, the project's GitHub repository, the allowed sites, the folders outside the project it may read, named by full path), so it is the same in every turn and Claude Code's prompt cache holds from one reply to the next."
     notes: "What can change between turns is told with the message instead: see chatStandingSections."
-    fingerprint: 143eea2a
+    fingerprint: fae870b1
   chatStandingSections:
     description: "What Claude in the chat is told with a message that can change between turns, kept out of the system prompt: the question the work is paused on, whether Claude is working on the branch, where and how its commands run (the project folder's branch right now, environment, toolchains, missing dependencies, the person's variables, imports), the other open projects, the models a task may suggest, the job-log rule and the project's other branches. Each is a section with a label, sent again only when it changed (see toldSections in chatTold.js)."
     fingerprint: 55d7486f

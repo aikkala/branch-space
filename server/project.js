@@ -45,6 +45,7 @@ import { Links, linkedCheckout } from './links.js';
 import { LinkSuggestions } from './linkSuggest.js';
 import { SetupCard, hasHistory, mainLineHasBranchSpaceWork } from './setupCard.js';
 import { changeSkipFolders, readSkipFolders, saveSkipFolders, skipFolderRows, removedDefaults } from './skipFolders.js';
+import { MAX_READ_FOLDERS, changeReadFolders, readFolderRows, readReadFolders, saveReadFolders, tildePath } from './chatReadFolders.js';
 import { bringAlongOptions, bringAlongState, linkedBringAlong, readBringAlong, saveBringAlong, saveLinkedBringAlong } from './bringAlong.js';
 import { cleanChoices, choicesFor, depStatus, finishedHere, madeForState, ownFolder, prTagsFor, projectNamed, setTagsOn, tagsOn } from './deps.js';
 import { effectiveEnv, envState, saveEnv } from './projectEnv.js';
@@ -894,6 +895,24 @@ export async function openProject(repoArg, opts = {}) {
       return res.status(400).json({ error: err.message });
     }
     res.json(skipFoldersReply(saveSkipFolders(dataDir, next)));
+  });
+
+  // Settings → "Folders chat Claude may read" (see server/chatReadFolders.js): folders outside the project this project's
+  // chats may read. Each change is one step, { add: a path as typed } or { remove: a saved path }; a folder that can't
+  // be added is refused with the reason. Counts from the next chat message.
+  const readFoldersReply = () => ({
+    folders: readFolderRows(dataDir, { project: repo.path }).map((r) => ({ ...r, shown: tildePath(r.folder) })),
+    max: MAX_READ_FOLDERS,
+  });
+  router.get('/chat-read-folders', (_req, res) => res.json(readFoldersReply()));
+  router.post('/chat-read-folders', (req, res) => {
+    const { add, remove } = req.body ?? {};
+    try {
+      saveReadFolders(dataDir, changeReadFolders(readReadFolders(dataDir), { add: typeof add === 'string' ? add : null, remove: typeof remove === 'string' ? remove : null }, { dataDir, project: repo.path }));
+    } catch (err) {
+      return res.status(400).json({ error: err.message });
+    }
+    res.json(readFoldersReply());
   });
 
   // Releases (see server/releases.js): named points such as v1.4, kept as git tags with release notes.
