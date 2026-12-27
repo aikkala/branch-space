@@ -2361,7 +2361,6 @@ a.button-like { display: inline-block; padding: 8px 14px; font-size: 14px; }
   display: block; text-align: left; width: 100%; box-sizing: border-box; padding: 7px 10px; font-size: 13.5px;
   background: none; border: 0; border-radius: 8px; color: var(--text); text-decoration: none;
 }
-.project-menu .menu-note { margin: 4px 10px 0; font-size: 12px; color: var(--muted); }
 /* Why a greyed-out action is off, in sight under its label (hover text doesn't show on a disabled button or a phone). */
 .project-menu .menu-action-note { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); white-space: normal; }
 

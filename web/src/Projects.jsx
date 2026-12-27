@@ -117,7 +117,6 @@ export function ProjectSwitcher({ current, projects, busyHere, onClose, onPutOnG
               </li>
             ))}
           </ul>
-          {others.length > 0 && <p className="menu-note">A name switches this tab; ↗ opens it in a new tab.</p>}
           <div className="menu-actions">
             <a className="menu-action" href={projectPage(null)} role="menuitem"
                title="Go to the start screen to open another project. This project stays open: you can come back to it from the project menu or the start screen.">
@@ -163,7 +162,7 @@ export function ProjectSwitcher({ current, projects, busyHere, onClose, onPutOnG
               title={
                 busyHere > 0
                   ? 'Claude is still working in this project. Wait for it to finish (or stop it) before closing it.'
-                  : 'Stop showing this project. Nothing is deleted; you can open it again from the start screen.'
+                  : 'Unload this project from Branch Space: background fetching stops and terminals open in its Console end. Nothing is deleted; open it again from the start screen.'
               }
             >
               Close this project
