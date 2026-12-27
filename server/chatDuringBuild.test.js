@@ -253,3 +253,25 @@ test('while Claude gets going the chat is marked as thinking (the page shows its
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('the side chat while Claude builds may read the folders outside the project allowed in Settings → Project too', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-live-'));
+  try {
+    const { repo, dataDir, jobs } = await building(dir);
+    const extra = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-extra-')));
+    try {
+      const chats = new Chats(repo, dataDir, { bin: fakeClaude(dir), buildSession: (b) => jobs.buildSession(b), building: (b) => jobs.liveWork(b), readFolders: () => [extra] });
+      await chats.send('Does it use the dataset?', 'feature/dark', { defaultBranch: 'main' });
+      assert.equal((await settle(chats, 'feature/dark')).error, null);
+      const [first] = runs(dir);
+      assert.ok(first.includes(`--add-dir ${extra} `), 'one more --add-dir');
+      assert.ok(first.includes(`Folders chat Claude may read): ${extra}.`), 'named in its instructions');
+      const allow = first.match(/chat-guard\.js ([A-Za-z0-9_-]+)/)[1];
+      assert.ok(JSON.parse(Buffer.from(allow, 'base64url').toString()).folders.includes(extra), 'and in the guard\'s list');
+    } finally {
+      fs.rmSync(extra, { recursive: true, force: true });
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

@@ -1,0 +1,48 @@
+done:
+  - A project keeps its own list of extra folders that its chats may read, shown in Settings → Project as "Folders chat Claude may read" (Saved for this project), with hover text saying Claude can read everything inside them
+  - Saving is validated strictly on the server (~ and links resolved; must exist and be a folder; not /, the home folder, a parent of it, or anything that is, holds or sits in ~/.ssh, ~/.config, ~/.claude, … or Branch Space's data; at most 20), and the reason for a refusal shows in the page
+  - Each folder is one more --add-dir for the normal chat (so also "Ask Claude" about a Console run) and the during-build chat; the guard then allows reads in it and still refuses a sibling outside it; nothing lets chats write
+  - The chat system prompts list the folders by full path, and stay the same while the list does; a change counts from the next message without a restart
+  - Descriptions in .branch-space/, docs/security.md and tests updated; CLAUDE.md checks and the phone tour of the Settings screens run
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: A per-project list of extra read folders is kept in the project's data folder, checked strictly when a folder is added and again before every chat message, and read and changed through /api/p/<id>/chat-read-folders.
+    done: [1, 2]
+    files: [server/chatReadFolders.js, server/project.js, server/chatGuard.js]
+    evidence:
+      - { kind: test, what: Validation, list changes, re-check before use, the routes with refusal reasons, test: server/chatReadFolders.test.js }
+      - kind: command
+        what: The new tests pass
+        command: node --test server/chatReadFolders.test.js
+        expect: "fail 0"
+  - claim: Every chat run (normal chat, the chat while Claude builds) gets one --add-dir per usable extra folder, the guard's own list includes it, and the system prompts name the folders by full path; reads in a sibling folder are still refused.
+    done: [3, 4]
+    files: [server/chat.js, server/chatGuard.js, server/chatDuringBuild.test.js]
+    evidence:
+      - { kind: test, what: --add-dir and prompt in the normal chat from the next message; guard allows the folder and refuses a sibling (also through bin/chat-guard.js), test: server/chatReadFolders.test.js }
+      - { kind: test, what: The during-build chat gets the folders too, test: server/chatDuringBuild.test.js }
+      - kind: command
+        what: Guard and chat tests pass
+        command: node --test server/chatReadFolders.test.js server/chatDuringBuild.test.js server/chatGuard.test.js
+        expect: "fail 0"
+  - claim: Settings → Project shows "Folders chat Claude may read" (Saved for this project) with chips to remove a folder, a box to add one by full path, the server's reason when it refuses, and a struck-through "left out" chip for a folder that no longer passes the checks.
+    done: [1, 2]
+    files: [web/src/Settings.jsx, web/src/styles.css, scripts/phone-tour.mjs]
+    evidence:
+      - { kind: picture, what: The new section at 360x740 (one folder, one removed and left out), file: settings-project-read-folders-360x740.png }
+      - { kind: picture, what: The same at 390x844, file: settings-project-read-folders-390x844.png }
+      - kind: text
+        what: Phone tour of the Settings screens at phone sizes (new screen settings-project-read-folders added to the tour)
+        text: "npm run phone-tour -- --out <outputs>/tour-settings --only settings,… --phone-only"
+        result: "Phone tour passed: no button rows broken in two, no buttons too wide for their grid cell and no button labels on two lines."
+  - claim: Code Space descriptions and docs/security.md describe the new setting, its checks and that it is read-only.
+    done: [5]
+    files: [.branch-space/code/, .branch-space/system.yaml, docs/security.md, .branch-space/evidence/]
+    evidence:
+      - kind: command
+        what: No description of the touched symbols is out of date
+        command: "! node bin/branch-space.js map status | grep -E 'chatReadFolders|chatGuard|Settings.jsx|project.js#|chatSystemPrompt|duringBuildSystemPrompt|Chats.readFolders|Chats.sendDuringBuild'"
+      - kind: text
+        what: CLAUDE.md checks
+        text: "node --check (ok), npm run lint (ok), npx vite build (ok), npm test: 2900 pass, 1 fail, 6 skipped"
+        result: "The one failure (server/startScreenForms.test.js, project menu text in web/src/Projects.jsx) is in a file this branch does not touch; it was already there on the base branch."

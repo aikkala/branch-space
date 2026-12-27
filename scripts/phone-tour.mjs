@@ -537,6 +537,7 @@ export const SCREENS = [
   { name: 'settings-project-time', page: 'project', situation: 'The person wants to know where the time goes when Claude builds in this project.', steps: [...settings('Project'), js(`(() => { const h = [...document.querySelectorAll('.settings-section h3')].find((e) => e.textContent.trim() === 'Where build time goes'); if (!h) throw new Error('No "Where build time goes" section'); h.scrollIntoView({ block: 'start' }); })()`)], wait: 800, shows: ['Where build time goes', 'Commands that are often slow', 'Longest tasks'] },
   { name: 'settings-project-skip-folders', page: 'project', situation: 'The person wants a folder of their own left out of (or put back into) the files listed after a run.', steps: [...settings('Project'), js(`(() => { const h = [...document.querySelectorAll('.settings-section h3')].find((e) => e.textContent.trim() === 'Folders not looked in for files a run made'); if (!h) throw new Error('No "Folders not looked in" section'); h.scrollIntoView({ block: 'start' }); })()`)], wait: 800, shows: ['Folders not looked in for files a run made', 'node_modules/'] },
   { name: 'settings-project-skip-folders-add', page: 'project', situation: 'The person adds a folder name of their own to leave out of the files listed after a run.', steps: [...settings('Project'), js(`(() => { const i = document.querySelector('input[aria-label="Name of a folder not to look in"]'); if (!i) throw new Error('No box to add a folder name'); i.scrollIntoView({ block: 'center' }); })()`)], wait: 800, shows: ['target/', 'Cargo only', 'Add'] },
+  { name: 'settings-project-read-folders', page: 'project', situation: 'The person lets this project\'s chats read a folder outside the project (a dataset), or sees why one is left out.', steps: [...settings('Project'), js(`(() => { const h = [...document.querySelectorAll('.settings-section h3')].find((e) => e.textContent.trim() === 'Folders chat Claude may read'); if (!h) throw new Error('No "Folders chat Claude may read" section'); h.scrollIntoView({ block: 'start' }); })()`)], wait: 800, shows: ['Folders chat Claude may read', '~/datasets', 'left out', 'Add'] },
   { name: 'settings-claude', page: 'project', situation: 'The person wants to choose which Claude models are used.', steps: settings('Claude'), shows: ['Claude models'] },
   // Settings → Claude models → "How model picks hold up": the sample picks (see seedOutcomes), the first row opened to
   // who picked it and the shapes with enough tasks.
@@ -1308,6 +1309,8 @@ async function startTestCopy({ log, appDir = ownAppDir }) {
   addStoppedBranch(demoPath, commitTime(env, 'shout'));
   const prSha = githubStandIn({ demoPath, root, binDir, env });
   seedProject(path.join(home, tourProjectId(demoPath)));
+  // Settings → Project → Folders chat Claude may read: ~/datasets, and a folder since removed (shown as left out).
+  fs.writeFileSync(path.join(home, tourProjectId(demoPath), 'chat-read-folders.json'), JSON.stringify({ folders: [path.join(fakeHome, 'datasets'), path.join(fakeHome, 'old-checkout')] }));
   // The last folder something was copied to in the demo ("Copy to…" starts there, see server/copyTo.js).
   fs.writeFileSync(path.join(home, tourProjectId(demoPath), 'copy-to.json'), JSON.stringify({ last: '~/results/' }));
   seedPrReview(path.join(home, tourProjectId(demoPath)), prSha);

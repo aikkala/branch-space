@@ -4439,6 +4439,7 @@ button.cs-review-button { margin-top: 6px; }
 /* Adding a folder name to skip: its own labelled box, so it doesn't read as the bring-along path box. */
 .settings .settings-crosslink { margin: 0 0 10px; }
 .settings .settings-section .settings-crosslink { margin: 8px 0 0; }
+.skip-chip.read-folder-off code { text-decoration: line-through; color: var(--muted); }
 .settings .skip-add { display: block; margin-top: 4px; padding: 8px 10px; border: 1px dashed var(--border); border-radius: 8px; }
 .settings .skip-add-label { display: block; margin-bottom: 6px; }
 .settings .skip-add-row { gap: 8px; margin: 0; }

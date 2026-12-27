@@ -206,6 +206,7 @@ export function SettingsDialog({ onClose, update, testCopy = null, checkingUpdat
         {project?.repo?.path && <LinkedBringAlongSection Section={SettingsSection} />}
         {project?.repo?.path && <SlotsSection Section={SettingsSection} />}
         {project?.repo?.path && <SkipFoldersSection />}
+        {project?.repo?.path && <ChatReadFoldersSection />}
         {project?.repo?.path && <BuildTimeSection Section={SettingsSection} />}
         {project?.repo?.path && <DiskUseSection Section={SettingsSection} />}
         </>)}
@@ -445,6 +446,79 @@ export function SkipFoldersSection() {
                     title="Put back the default list (tools’ folders, installed packages and caches) and drop the names you added">Reset all</button>
           </span>
         </div>
+      )}
+      {error && <p className="error">{error}</p>}
+    </SettingsSection>
+  );
+}
+
+const READ_FOLDERS_HINT = 'Chat Claude can read everything inside these folders (read-only), in every chat of this project, including the chat while Claude builds and “Ask Claude” about a run. Never add folders with keys, passwords or tokens: text in an issue or a page could have Claude read them. Your home folder, ~/.ssh, ~/.config, ~/.claude and Branch Space’s own folder are refused. Builds don’t use this list.';
+
+/**
+ * "Folders chat Claude may read": folders outside the project this project's chats may read, read-only (see
+ * server/chatReadFolders.js). Each is a chip with × to take it off; a full path is added below, checked by the server,
+ * which says why when it refuses one. A saved folder that no longer passes the checks (removed, or now a link to a
+ * refused folder) is shown struck through and left out of chats. Counts from the next chat message.
+ */
+export function ChatReadFoldersSection() {
+  const [data, setData] = useState(null);
+  const [typed, setTyped] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(null);
+  useEffect(() => {
+    let live = true;
+    api('/api/chat-read-folders').then((d) => live && setData(d)).catch((e) => live && setError(e.message));
+    return () => { live = false; };
+  }, []);
+  const change = async (step) => {
+    setSaving(true);
+    setError(null);
+    try {
+      setData(await api('/api/chat-read-folders', step));
+      return true;
+    } catch (e) {
+      setError(e.message);
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  };
+  const add = async () => {
+    if (await change({ add: typed })) setTyped('');
+  };
+  const full = data && data.folders.length >= data.max;
+  return (
+    <SettingsSection title="Folders chat Claude may read" scope="Saved for this project">
+      {!data && !error && <p className="muted">Loading…</p>}
+      {data && (data.folders.length ? (
+        <ul className="skip-chips read-folders" title={READ_FOLDERS_HINT}>
+          {data.folders.map((r) => (
+            <li key={r.folder} className={`skip-chip${r.problem ? ' read-folder-off' : ''}`}
+                title={r.problem ? `Left out of chats: ${r.problem}` : `${r.folder}: chat Claude may read everything inside it`}>
+              <code>{r.shown ?? r.folder}</code>
+              {r.problem && <span className="skip-chip-note">· left out</span>}
+              <button className="skip-chip-x" disabled={saving} onClick={() => change({ remove: r.folder })}
+                      aria-label={`Stop chats reading ${r.folder}`} title={`Stop chats reading ${r.folder}`}>
+                ×
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="muted setting-note" title={READ_FOLDERS_HINT}>None: chats read only the project and its copies.</p>
+      ))}
+      {data && (
+        <label className="skip-add" title={READ_FOLDERS_HINT}>
+          <span className="skip-add-label small">Add a folder outside the project <span className="muted">(full path; read-only)</span></span>
+          <span className="setting-row skip-add-row">
+            <input className="plain" placeholder="e.g. ~/data/shared" value={typed} disabled={saving || full}
+                   aria-label="Full path of a folder chat Claude may read" spellCheck={false}
+                   onChange={(e) => setTyped(e.target.value)}
+                   onKeyDown={(e) => { if (e.key === 'Enter' && typed.trim()) add(); }} />
+            <button disabled={saving || full || !typed.trim()} onClick={(e) => { e.preventDefault(); add(); }}
+                    title={full ? `At most ${data.max} folders: remove one first` : 'Let this project’s chats read everything inside this folder, from the next message on'}>Add</button>
+          </span>
+        </label>
       )}
       {error && <p className="error">{error}</p>}
     </SettingsSection>
