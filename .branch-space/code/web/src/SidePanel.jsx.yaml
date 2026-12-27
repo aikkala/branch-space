@@ -30,9 +30,15 @@ symbols:
     description: >
       "Review this work" as a full-width split button: the main part opens the review from the top, the ▾ menu's "Go straight to the diff" opens it at its line-by-line step. The whole button is greyed out, with the reason beside it in the same box, when the branch is already in the main line but no merge shows what it brought in, so the review would be empty, or while Claude works on the branch, as the work is still changing.
     fingerprint: 9e217edc
+  CommitBranchList:
+    description: The commit panel's "On these branches" list - the main line first, then up to five unmerged branches, with branches already merged into the main line and the rest folded behind "Show all N".
+    fingerprint: 5cc35b4b
+  CommitBranchRow:
+    description: One branch in that list, opening its panel, with how many newer commits it has after the commit.
+    fingerprint: 43209ecd
   CommitPanel:
     description: What clicking a commit dot shows - its author, date and message under the header, then cards like the branch panel's for the branches it is on, what it changed, building a new branch on it, its release and rolling a branch back to it.
-    fingerprint: e3bca739
+    fingerprint: 18c23e78
   CombinedStep:
     description: For a step that holds a whole branch combined into one, a card in the commit panel saying which branch it came from and listing that branch's original steps, with a button to open the branch while it is still there.
     fingerprint: 7be449be

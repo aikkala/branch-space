@@ -1,0 +1,9 @@
+description: >
+  Which branches the commit panel's "On these branches" card shows at once and which it folds, and its line for a commit no local branch has.
+symbols:
+  commitBranchList:
+    description: Splits a commit's branches into the main line's row, the unmerged branches shown at once (at most five) and the ones folded behind "Show all" (merged into the main line, then the rest), with the button's hover text.
+    fingerprint: f5bd800a
+  notOnBranchText:
+    description: The card's line when no local branch has the commit - only on the remote (naming it), or on no branch at all, so git may clean it up.
+    fingerprint: a0cdd525
