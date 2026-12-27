@@ -89,7 +89,8 @@ test('project menu: why Close is off, what ↗ does, and how its list relates to
   assert.match(src, /\{busyHere > 0 && <span className="menu-action-note">/);
   assert.match(src, /Open \$\{p\.name\} in a new tab/);
   assert.match(src, /Switch this tab to \$\{p\.name\}/);
-  assert.match(src, /A name switches this tab; ↗ opens it in a new tab\./);
+  // The menu no longer has a note on switch vs ↗ (a7176408): each link's hover text says what it does.
+  assert.doesNotMatch(src, /A name switches this tab; ↗ opens it in a new tab\./);
   assert.match(src, /Open now/);
   assert.match(src, /The start screen lists the same ones first under Recent projects/);
   assert.match(launcher, /the same ones a project's menu lists at its top/);
