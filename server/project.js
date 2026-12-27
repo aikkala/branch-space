@@ -1102,7 +1102,7 @@ export async function openProject(repoArg, opts = {}) {
   router.get('/commit', wrap(async (req, res) => {
     const sha = String(req.query.sha ?? '');
     if (!/^[0-9a-f]{4,64}$/i.test(sha)) throw new Error('That is not a commit');
-    res.json(await repo.commitInfo(sha));
+    res.json(await repo.commitInfo(sha, { remote: 'origin', main: await currentDefault() }));
   }));
 
   router.post('/branches', wrap(async (req, res) => {

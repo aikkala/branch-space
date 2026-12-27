@@ -1498,21 +1498,35 @@ export class Repo {
 
   /**
    * One commit, for viewing it in the side panel: who made it and when, its full message, what it changed, and which
-   * branches here contain it (with how many newer commits each has on top of it).
+   * branches here contain it (with how many newer commits each has on top of it, and whether each is already merged
+   * into the main line `main`). When no local branch has it, `remoteBranches` lists the `remote`'s branches that do
+   * (e.g. `origin/feature-x`); empty there too means no branch reaches it and git may clean it up eventually.
    */
-  async commitInfo(ref) {
+  async commitInfo(ref, { remote = 'origin', main = null } = {}) {
     const sha = await this.resolve(ref);
     const { stdout } = await this.run(['show', '-s', `--format=%H${SEP}%P${SEP}%an${SEP}%ct${SEP}%ar${SEP}%s${SEP}%b`, sha]);
     const [full, parents, author, time, when, subject, ...body] = stdout.replace(/\n$/, '').split(SEP);
-    const { stdout: stat } = await this.run(['show', '--format=', '--stat=100', '--first-parent', sha], { allowFail: true });
-    const { stdout: contains } = await this.run(['for-each-ref', '--contains', sha, '--format=%(refname:lstrip=2)', 'refs/heads']);
+    main ??= await this.defaultBranch().catch(() => null);
+    const [{ stdout: stat }, { stdout: contains }, { stdout: mergedOut }] = await Promise.all([
+      this.run(['show', '--format=', '--stat=100', '--first-parent', sha], { allowFail: true }),
+      this.run(['for-each-ref', '--contains', sha, '--format=%(refname:lstrip=2)', 'refs/heads']),
+      main
+        ? this.run(['for-each-ref', '--merged', `refs/heads/${main}`, '--format=%(refname:lstrip=2)', 'refs/heads'], { allowFail: true })
+        : { stdout: '' },
+    ]);
+    const merged = new Set(mergedOut.split('\n').filter(Boolean));
     const branches = await Promise.all(
       contains.split('\n').filter(Boolean).map(async (name) => {
         const { stdout: n } = await this.run(['rev-list', '--count', `${sha}..refs/heads/${name}`]);
-        return { name, newer: Number(n.trim()) || 0 };
+        return { name, newer: Number(n.trim()) || 0, merged: name !== main && merged.has(name) };
       }),
     );
     branches.sort((a, b) => a.newer - b.newer || a.name.localeCompare(b.name));
+    let remoteBranches = [];
+    if (!branches.length) {
+      const { stdout: there } = await this.run(['for-each-ref', '--contains', sha, '--format=%(refname:lstrip=2)', `refs/remotes/${remote}/`], { allowFail: true });
+      remoteBranches = there.split('\n').filter((n) => n && n !== `${remote}/HEAD`).sort();
+    }
     return {
       sha: full,
       parents: parents ? parents.split(' ') : [],
@@ -1523,6 +1537,9 @@ export class Repo {
       body: body.join(SEP).trim(),
       diffstat: stat.trim(),
       branches,
+      main,
+      remote,
+      remoteBranches,
     };
   }
 

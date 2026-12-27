@@ -40,6 +40,7 @@ import { alreadyInMain, anchoredScroll, branchPanelOrder, claudeLogPart, foldCom
 import { BranchTime } from './TimeBreakdown.jsx';
 import { WaitGroup } from './WaitGroup.jsx';
 import { prStatus } from './prStatus.js';
+import { commitBranchList, notOnBranchText } from './commitBranches.js';
 
 // Why a button is greyed out while Claude works on the branch.
 const REVIEW_WAIT = 'Available once Claude finishes: the work is still changing.';
@@ -1299,6 +1300,39 @@ function PrLineChoice({ link, prLine, inCard = false }) {
   );
 }
 
+/** One row of the "On these branches" card: the branch (opens its panel) and how far it has moved on since. */
+function CommitBranchRow({ b, onSelectBranch }) {
+  return (
+    <li>
+      <button className="link" onClick={() => onSelectBranch(b.name)}>{b.name}</button>
+      <span className="muted"> · {b.newer ? `${plural(b.newer, 'newer commit', 'newer commits')} after this` : 'this is its newest commit'}</span>
+    </li>
+  );
+}
+
+/**
+ * The branches that contain a commit: the main line first, then unmerged branches (at most 5); branches already merged
+ * into the main line and the rest fold behind "Show all N".
+ */
+function CommitBranchList({ branches, main, onSelectBranch }) {
+  const [all, setAll] = useState(false);
+  const { mainRow, shown, hidden, total, title } = commitBranchList(branches, main);
+  return (
+    <>
+      <ul className="commit-branches">
+        {mainRow && <CommitBranchRow b={mainRow} onSelectBranch={onSelectBranch} />}
+        {shown.map((b) => <CommitBranchRow key={b.name} b={b} onSelectBranch={onSelectBranch} />)}
+        {all && hidden.map((b) => <CommitBranchRow key={b.name} b={b} onSelectBranch={onSelectBranch} />)}
+      </ul>
+      {hidden.length > 0 && (
+        <button type="button" className="link small commit-branches-more" onClick={() => setAll((v) => !v)} title={all ? undefined : title} aria-expanded={all}>
+          {all ? 'Show fewer' : `Show all ${total}`}
+        </button>
+      )}
+    </>
+  );
+}
+
 /**
  * Looking at one commit (what clicking a commit dot shows). Making a branch from it is a deliberate second step,
  * with a note when the commit is an older point and newer work exists on top of it.
@@ -1342,15 +1376,17 @@ function CommitPanel({ sha, state, onClose, onNewBranch, onSelectBranch, onRollb
 
           <section className="side-card">
             <h3>On these branches</h3>
-            {info.branches.length === 0 && <p className="muted">Not on any branch here (only on GitHub).</p>}
-            <ul className="commit-branches">
-              {info.branches.map((b) => (
-                <li key={b.name}>
-                  <button className="link" onClick={() => onSelectBranch(b.name)}>{b.name}</button>
-                  <span className="muted"> · {b.newer ? `${plural(b.newer, 'newer commit', 'newer commits')} after this` : 'this is its newest commit'}</span>
-                </li>
-              ))}
-            </ul>
+            {info.branches.length === 0 && (
+              <>
+                <p className="muted">{notOnBranchText(info.remoteBranches, state.repo?.github ? 'GitHub' : info.remote || 'the remote')}</p>
+                {info.remoteBranches?.length > 0 && (
+                  <ul className="commit-branches">
+                    {info.remoteBranches.map((name) => <li key={name}>{name}</li>)}
+                  </ul>
+                )}
+              </>
+            )}
+            {info.branches.length > 0 && <CommitBranchList key={info.sha} branches={info.branches} main={info.main ?? state.defaultBranch} onSelectBranch={onSelectBranch} />}
           </section>
 
           {info.diffstat && (

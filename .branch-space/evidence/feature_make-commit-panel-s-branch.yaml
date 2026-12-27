@@ -1,0 +1,25 @@
+done:
+  - When no local branch has the commit, the card says whether it is only on the remote (listing those branches) or on no branch at all, and says GitHub only when the remote is GitHub
+  - commitInfo returns remoteBranches (checked only when the local list is empty) and a merged flag per branch from one for-each-ref --merged call
+  - The card shows the main line first, then at most 5 unmerged branches; merged and extra branches fold behind "Show all N" / "Show fewer", explained in its title
+  - Tests cover a remote-only commit, a commit no ref reaches, and the merged flag; Code Space descriptions updated; checked at phone size
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: commitInfo reports which remote branches have a commit no local branch has, and which local branches are already merged into the main line
+    done: [2, 4]
+    files: [server/repo.js, server/project.js, server/repo.test.js]
+    evidence:
+      - { kind: test, what: Remote-only commit, deleted-branch commit and merged flag, test: server/repo.test.js }
+      - { kind: command, what: Timing on this repo's oldest commit (26 branches), command: "node -e \"import('./server/repo.js').then(async ({Repo})=>{const r=new Repo('.');const t=Date.now();await r.commitInfo('HEAD~30',{main:'main'});console.log('ms',Date.now()-t)})\"", expect: "ms", result: "68 ms for the oldest commit with 26 branches, so newer-commit counts stay eager for all branches" }
+  - claim: The commit panel's "On these branches" card gives the right empty message and folds long branch lists behind "Show all N"
+    done: [1, 3]
+    files: [web/src/commitBranches.js, web/src/SidePanel.jsx, web/src/styles.css, server/commitBranches.test.js, server/graphPanelCards.test.js]
+    evidence:
+      - { kind: test, what: Which branches show and fold, the button's title, the empty-message wording, test: server/commitBranches.test.js }
+      - { kind: test, what: Panel uses the new empty message, test: server/graphPanelCards.test.js }
+      - { kind: picture, what: Commit panel at 360x740 with main first, 5 unmerged branches and "Show all 7", file: commit-panel-phone.png, result: "Phone tour (--only commit --phone-only) passed" }
+  - claim: Code Space descriptions cover commitInfo's new results and the new list component and helper file
+    done: [4]
+    files: [.branch-space/code/server/repo.js.yaml, .branch-space/code/web/src/SidePanel.jsx.yaml, .branch-space/code/web/src/commitBranches.js.yaml, .branch-space/system.yaml, .branch-space/evidence/feature_make-commit-panel-s-branch.yaml]
+    evidence:
+      - { kind: command, what: Descriptions confirmed, command: "node bin/branch-space.js map status", result: "commitInfo, CommitBranchList, CommitBranchRow, commitBranchList, notOnBranchText confirmed" }
