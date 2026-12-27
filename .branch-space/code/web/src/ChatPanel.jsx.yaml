@@ -15,7 +15,7 @@ symbols:
     description: The buttons under a task Claude added in the chat - start work on it now, show its branch, show the task list - with a note on how the task stands. While autopilot runs and the task waits, "Let autopilot build it" comes first (and "Leave it out" once autopilot builds it, disabled when a task autopilot builds needs it), the same switch as the task list's. When the task has a model of its own (usually the one Claude suggested in the chat), it shows it briefly, such as "Opus · high reasoning", and the start button's tooltip says it builds with that model.
     fingerprint: 09aa1a30
   ReplyDetails:
-    description: "A reply's numbers folded under a closed \"Details\" toggle: when Claude started, first words, done, tokens, context, cost and model, each explained in its hover text."
+    description: "A reply's numbers folded under a closed \"Details\" toggle: when Claude started, first words, done, tokens, context, cost and model, each explained in its hover text. Shown only when Settings → Chats and Console has \"Show reply details\" on; replies record the numbers either way."
     fingerprint: 5b8084d5
   ContextSize:
     description: "The chat's context size by the message box (\"Context 84k / 1M\"), hidden until the first reply has finished; past 65% of the limit it turns to the warning colour and offers \"Start a new chat\", which does what the New chat button does."

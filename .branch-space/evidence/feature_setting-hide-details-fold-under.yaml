@@ -1,0 +1,17 @@
+done:
+  - A "Show reply details (time, tokens)" switch in Settings → Chats and Console, saved on toggle in the app-wide chat settings, default off
+  - With it off the chat's ReplyDetails is not rendered; m.stats is still recorded; the context indicator is unaffected
+  - The panel updates live when it changes (existing chatSettings websocket message)
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The server stores and validates showReplyDetails (default false, only booleans accepted) with the other chat settings
+    done: [1]
+    files: [server/chatSettings.js, server/chatCleanup.test.js]
+    evidence:
+      - { kind: test, what: Chat settings tests, test: server/chatCleanup.test.js }
+  - claim: Settings has the switch and the chat panel only renders ReplyDetails when it is on
+    done: [1, 2, 3]
+    files: [web/src/Settings.jsx, web/src/ChatPanel.jsx, .branch-space/code]
+    evidence:
+      - { kind: command, what: Page builds and lints, command: "npm run lint && npx vite build" }
+      - { kind: text, what: Not checked in a browser, text: "Panel already receives chatSettings via the 'chatSettings' broadcast; only the gate is new. No screenshot taken." }
