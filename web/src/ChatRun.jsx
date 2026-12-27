@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Modal } from './Dialogs.jsx';
 import { TypeNote } from './ConsoleType.jsx';
 import { api, apiUrl } from './api.js';
-import { AFTER_ALL_TITLE, alwaysWords, askedWhy, choiceWords, codeWarning, droppedCard, earlierNote, folderWarning, jobCard, laterCard, numbered, outputLines, runCard, runOnLine, runWhere, skipTitle, switchChoice, switchedNote } from './chatRun.js';
+import { AFTER_ALL_TITLE, alwaysWords, anywayNote, askedWhy, choiceWords, codeWarning, droppedCard, earlierNote, folderWarning, jobCard, laterCard, numbered, outputLines, runCard, runOnLine, runOnTitle, runWhere, skipTitle, startWords, switchChoice, switchedNote } from './chatRun.js';
 import { movedWords, rerunChoices } from './consoleTabs.js';
 import { addWords, busySlotLine, newSlotNumber, newSlotShort, newSlotWords, pausedJobWords, pickedSlot, queueEmpty, slotLines, slotPickWords, startNowTitle } from './runQueue.js';
 import { MoveSlot, QueuePausedNotice, SlotChoice, useQueuePaused } from './Slots.jsx';
@@ -144,9 +144,10 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
   // "Runs on [branch]": the one line saying which branch's code it runs on (a picker while it waits, see runOnLine).
   const runOn = m.checking ? null : runOnLine(m, branch);
   const earlier = earlierNote(m);
-  // The project folder is on another branch than this chat: the card warns, and asks to run it anyway or cancel.
-  const warning = m.checking ? '' : folderWarning(m, on);
+  // The project folder is on another branch than this chat: the "Runs on" line says which code really runs (the
+  // folder's), and the card asks to run it anyway or cancel.
   const mismatched = asking && !!m.mismatch;
+  const startLabel = startWords(m, asJob);
   // …or to move the project folder to this chat's branch first, where it then stays (see switchChoice).
   const switching = asking ? switchChoice(m, on) : null;
   const switched = switchedNote(m, on);
@@ -192,19 +193,28 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
       <TypeNote type={m.consoleType} when={typeWhen(m)} />
       {m.jobName && <span className="msg-run-where small">Named <em>{m.jobName}</em></span>}
       {runOn && (
-        <span className="msg-run-on small" title={`${runWhere(m, branch, defaultBranch)}${m.runOn && m.runOn !== branch ? ` Claude asked to run this on ${m.runOn}, not on this chat's branch.` : ''}`}>
+        <span className={`msg-run-on small${runOn.folder ? ` folder${asking ? '' : ' after'}` : ''}`} role={mismatched ? 'alert' : undefined} title={runOnTitle(m, branch, defaultBranch)}>
           {runOn.lead}{' '}
-          {asking && !editing && branches.length > 1 ? (
+          {asking && !editing && branches.length > 1 && !runOn.folder ? (
             <select className="run-on-picker" value={on} disabled={!!busy} aria-label="Branch to run it on"
                     title="Pick the branch whose code this runs on (for example when Claude picked the wrong one)"
                     onChange={(e) => e.target.value !== on && act('edit', { command: m.command, on: e.target.value })}>
               {rerunChoices(branch, branches, defaultBranch, { ownWord: 'this chat' }).map((c) => <option key={c.name} value={c.name}>{c.label}</option>)}
             </select>
           ) : <strong className="msg-run-on-name">{runOn.on}</strong>}
+          {runOn.why && <span>, {runOn.why}</span>}
           {runOn.back && <span className="muted"> ({runOn.back})</span>}
+          {/* (The folder has another branch open: the line names that code; another branch than it can still be picked.) */}
+          {asking && !editing && runOn.folder && branches.some((b) => b.name !== on) && (
+            <select className="run-on-picker" value="" disabled={!!busy} aria-label="Run on another branch instead"
+                    title={`Run it on another branch instead, in that branch's own copy, not on what your project folder has open`}
+                    onChange={(e) => e.target.value && act('edit', { command: m.command, on: e.target.value })}>
+              <option value="">Another branch…</option>
+              {rerunChoices(branch, branches, defaultBranch, { ownWord: 'this chat' }).filter((c) => c.name !== on).map((c) => <option key={c.name} value={c.name}>{c.label}</option>)}
+            </select>
+          )}
         </span>
       )}
-      {warning && <span className={`msg-run-warning small${m.status === 'asking' || m.status === 'approved' ? '' : ' after'}`} role={mismatched ? 'alert' : undefined}>{warning}</span>}
       {switched && <span className="muted small">{switched}</span>}
       {codeNote && <span className={`msg-run-warning small${m.status === 'asking' || m.status === 'approved' ? '' : ' after'}`}>{codeNote}</span>}
       {/* Which branch of each other project installed in the environment it runs against: changeable before it runs. */}
@@ -253,12 +263,12 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
               // (With several slots: "Add to slot 3", the slot picked above, then "Start now", outside the slots.)
               <>
                 <button className={`msg-build${switching ? '' : ' primary'}`} onClick={() => act('approve', { queue: true, slot: chosen })} disabled={!!busy}
-                        title={`${chosen === 'new' ? newSlotWords(next, paused) : slotPickWords(jobs, chosen, paused)} It goes to the Console as a job, where it is kept and can be run again later.${askedWhy(m)}`}>
+                        title={`${anywayNote(m, true)}${chosen === 'new' ? newSlotWords(next, paused) : slotPickWords(jobs, chosen, paused)} It goes to the Console as a job, where it is kept and can be run again later.${askedWhy(m)}`}>
                   {busy === `approve-queue-${chosen}` ? 'Adding…' : addWords(chosen, next, mismatched)}
                 </button>
                 <button className="msg-build" onClick={() => act('approve')} disabled={!!busy}
-                        title={`Send it to the Console as a job, where it is kept and can be run again later. ${startNowTitle(paused)}`}>
-                  {busy === 'approve' ? 'Starting…' : mismatched ? 'Start anyway' : 'Start now'}
+                        title={`${anywayNote(m)}Send it to the Console as a job, where it is kept and can be run again later. ${startNowTitle(paused)}`}>
+                  {busy === 'approve' ? 'Starting…' : startLabel}
                 </button>
               </>
             ) : asJob ? (
@@ -267,15 +277,15 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
               [
                 (
                   <button key="queue" className={`msg-build${!emptyQueue && !switching ? ' primary' : ''}`} onClick={() => act('approve', { queue: true })} disabled={!!busy}
-                          title={`${paused
+                          title={`${anywayNote(m, true)}${paused
                             ? "Send it to the Console as a job, where it is kept and can be run again later, and put it in the project's queue. The queue is paused, so it waits until you resume it."
                             : "Send it to the Console as a job, where it is kept and can be run again later, and put it in the project's queue: it waits its turn and starts by itself once the queued jobs before it have ended, so heavy runs go one at a time."}${askedWhy(m)}`}>
                     {busy === 'approve-queue' ? 'Adding…' : `Add to queue${mismatched ? ' anyway' : ''}`}
                   </button>
                 ),
                 <button key="now" className={`msg-build${emptyQueue && !switching ? ' primary' : ''}`} onClick={() => act('approve')} disabled={!!busy}
-                        title={`Send it to the Console as a job, where it is kept and can be run again later. ${startNowTitle(paused)}`}>
-                  {busy === 'approve' ? 'Starting…' : mismatched ? 'Start anyway' : 'Start now'}
+                        title={`${anywayNote(m)}Send it to the Console as a job, where it is kept and can be run again later. ${startNowTitle(paused)}`}>
+                  {busy === 'approve' ? 'Starting…' : startLabel}
                 </button>,
                 newSlot && (
                   <button key="new" className="msg-build new-slot" onClick={() => act('approve', { queue: true, slot: 'new' })} disabled={!!busy}
@@ -286,8 +296,8 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
               ].filter(Boolean)[emptyQueue ? 'reverse' : 'slice']()
             ) : (
               <button className={`msg-build${switching ? '' : ' primary'}`} onClick={() => act('approve')} disabled={!!busy}
-                      title={`${mismatched ? 'Run it now in the project folder as it is, this one time' : 'Run this command now, this one time, beside anything else running'}${askedWhy(m)}`}>
-                {busy === 'approve' ? 'Starting…' : mismatched ? 'Start anyway' : 'Start now'}
+                      title={`${mismatched ? `${anywayNote(m)}Run it now in your project folder as it is, this one time.` : 'Run this command now, this one time, beside anything else running'}${askedWhy(m)}`}>
+                {busy === 'approve' ? 'Starting…' : startLabel}
               </button>
             )}
             {switching && (

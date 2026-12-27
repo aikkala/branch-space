@@ -15,24 +15,101 @@ export function runWhere(m, branch, defaultBranch) {
 }
 
 /**
+ * What the project folder has open when it isn't the branch the command is meant for (`m.mismatch`, see folderMismatch
+ * in server/chatRuns.js; for a job, the folder as it was when the job started): { name: its branch, or the short sha of
+ * a commit that is on no branch, detached: whether that is such a commit }, or null when there is no mismatch (or the
+ * command runs in a branch's own copy, which never has one).
+ */
+export function folderOpen(m) {
+  const mm = m?.mismatch;
+  if (!mm) return null;
+  return mm.folderBranch ? { name: mm.folderBranch, detached: false } : { name: String(mm.sha ?? '').slice(0, 7) || 'an older commit', detached: true };
+}
+
+/** A card's run that was never started (skipped, couldn't be started, or taken out of the queue before its turn). */
+const neverRan = (m) => m?.status === 'skipped' || (m?.status === 'failed' && m.exitCode == null) || (m?.status === 'stopped' && m.startedAt == null);
+
+/**
+ * The reason, in one statement, why a command runs on the project folder's code rather than the branch it is meant
+ * for: "the branch your project folder has open (this chat is about main)"; for a commit on no branch, "the commit
+ * your project folder has open, which isn't on any branch (…)". `past`: it ran, so "had open". `chat`: the chat's
+ * branch, `on`: the branch the command is meant for (differs when Claude named another one).
+ */
+function folderWhy(open, on, chat, past) {
+  const has = past ? 'had' : 'has';
+  const meant = on === chat ? `this chat is about ${on}` : `meant for ${on}`;
+  return `${open.detached ? `the commit your project folder ${has} open, which isn't on any branch` : `the branch your project folder ${has} open`} (${meant})`;
+}
+
+/**
  * The one line on a command card saying which branch's code it runs on (`m.runOn`, which Claude named on its run block,
  * else the chat's `branch`), or null when there is nothing to say. While it waits for the person it always shows, as
  * "Runs on [branch]" (the card puts the branch picker there), adding that the output comes back to this chat only when
  * that branch isn't the chat's. Afterwards it shows only for another branch than the chat's: "Runs on", "Running on",
- * "Ran on" or, for one that never ran, "Meant to run on". Returns { lead, on, back } (`back`: '' or the words about
- * the output).
+ * "Ran on" or, for one that never ran, "Meant to run on".
+ *
+ * When the project folder has something else open than the branch the command is meant for (`m.mismatch`), the line names
+ * the code that really runs, the folder's branch (or the short sha of a commit on no branch), with the reason in one
+ * statement, and says so afterwards too ("Ran on x, the branch your project folder had open (this chat is about main)"):
+ * the card never names one branch and warns about another. For a job, `m.mismatch` is what the folder had when the job
+ * started; before that (waiting in the queue) it is what it had at the last look, checked again at the start.
+ * Returns { lead, on, back (`''` or the words about the output), why ('' unless the folder differs), folder: bool }.
  */
 export function runOnLine(m, branch) {
   const on = m?.runOn || branch || '';
   const other = !!m?.runOn && m.runOn !== branch;
-  const back = other ? 'output comes back to this chat' : '';
   const status = m?.status;
-  if (status === 'asking') return { lead: 'Runs on', on, back };
+  const open = folderOpen(m);
+  const lead = status === 'approved' || status === 'queued' ? 'Runs on' : status === 'running' ? 'Running on' : neverRan(m) ? 'Meant to run on' : 'Ran on';
+  const comes = other ? 'output comes back to this chat' : '';
+  if (status === 'asking') return open ? { lead: 'Runs on', on: open.name, back: comes, why: folderWhy(open, on, branch, false), folder: true } : { lead: 'Runs on', on, back: comes, why: '', folder: false };
+  if (open && !neverRan(m)) {
+    const past = lead === 'Ran on';
+    return { lead, on: open.name, back: past ? '' : comes, why: folderWhy(open, on, branch, past), folder: true };
+  }
   if (!other) return null;
-  if (status === 'approved' || status === 'queued') return { lead: 'Runs on', on, back };
-  if (status === 'running') return { lead: 'Running on', on, back };
-  if (status === 'skipped' || (status === 'failed' && m.exitCode == null)) return { lead: 'Meant to run on', on, back: '' };
-  return { lead: 'Ran on', on, back: '' };
+  return { lead, on, back: lead === 'Meant to run on' || lead === 'Ran on' ? '' : comes, why: '', folder: false };
+}
+
+/**
+ * The hover text of the "Runs on" line: where it runs (see runWhere) and, when the project folder has something else
+ * open than the branch the command is meant for, what that means: the code that runs is the folder's, and how to run the
+ * branch's own instead (the card's "Switch the folder" choice).
+ */
+export function runOnTitle(m, branch, defaultBranch) {
+  const on = m?.runOn || branch;
+  const base = `${runWhere(m, branch, defaultBranch)}${m?.runOn && m.runOn !== branch ? ` Claude asked to run this on ${m.runOn}, not on this chat's branch.` : ''}`;
+  const open = folderOpen(m);
+  if (!open) return base;
+  const what = open.detached ? `a commit (${open.name}) that isn't on any branch` : `the branch ${open.name}`;
+  if (m.status === 'done' || m.status === 'failed' || m.status === 'stopped') return `${base} It ran on what the folder had open then, ${what}, not on ${on}.`;
+  const later = m.status === 'approved' || m.status === 'queued' ? ' The folder is looked at again when it starts, and that is what runs.' : '';
+  const fix = switchChoice(m, on) ? ` “Switch the folder to ${on} and run” runs ${on}'s code instead.` : '';
+  return `${base} Your project folder has ${what} open, so that is the code it uses, not ${on}'s.${later}${fix}`;
+}
+
+/**
+ * The words of the button that starts a waiting command or job now, "Start now", or when the project folder has
+ * something else open than its branch, what starting it does: "Run on old-branch anyway" (a command), "Start on
+ * old-branch anyway" (a job, `asJob`).
+ */
+export function startWords(m, asJob = false) {
+  const open = folderOpen(m);
+  if (!open) return 'Start now';
+  return `${asJob ? 'Start' : 'Run'} on ${open.name} anyway`;
+}
+
+/**
+ * The sentence the buttons that start or queue a waiting card anyway start their hover text with, saying which code
+ * runs (the folder's, not the branch the command is meant for), or ''. `queued`: it waits for its turn, so the folder
+ * is looked at again then.
+ */
+export function anywayNote(m, queued = false) {
+  const open = folderOpen(m);
+  if (!open) return '';
+  return queued
+    ? `It runs on whatever your project folder has open when its turn comes (now ${open.name}). `
+    : `It runs on ${open.name}, what your project folder has open. `;
 }
 
 /**
@@ -329,9 +406,10 @@ export function switchedNote(m, branch) {
 }
 
 /**
- * The warning on a command card when the folder it runs in is on another branch than the chat (`m.mismatch`, see
- * folderMismatch in server/chatRuns.js), in plain words, or '' when there is none. Before it runs, it asks whether to
- * run it anyway; once it ran, it says where it ran.
+ * The warning on a command set up to run later (a card without the "Runs on" line) when the folder it runs in is on
+ * another branch than the chat (`m.mismatch`, see folderMismatch in server/chatRuns.js), in plain words, or '' when there
+ * is none. Waiting, it says what the folder has open; once it ran, where it ran. A command card in the chat says the
+ * same in its "Runs on" line instead (see runOnLine).
  */
 export function folderWarning(m, branch) {
   const mm = m?.mismatch;
@@ -342,7 +420,7 @@ export function folderWarning(m, branch) {
     const has = mm.folderBranch
       ? `Your project folder currently has branch ${mm.folderBranch} open, not ${branch}.`
       : `Your project folder currently has an older point (${String(mm.sha ?? '').slice(0, 7)}) open that isn't on any branch, not ${branch}.`;
-    return `${has} The command runs on what the folder has, so it may not match what Claude looked at.${m.status === 'asking' && m.role !== 'later' ? ' Start it anyway?' : ''}`;
+    return `${has} The command runs on what the folder has, so it may not match what Claude looked at.`;
   }
   return `This ran in your project folder while it was on ${on}, not on ${branch}.`;
 }

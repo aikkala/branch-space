@@ -106,14 +106,14 @@ test('Claude is told how to run a command on another branch, and which branches 
 test('the card says which branch the command runs on, in plain words, before and after', () => {
   const m = { status: 'asking', runOn: 'feature/tool' };
   // One line, "Runs on [branch]", saying the output comes back here only when it isn't the chat's branch.
-  assert.deepEqual(runOnLine(m, 'main'), { lead: 'Runs on', on: 'feature/tool', back: 'output comes back to this chat' });
-  assert.deepEqual(runOnLine({ status: 'asking' }, 'main'), { lead: 'Runs on', on: 'main', back: '' }, 'the chat\'s own branch: said once, nothing to add');
-  assert.deepEqual(runOnLine({ status: 'asking', runOn: 'main' }, 'main'), { lead: 'Runs on', on: 'main', back: '' });
-  assert.deepEqual(runOnLine({ ...m, status: 'queued' }, 'main'), { lead: 'Runs on', on: 'feature/tool', back: 'output comes back to this chat' });
-  assert.deepEqual(runOnLine({ ...m, status: 'running' }, 'main'), { lead: 'Running on', on: 'feature/tool', back: 'output comes back to this chat' });
+  assert.deepEqual(runOnLine(m, 'main'), { lead: 'Runs on', on: 'feature/tool', back: 'output comes back to this chat', why: '', folder: false });
+  assert.deepEqual(runOnLine({ status: 'asking' }, 'main'), { lead: 'Runs on', on: 'main', back: '', why: '', folder: false }, 'the chat\'s own branch: said once, nothing to add');
+  assert.deepEqual(runOnLine({ status: 'asking', runOn: 'main' }, 'main'), { lead: 'Runs on', on: 'main', back: '', why: '', folder: false });
+  assert.deepEqual(runOnLine({ ...m, status: 'queued' }, 'main'), { lead: 'Runs on', on: 'feature/tool', back: 'output comes back to this chat', why: '', folder: false });
+  assert.deepEqual(runOnLine({ ...m, status: 'running' }, 'main'), { lead: 'Running on', on: 'feature/tool', back: 'output comes back to this chat', why: '', folder: false });
   // Afterwards it still says plainly where it ran, or was meant to.
-  assert.deepEqual(runOnLine({ ...m, status: 'done' }, 'main'), { lead: 'Ran on', on: 'feature/tool', back: '' });
-  assert.deepEqual(runOnLine({ ...m, status: 'skipped' }, 'main'), { lead: 'Meant to run on', on: 'feature/tool', back: '' });
+  assert.deepEqual(runOnLine({ ...m, status: 'done' }, 'main'), { lead: 'Ran on', on: 'feature/tool', back: '', why: '', folder: false });
+  assert.deepEqual(runOnLine({ ...m, status: 'skipped' }, 'main'), { lead: 'Meant to run on', on: 'feature/tool', back: '', why: '', folder: false });
   assert.equal(runOnLine({ status: 'done' }, 'main'), null, 'one that ran on the chat\'s own branch needs no line');
   assert.equal(runWhere(m, 'main', 'main'), "Runs in feature/tool's own copy.");
   assert.equal(runWhere({ ...m, runOn: 'main' }, 'feature/tool', 'main'), 'Runs in your project folder.', 'the main line runs in the project folder');

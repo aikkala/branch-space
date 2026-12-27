@@ -1968,6 +1968,9 @@ button.link:hover { background: none; }
 :root, [data-theme] { --c-run-on: var(--muted); --c-run-on-name: var(--text); }
 .msg.run { --run-control-h: 26px; }
 .msg-run-on { display: block; color: var(--c-run-on); min-width: 0; }
+.msg-run-on.folder { padding: 6px 10px; border-left: 3px solid var(--c-warning); background: var(--c-warning-bg); border-radius: 0 6px 6px 0; }
+.msg-run-on.folder.after { opacity: 0.85; }
+.msg-run-on.folder .run-on-picker { margin-left: 6px; }
 .msg-run-on-name { color: var(--c-run-on-name); font-weight: 600; overflow-wrap: anywhere; }
 .run-on-picker { font: inherit; font-size: 12.5px; height: var(--run-control-h); min-height: var(--run-control-h); box-sizing: border-box; padding: 0 6px;
   max-width: 100%; margin: 1px 0; vertical-align: middle; color: var(--text); background: var(--c-field-bg); border: 1px solid var(--border); border-radius: 8px; }
