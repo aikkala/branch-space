@@ -1,0 +1,24 @@
+done:
+  - "Sites Claude may open" is in its own Settings section "What chat Claude may open" right after "Chats and Console", still saved for all projects in the same storage
+  - The chat system prompt, the WebFetch-off line, the guard's block message, comments, tests, descriptions and docs name the new section
+  - The reply-details switch row has the same space above as the number rows and its text wraps at the same edge; other switches are unchanged
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The sites list is its own section after "Chats and Console"
+    done: [1]
+    files: [web/src/Settings.jsx, server/developerTerms.test.js]
+    evidence:
+      - { kind: test, what: Settings section titles, test: server/developerTerms.test.js }
+      - { kind: picture, what: Desktop Settings with both sections, file: desktop-settings.png }
+  - claim: Every pointer to where the sites are set names the new section (only the section name changed in the prompt)
+    done: [2]
+    files: [server/chatGuard.js, server/chat.js, server/chatSettings.js, bin/chat-guard.js, server/chatGuard.test.js, docs/security.md, .branch-space/code]
+    evidence:
+      - { kind: test, what: Guard wording tests, test: server/chatGuard.test.js }
+  - claim: The switch row lines up with the number rows (spacing above, same right-hand slot width), only where marked inList
+    done: [3]
+    files: [web/src/Settings.jsx, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: Desktop alignment, file: desktop-settings.png }
+      - { kind: picture, what: Phone Settings → Claude end, file: tour/settings-claude-end-390x844.png }
+      - { kind: text, what: Phone tour on the Claude settings screens, result: "Phone tour passed" }

@@ -193,7 +193,7 @@ test('a queued job waits without running, starts when told, and can be taken out
 });
 
 test('a queued command\'s card and Console tab say plainly that it waits its turn, and where it is in the line', async () => {
-  const { jobCard, runCard, folderWarning } = await import('../web/src/chatRun.js');
+  const { jobCard, runCard, runOnLine } = await import('../web/src/chatRun.js');
   const { tabBusy } = await import('../web/src/consoleTabs.js');
   const jobs = [
     { id: 'r', status: 'running', queue: true, command: 'train big', startedAt: 1 },
@@ -213,8 +213,10 @@ test('a queued command\'s card and Console tab say plainly that it waits its tur
   });
   // Once it ran it reads as any other command.
   assert.equal(jobCard({ ...m, status: 'done', startedAt: 0, endedAt: 5000 }, null, 100).state, 'Finished OK in 5 s.');
-  // The warning about the folder being on another branch speaks of what will happen, as before it ran.
-  assert.match(folderWarning({ ...m, mismatch: { folderBranch: 'other' } }, 'main'), /currently has branch other open/);
+  // The "Runs on" line for the folder being on another branch speaks of what will happen, as before it ran.
+  assert.deepEqual(runOnLine({ ...m, mismatch: { folderBranch: 'other' } }, 'main'), {
+    lead: 'Runs on', on: 'other', back: '', folder: true, why: 'the branch your project folder has open (this chat is about main)',
+  });
   // A Console tab whose run waits in the queue counts as busy (it can't be closed or run again meanwhile).
   assert.equal(tabBusy({ runs: ['j1'] }, jobs), true);
 });

@@ -1,0 +1,29 @@
+done:
+  - With the project folder on another branch (or a commit on no branch), the command card's "Runs on" line names the code that will really run, with the reason in one statement; no separate warning paragraph, so the card no longer says two different things.
+  - The start button reads "Run on <folder's branch> anyway" (jobs: "Start on … anyway"), the switch choice stays, and explanations are in hover text.
+  - With no mismatch, or after the folder was switched, the card reads "main (this chat)" with no warning; after a run it says in the past tense what it ran on.
+  - Jobs (queue and Console) show the branch the folder had at the moment the job started.
+tests: { run: "node --test {files}" }
+claims:
+  - claim: The "Runs on" line, button words and hover texts name the folder's branch (or short sha) when the folder differs, for no mismatch, a branch, a detached commit, after switching and after the run.
+    done: [1, 2, 3]
+    files: [web/src/chatRun.js, web/src/ChatRun.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Helper and card wording tests, test: [server/chatFolderBranch.test.js, server/chatCommandsJobs.test.js, server/chatOtherBranch.test.js] }
+      - { kind: picture, what: The card on a phone with the folder on autopilot/2026-12-27, file: folder-branch-card-phone.png }
+  - claim: A queued or started job's card and its Console tab show the folder as it was when the job started, not at approval.
+    done: [4]
+    files: [web/src/consoleTabs.js, server/chatFolderBranch.test.js, server/runQueue.test.js, server/consolesView.test.js]
+    evidence:
+      - { kind: test, what: Queued job started after the folder moved; job that ran on the folder's branch; Console version words, test: [server/chatFolderBranch.test.js, server/consolesView.test.js, server/runQueue.test.js] }
+  - claim: The phone tour has a screen for the card with the folder on another branch and passes the layout checks on it and the other command and job card screens.
+    done: [1, 2]
+    files: [scripts/phone-tour.mjs, server/tourWording.test.js]
+    evidence:
+      - { kind: command, what: Tour wording test, command: "node --test server/tourWording.test.js", expect: "pass 1" }
+      - { kind: text, what: "Phone tour (--only the command and job card screens --phone-only)", text: "Passed: no broken button rows or labels outside the allowed lists" }
+  - claim: Descriptions in .branch-space are updated for chatRun.js, consoleTabs.js and ChatRun.jsx.
+    done: [1, 2, 3, 4]
+    files: [.branch-space/code/web/src]
+    evidence:
+      - { kind: command, what: No stale entries for the touched files, command: "node bin/branch-space.js map status | grep -E 'chatRun|consoleTabs|ChatRun' ; test $? -ne 0" }

@@ -1968,6 +1968,9 @@ button.link:hover { background: none; }
 :root, [data-theme] { --c-run-on: var(--muted); --c-run-on-name: var(--text); }
 .msg.run { --run-control-h: 26px; }
 .msg-run-on { display: block; color: var(--c-run-on); min-width: 0; }
+.msg-run-on.folder { padding: 6px 10px; border-left: 3px solid var(--c-warning); background: var(--c-warning-bg); border-radius: 0 6px 6px 0; }
+.msg-run-on.folder.after { opacity: 0.85; }
+.msg-run-on.folder .run-on-picker { margin-left: 6px; }
 .msg-run-on-name { color: var(--c-run-on-name); font-weight: 600; overflow-wrap: anywhere; }
 .run-on-picker { font: inherit; font-size: 12.5px; height: var(--run-control-h); min-height: var(--run-control-h); box-sizing: border-box; padding: 0 6px;
   max-width: 100%; margin: 1px 0; vertical-align: middle; color: var(--text); background: var(--c-field-bg); border: 1px solid var(--border); border-radius: 8px; }
@@ -4436,6 +4439,7 @@ button.cs-review-button { margin-top: 6px; }
 /* Adding a folder name to skip: its own labelled box, so it doesn't read as the bring-along path box. */
 .settings .settings-crosslink { margin: 0 0 10px; }
 .settings .settings-section .settings-crosslink { margin: 8px 0 0; }
+.skip-chip.read-folder-off code { text-decoration: line-through; color: var(--muted); }
 .settings .skip-add { display: block; margin-top: 4px; padding: 8px 10px; border: 1px dashed var(--border); border-radius: 8px; }
 .settings .skip-add-label { display: block; margin-bottom: 6px; }
 .settings .skip-add-row { gap: 8px; margin: 0; }
@@ -4462,6 +4466,10 @@ button.cs-review-button { margin-top: 6px; }
 .settings .setting-number input { width: 80px; margin: 0; padding: 6px 8px; }
 /* The unit after the box always takes the same room (even when there is none), so the boxes line up. */
 .settings .setting-number .setting-unit { width: 34px; }
+/* A switch among the number rows: their space above, and a right-hand slot as wide as theirs (80px box + 6px gap + 34px unit). */
+.modal label.setting-switch.in-list { margin-top: 16px; }
+.settings .setting-switch-slot { display: flex; justify-content: flex-end; width: 120px; flex: none; }
+@media (max-width: 520px) { .settings .setting-switch-slot { width: auto; } } /* the row wraps: the switch sits under its text, like the number boxes */
 .theme-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
 .theme-card { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; padding: 10px; }
 .theme-card.on { border-color: var(--c-default); box-shadow: 0 0 0 1px var(--c-default); }

@@ -208,12 +208,22 @@ asked about every time.
 
 Chat Claude reads files only in the folders Branch Space gives it: its copy of the branch, the project folder,
 attachments, job output and logs, and the files it made. WebFetch opens pages only on the sites listed in
-**Settings → Claude → Chats → Sites Claude may open** (each with its subdomains; by default code hosts and the
+**Settings → Claude → What chat Claude may open → Sites Claude may open** (each with its subdomains; by default code hosts and the
 documentation of common languages and tools, none where a page's owner sees the addresses it is opened with). WebSearch
 stays free: it only sends a search query. So text in an issue or a page can't have Claude read `~/.ssh` or a token and
 put it in a web address. Two layers keep it so: Claude Code's own permissions (no blanket `Read` rule, `WebFetch(domain:…)`
 rules only) and a PreToolUse hook (`bin/chat-guard.js`, see `server/chatGuard.js`) that checks every read and fetch, so
 broad rules in your own Claude settings don't open it up again. `*` in the list allows any site.
+
+A project can let its chats read more folders outside the project, read-only: **Settings → Project → Folders chat
+Claude may read** (see `server/chatReadFolders.js`). Each is one more `--add-dir` for chat Claude (the normal chat,
+the chat while Claude builds, and "Ask Claude" about a Console run), so the same guard allows reads there, and Claude
+is told the folders by full path. Builds and one-off files don't use the list. A folder is checked when it is added
+and again before each chat message (links followed): it must exist and be a folder, and it can't be `/`, the home
+folder, a parent of it, or anything that is, holds or sits in `~/.ssh`, `~/.gnupg`, `~/.config`, `~/.aws`, `~/.azure`,
+`~/.kube`, `~/.docker`, `~/.claude`, `~/.password-store`, `~/.local/share/keyrings`, `~/.mozilla`, `~/Library/Keychains`,
+`~/Library/Application Support` or Branch Space's own folder. At most 20 per project. Claude can read everything in
+them, so don't add a folder that holds keys or tokens. Nothing here lets a chat write anywhere.
 
 A task Claude **does** run commands without asking, like Claude Code itself. Worktrees keep tasks apart, but they are
 not a sandbox. For code or issues you don't trust, run Branch Space in a container or VM.
@@ -250,7 +260,8 @@ API. Links from Claude, PRs and evidence files become links only when they are `
 - **The one-time code** in the address the command opens can be seen in the process list. Another account that watches
   for it and uses it before your browser does gets logged in. Your browser then shows the login page, which is the sign
   that this happened. Use `--no-open` and the printed address if that worries you.
-- **Chat Claude can still read the project and open the allowed sites without asking.** Instructions hidden in an
+- **Chat Claude can still read the project (and the folders added in Settings → Project → Folders chat Claude may
+  read) and open the allowed sites without asking.** Instructions hidden in an
   issue or web page could make it put something from the project into a web address on one of those sites; keep the
   list to sites whose owners can't see the addresses they are opened with. MCP servers are off in chats.
 - **Tasks that chat Claude adds** go straight onto the task list, and are built like any other task once autopilot

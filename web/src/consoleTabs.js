@@ -10,14 +10,22 @@ export const shortVersion = (sha) => String(sha ?? '').slice(0, 7);
  * branches as the page has them, each { name, sha }), else "main, commit abc1234"; with ", plus unsaved changes" when
  * its folder had changes not yet saved as a commit when it started. A branch no longer there says so, unless `quiet`
  * (where BRANCH_REMOVED is shown beside it instead).
+ *
+ * A job that ran in the project folder while it had another branch open than the one it was meant for (`j.mismatch`, the
+ * folder as it was when the job started) says what it really ran on: that branch ("old-branch, latest, not main"), or
+ * "commit abc1234, on no branch, not main" for a commit that is on no branch.
  */
 export function versionWords(j, branches = [], { quiet = false } = {}) {
   if (!j?.branch) return '';
-  const b = branches.find((x) => x.name === j.branch);
-  const name = b || quiet ? j.branch : `${j.branch} (removed since)`;
-  if (!j.sha) return name;
+  const mm = j.mismatch;
+  if (mm && !mm.folderBranch) return `commit ${shortVersion(mm.sha ?? j.sha)}, on no branch, not ${j.branch}${j.dirty ? ', plus uncommitted changes' : ''}`;
+  const name0 = mm ? mm.folderBranch : j.branch;
+  const b = branches.find((x) => x.name === name0);
+  const name = b || quiet ? name0 : `${name0} (removed since)`;
+  const not = mm ? `, not ${j.branch}` : '';
+  if (!j.sha) return `${name}${not}`;
   const which = b && b.sha === j.sha ? 'latest' : `commit ${shortVersion(j.sha)}`;
-  return `${name}, ${which}${j.dirty ? ', plus uncommitted changes' : ''}`;
+  return `${name}, ${which}${not}${j.dirty ? ', plus uncommitted changes' : ''}`;
 }
 
 /**
@@ -26,7 +34,8 @@ export function versionWords(j, branches = [], { quiet = false } = {}) {
  * picture; once the branch is brought back the note goes.
  */
 export function branchRemoved(j, branches = []) {
-  return !!j?.branch && branches.length > 0 && !branches.some((b) => b.name === j.branch);
+  const name = j?.mismatch ? j.mismatch.folderBranch : j?.branch;
+  return !!name && branches.length > 0 && !branches.some((b) => b.name === name);
 }
 
 /** The small note beside a run whose branch was removed, and what it means. */
@@ -36,10 +45,12 @@ export const BRANCH_REMOVED_TITLE = 'The branch this ran on was removed, so its 
 /** The tooltip for a run's commit: the full hash, and what "latest" and "uncommitted changes" mean. */
 export function versionTitle(j, branches = []) {
   if (!j?.sha) return 'The commit it ran on isn\'t known';
-  const b = branches.find((x) => x.name === j.branch);
+  const mm = j.mismatch;
+  const name = mm ? mm.folderBranch : j.branch;
+  const b = name ? branches.find((x) => x.name === name) : null;
   const latest = b && b.sha === j.sha;
   return [
-    `It ran on commit ${j.sha} of ${j.branch}.`,
+    mm ? `It was meant for ${j.branch}, but your project folder had ${name ? `branch ${name}` : 'a commit on no branch'} open when it started, so it ran on commit ${j.sha}${name ? ` of ${name}` : ''}.` : `It ran on commit ${j.sha} of ${j.branch}.`,
     latest ? 'That is still the latest commit of the branch.' : b ? 'The branch has newer commits since.' : '',
     j.dirty ? 'Its folder also had uncommitted changes.' : '',
   ].filter(Boolean).join(' ');

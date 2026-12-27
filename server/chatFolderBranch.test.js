@@ -10,7 +10,7 @@ import { git } from './git.js';
 import { Repo } from './repo.js';
 import { Chats, runPlace } from './chat.js';
 import { busyFolderWords, folderHead, folderMismatch, folderNote, openElsewhereWords, runReport, sameMismatch, unsavedFolderWords } from './chatRuns.js';
-import { folderWarning, runWhere, switchChoice, switchedNote } from '../web/src/chatRun.js';
+import { anywayNote, folderOpen, folderWarning, runOnLine, runOnTitle, runWhere, startWords, switchChoice, switchedNote } from '../web/src/chatRun.js';
 
 const commit = (cwd, msg) => git(['-c', 'user.name=T', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', msg], { cwd });
 
@@ -87,13 +87,93 @@ test('Claude is told which branch the project folder is on, and warned when it i
   assert.match(runReport([{ command: 'bash search.sh', status: 'done', exitCode: 0, output: '', branch: 'main', mismatch: { folderBranch: 'old-branch', sha: 'c' } }]), /Ran `bash search.sh` \(in a folder on branch `old-branch`, not on `main`\)/);
 });
 
-test('the command card warns in plain words, and asks to start it anyway', () => {
-  const m = { status: 'asking', mismatch: { folderBranch: 'old-branch', sha: 'c0ffee12' } };
-  assert.equal(folderWarning(m, 'main'), 'Your project folder currently has branch old-branch open, not main. The command runs on what the folder has, so it may not match what Claude looked at. Start it anyway?');
+test('a command set up for later warns in plain words about the folder', () => {
+  const m = { status: 'asking', role: 'later', mismatch: { folderBranch: 'old-branch', sha: 'c0ffee12' } };
+  assert.equal(folderWarning(m, 'main'), 'Your project folder currently has branch old-branch open, not main. The command runs on what the folder has, so it may not match what Claude looked at.');
   assert.match(folderWarning({ ...m, mismatch: { folderBranch: null, sha: 'c0ffee12' } }, 'main'), /currently has an older point \(c0ffee1\) open that isn't on any branch, not main/);
   assert.equal(folderWarning({ ...m, status: 'done' }, 'main'), 'This ran in your project folder while it was on the branch old-branch, not on main.');
-  assert.doesNotMatch(folderWarning({ ...m, role: 'later' }, 'main'), /anyway/);
+  assert.doesNotMatch(folderWarning(m, 'main'), /anyway/);
   assert.equal(folderWarning({ status: 'asking' }, 'main'), '');
+});
+
+// ---- the command card's "Runs on" line says which code really runs ---------------------------------------------------
+
+const folderOnBranch = { folderBranch: 'autopilot/2026-12-27', sha: 'a1b2c3d4e5' };
+const folderOnCommit = { folderBranch: null, sha: 'c0ffee1234' };
+
+test('"Runs on" with the folder on the chat\'s branch: main, with no warning and nothing about the folder', () => {
+  const m = { status: 'asking', where: 'project', mismatch: null };
+  assert.deepEqual(runOnLine(m, 'main'), { lead: 'Runs on', on: 'main', back: '', why: '', folder: false });
+  assert.equal(folderOpen(m), null);
+  assert.equal(startWords(m), 'Start now');
+  assert.equal(anywayNote(m), '');
+  assert.equal(runOnTitle(m, 'main', 'main'), 'Runs in your project folder.');
+  // Afterwards nothing is said about a command that ran where it was meant to.
+  assert.equal(runOnLine({ ...m, status: 'done' }, 'main'), null);
+});
+
+test('"Runs on" with the folder on another branch names that branch and why, not the chat\'s', () => {
+  const m = { status: 'asking', where: 'project', mismatch: folderOnBranch };
+  const line = runOnLine(m, 'main');
+  assert.deepEqual(line, {
+    lead: 'Runs on', on: 'autopilot/2026-12-27', back: '', folder: true,
+    why: 'the branch your project folder has open (this chat is about main)',
+  });
+  assert.doesNotMatch(JSON.stringify(line), /main, \(this chat\)|main \(this chat\)/, 'never claims main (this chat)');
+  assert.deepEqual(folderOpen(m), { name: 'autopilot/2026-12-27', detached: false });
+  // The choices name their outcome; the hover text explains.
+  assert.equal(startWords(m), 'Run on autopilot/2026-12-27 anyway');
+  assert.equal(startWords(m, true), 'Start on autopilot/2026-12-27 anyway');
+  assert.match(anywayNote(m), /^It runs on autopilot\/2026-12-27, what your project folder has open\. $/);
+  assert.match(anywayNote(m, true), /whatever your project folder has open when its turn comes \(now autopilot\/2026-12-27\)/);
+  const title = runOnTitle({ ...m }, 'main', 'main');
+  assert.match(title, /Your project folder has the branch autopilot\/2026-12-27 open, so that is the code it uses, not main's\./);
+  assert.match(title, /“Switch the folder to main and run” runs main's code instead\./);
+  // Waiting in the queue: the folder is looked at again when it starts.
+  assert.match(runOnTitle({ ...m, status: 'queued' }, 'main', 'main'), /looked at again when it starts/);
+  // Claude named another branch for it: said as what it was meant for.
+  assert.equal(runOnLine({ ...m, runOn: 'main' }, 'feature/x').why, 'the branch your project folder has open (meant for main)');
+});
+
+test('"Runs on" with the folder on a commit that is on no branch shows its short sha', () => {
+  const m = { status: 'asking', where: 'project', mismatch: folderOnCommit };
+  assert.deepEqual(runOnLine(m, 'main'), {
+    lead: 'Runs on', on: 'c0ffee1', back: '', folder: true,
+    why: "the commit your project folder has open, which isn't on any branch (this chat is about main)",
+  });
+  assert.equal(startWords(m), 'Run on c0ffee1 anyway');
+  assert.match(runOnTitle(m, 'main', 'main'), /a commit \(c0ffee1\) that isn't on any branch/);
+});
+
+test('once the folder was switched the line is back to the chat\'s branch, with no warning', () => {
+  const asking = { status: 'asking', where: 'project', mismatch: folderOnBranch };
+  assert.ok(switchChoice(asking, 'main'));
+  // The server clears the mismatch when it switched the folder (see Chats.switchFolderAndRun).
+  const switched = { ...asking, mismatch: null, switched: { folderBranch: 'autopilot/2026-12-27', sha: 'a1b2c3d4e5' } };
+  assert.deepEqual(runOnLine({ ...switched, status: 'running' }, 'main'), null, 'it runs on main, as meant');
+  assert.deepEqual(runOnLine({ ...switched, status: 'asking' }, 'main'), { lead: 'Runs on', on: 'main', back: '', why: '', folder: false });
+  assert.equal(startWords(switched), 'Start now');
+  assert.equal(switchChoice(switched, 'main'), null);
+  assert.match(switchedNote(switched, 'main'), /switched from autopilot\/2026-12-27 to main for this command, and stays on main/);
+});
+
+test('after the run the line says what it really ran on, in the past tense', () => {
+  const ran = { status: 'done', where: 'project', mismatch: folderOnBranch };
+  assert.deepEqual(runOnLine(ran, 'main'), {
+    lead: 'Ran on', on: 'autopilot/2026-12-27', back: '', folder: true,
+    why: 'the branch your project folder had open (this chat is about main)',
+  });
+  assert.equal(runOnLine({ ...ran, status: 'running' }, 'main').lead, 'Running on');
+  assert.equal(runOnLine({ ...ran, status: 'failed', exitCode: 2 }, 'main').lead, 'Ran on');
+  assert.equal(runOnLine({ ...ran, mismatch: folderOnCommit }, 'main').why, "the commit your project folder had open, which isn't on any branch (this chat is about main)");
+  assert.match(runOnTitle(ran, 'main', 'main'), /It ran on what the folder had open then, the branch autopilot\/2026-12-27, not on main\./);
+  // A run that never started ran on nothing: the line doesn't claim it did.
+  assert.equal(runOnLine({ ...ran, status: 'skipped' }, 'main'), null);
+  assert.equal(runOnLine({ ...ran, status: 'failed', exitCode: null }, 'main'), null);
+  // …and a job's card shows the folder as it was when the job started (its `mismatch` is replaced then).
+  const queued = { status: 'queued', jobId: 'j', where: 'project', mismatch: null };
+  assert.equal(runOnLine(queued, 'main'), null, 'nothing to say while it waits on main as meant');
+  assert.equal(runOnLine({ ...queued, status: 'running', mismatch: folderOnBranch }, 'main').on, 'autopilot/2026-12-27');
 });
 
 test('in the main chat with the folder on an old branch: Claude knows, the card warns, and an always allowed command asks', async () => {
@@ -114,12 +194,18 @@ test('in the main chat with the folder on an old branch: Claude knows, the card 
     assert.equal(run.mismatch.folderBranch, 'old-branch');
     assert.equal(run.where, 'project', 'the main chat runs in the project folder');
     assert.equal(runWhere(run, 'main', 'main'), 'Runs in your project folder.');
+    // The card names the code that really runs (the folder's branch), once, with why; no "main" claimed.
+    assert.deepEqual(runOnLine(run, 'main'), { lead: 'Runs on', on: 'old-branch', back: '', folder: true, why: 'the branch your project folder has open (this chat is about main)' });
+    assert.equal(startWords(run), 'Run on old-branch anyway');
 
     // Run anyway, and remember it: it runs in the folder as it is, and Claude hears where it ran (with the next message).
     await chats.approveRun('main', run.id, { always: true });
     view = await until(chats, 'main', (v) => lastRun(v).status === 'done');
     assert.equal(lastRun(view).output, 'old search\n');
     assert.equal(chats.jobs.get(lastRun(view).jobId).mismatch.folderBranch, 'old-branch', 'the job keeps where it ran');
+    // …and afterwards the card still says what it ran on, not main.
+    assert.equal(runOnLine(lastRun(view), 'main').lead, 'Ran on');
+    assert.equal(runOnLine(lastRun(view), 'main').on, 'old-branch');
 
     // Even though it is always allowed now, it asks again while the folder is on the other branch.
     await chats.send('again', 'main');
@@ -306,8 +392,55 @@ test('switching a clean project folder: it moves to the chat\'s branch, stays th
     assert.equal(lastRun(view).output, 'found 3\n', 'it ran on main');
     assert.equal(lastRun(view).mismatch, null);
     assert.deepEqual(lastRun(view).switched, { folderBranch: 'old-branch', sha: run.mismatch.sha });
+    assert.equal(runOnLine(lastRun(view), 'main'), null, 'after the switch it ran on main, as the card said: nothing to warn about');
     assert.equal(chats.jobs.get(lastRun(view).jobId).mismatch, null, 'the job ran on the chat\'s branch');
     assert.equal((await folderHead(repoDir)).branch, 'main', 'the folder stays on main afterwards');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a queued job\'s card shows the folder as it was when the job started, not when it was approved', async () => {
+  const { dir, repoDir, fake } = await setup();
+  try {
+    fs.writeFileSync(path.join(dir, 'reply-1.txt'), 'Queueing it.\n\n```job\nbash search.sh\n```');
+    const chats = new Chats(new Repo(repoDir), path.join(dir, 'data'), { bin: fake });
+    chats.setQueuePaused(true);
+    await chats.send('run the search', 'main', { defaultBranch: 'main' });
+    let view = await until(chats, 'main', (v) => v.status === 'idle' && lastRun(v) && !lastRun(v).checking);
+    const run = lastRun(view);
+    assert.equal(run.job, true);
+    assert.equal(runOnLine(run, 'main').on, 'old-branch', 'asked while the folder is on old-branch');
+    assert.equal(startWords(run, true), 'Start on old-branch anyway');
+    await chats.approveRun('main', run.id, { queue: true });
+    assert.equal(lastRun(chats.viewOf('main')).status, 'queued');
+    // The folder moves to main while the job waits: when it starts, its card shows main as it was meant (no mismatch).
+    fs.rmSync(path.join(repoDir, 'search.sh'));
+    await git(['checkout', '-q', 'main'], { cwd: repoDir });
+    chats.setQueuePaused(false);
+    view = await until(chats, 'main', (v) => lastRun(v).status === 'done');
+    assert.equal(lastRun(view).output, 'found 3\n', 'it ran on main');
+    assert.equal(lastRun(view).mismatch, null);
+    assert.equal(runOnLine(lastRun(view), 'main'), null);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a queued job that starts while the folder is on another branch says what it ran on', async () => {
+  const { dir, repoDir, fake } = await setup();
+  try {
+    fs.writeFileSync(path.join(dir, 'reply-1.txt'), 'Queueing it.\n\n```job\nbash search.sh\n```');
+    const chats = new Chats(new Repo(repoDir), path.join(dir, 'data'), { bin: fake });
+    await chats.send('run the search', 'main', { defaultBranch: 'main' });
+    let view = await until(chats, 'main', (v) => v.status === 'idle' && lastRun(v) && !lastRun(v).checking);
+    await chats.approveRun('main', lastRun(view).id, { queue: true });
+    view = await until(chats, 'main', (v) => lastRun(v).status === 'done');
+    assert.equal(lastRun(view).output, 'old search\n', 'it ran on what the folder had');
+    const line = runOnLine(lastRun(view), 'main');
+    assert.equal(line.lead, 'Ran on');
+    assert.equal(line.on, 'old-branch');
+    assert.equal(chats.jobs.get(lastRun(view).jobId).mismatch.folderBranch, 'old-branch');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

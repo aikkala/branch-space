@@ -44,6 +44,7 @@ function expectedTexts(screen) {
 // Pieces the app joins from several parts of its code, so the whole sentence is not written anywhere in one piece.
 const JOINED = {
   'chats about main (main line)': ['chats about', '(main line)'],
+  'switch the folder to main and run': ['switch the folder to', 'and run'],
   'new job from a command typed in a terminal': ['new job', 'from a command typed in a terminal'],
   'this sends feature/formal to the project on github': ['this sends', 'to the project on github'],
   'mark the newest main as release': ['mark the newest', 'as release'],

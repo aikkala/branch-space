@@ -1,5 +1,5 @@
 description: >
-  Settings → Chats and Console, kept for the whole app: how many closed chats are kept and listed in the chat's "Earlier chats", how many closed Console tabs are kept (40 unless changed, 5 to 1000), how many days unused make a chat old for its "Close …" and "Delete … older than …" buttons, and the sites chat Claude may open with WebFetch (a default list until changed; see chatGuard.js), and whether chat replies show their "Details" (time, tokens; off until turned on).
+  Settings → Chats and Console and What chat Claude may open, kept for the whole app: how many closed chats are kept and listed in the chat's "Earlier chats", how many closed Console tabs are kept (40 unless changed, 5 to 1000), how many days unused make a chat old for its "Close …" and "Delete … older than …" buttons, and the sites chat Claude may open with WebFetch (a default list until changed; see chatGuard.js), and whether chat replies show their "Details" (time, tokens; off until turned on).
 symbols:
   cleanChatSettings:
     description: The settings with anything missing or out of range replaced by its default (50 closed chats, 40 closed Console tabs, a day, the default sites); a list of sites saved once is kept even when empty.

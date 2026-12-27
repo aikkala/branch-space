@@ -10,7 +10,7 @@ import {
 } from '../web/src/consoles.js';
 import {
   closedTabs, consoleRunning, consoleWork, filesTabWords, halfTitle, isTerminalTab, movedWords, openTabs, rerunChoices, runChat, runChatTitle, runWho, shortCommand, shownTab, tabBusy, tabRuns, tabState, tabTitle, terminalChoices, versionTitle,
-  versionWords, withTab, withoutTab,
+  branchRemoved, versionWords, withTab, withoutTab,
 } from '../web/src/consoleTabs.js';
 
 const now = 1_000_000_000_000;
@@ -178,6 +178,24 @@ test("a Console run says which chat it came from, and finds the message holding 
   assert.equal(runChat({ chat: { id: 'c-x' } }, chats, archive), null, 'nothing to find without its command');
   // Before the page knows the chats, the plain words as before.
   assert.equal(runWho(approved), 'approved in a chat');
+});
+
+test('a job that ran in a project folder with another branch open says what it really ran on, not the branch it was meant for', () => {
+  // The folder as it was when the job started (the server re-checks then, see Chats.startQueued).
+  const onBranch = { branch: 'main', sha: 'bbbbbbb2222', mismatch: { folderBranch: 'fix-parser', sha: 'bbbbbbb2222' } };
+  assert.equal(versionWords(onBranch, branches), 'fix-parser, latest, not main');
+  assert.equal(versionWords({ ...onBranch, sha: 'abc1234ffff', mismatch: { folderBranch: 'fix-parser', sha: 'abc1234ffff' } }, branches), 'fix-parser, commit abc1234, not main');
+  assert.equal(versionWords({ ...onBranch, dirty: true }, branches), 'fix-parser, latest, not main, plus uncommitted changes');
+  const detached = { branch: 'main', sha: 'c0ffee1234', mismatch: { folderBranch: null, sha: 'c0ffee1234' } };
+  assert.equal(versionWords(detached, branches), 'commit c0ffee1, on no branch, not main');
+  assert.match(versionTitle(onBranch, branches), /^It was meant for main, but your project folder had branch fix-parser open when it started, so it ran on commit bbbbbbb2222 of fix-parser\. That is still the latest commit of the branch\.$/);
+  assert.match(versionTitle(detached, branches), /had a commit on no branch open when it started, so it ran on commit c0ffee1234\./);
+  // Without a mismatch nothing changes: the job ran on its own branch.
+  assert.equal(versionWords({ branch: 'main', sha: 'aaaaaaa1111', mismatch: null }, branches), 'main, latest');
+  // Whether the branch it ran on is gone is about the folder's branch.
+  assert.equal(branchRemoved({ branch: 'main', mismatch: { folderBranch: 'old-gone', sha: 'x' } }, branches), true);
+  assert.equal(branchRemoved({ branch: 'gone', mismatch: { folderBranch: 'main', sha: 'x' } }, branches), false);
+  assert.equal(branchRemoved(detached, branches), false);
 });
 
 test('"Re-run on…" offers the job\'s own branch first, then the main line, then the rest', () => {
