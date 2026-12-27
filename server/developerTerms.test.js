@@ -40,4 +40,6 @@ test('Settings → Chats and Console: the heading covers the Console setting, an
   assert.match(settings, /field\('keepClosedTabs', 'Closed Console tabs to keep'/);
   assert.match(settings, /field\('oldDays', 'Offer to close chats unused for'/);
   assert.doesNotMatch(settings, /Old chats are older than/);
+  // The sites list is its own section, right after it.
+  assert.match(settings, /<SettingsSection title="What chat Claude may open"/);
 });

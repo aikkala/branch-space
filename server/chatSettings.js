@@ -1,4 +1,4 @@
-// Settings → Chats and Console: how many closed chats are kept and listed, how many closed Console tabs are kept, how many days unused make a chat "old" (for the
+// Settings → Chats and Console and What chat Claude may open: how many closed chats are kept and listed, how many closed Console tabs are kept, how many days unused make a chat "old" (for the
 // "Close … older than …" and "Delete … older than …" buttons in the chat's "Earlier chats" list), and the sites chat Claude may open with WebFetch. Kept for the whole
 // app, in every project, in chat-settings.json in the app's state folder (like models.json, see models.js).
 

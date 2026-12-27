@@ -4462,6 +4462,10 @@ button.cs-review-button { margin-top: 6px; }
 .settings .setting-number input { width: 80px; margin: 0; padding: 6px 8px; }
 /* The unit after the box always takes the same room (even when there is none), so the boxes line up. */
 .settings .setting-number .setting-unit { width: 34px; }
+/* A switch among the number rows: their space above, and a right-hand slot as wide as theirs (80px box + 6px gap + 34px unit). */
+.modal label.setting-switch.in-list { margin-top: 16px; }
+.settings .setting-switch-slot { display: flex; justify-content: flex-end; width: 120px; flex: none; }
+@media (max-width: 520px) { .settings .setting-switch-slot { width: auto; } } /* the row wraps: the switch sits under its text, like the number boxes */
 .theme-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
 .theme-card { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; padding: 10px; }
 .theme-card.on { border-color: var(--c-default); box-shadow: 0 0 0 1px var(--c-default); }

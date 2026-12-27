@@ -40,11 +40,11 @@ symbols:
     fingerprint: 0f2c92ec
   ChatsSection:
     description: >
-      Settings' "Chats and Console" part (on the Claude tab), kept for all projects: "Earlier chats to keep" (chats set aside with "New chat") and "Closed Console tabs to keep" (how many of each are kept; lowering either deletes the oldest at once, after asking) and "Offer to close chats unused for" in days, the age the buttons in the chat's "Earlier chats" use to close or delete old chats, "Sites Claude may open", and the "Show reply details (time, tokens)" switch (off by default), saved as soon as it is toggled.
-    fingerprint: "87631876"
+      Settings' "Chats and Console" part (on the Claude tab), kept for all projects: "Earlier chats to keep" (chats set aside with "New chat") and "Closed Console tabs to keep" (how many of each are kept; lowering either deletes the oldest at once, after asking) and "Offer to close chats unused for" in days, the age the buttons in the chat's "Earlier chats" use to close or delete old chats, and the "Show reply details (time, tokens)" switch (off by default), saved as soon as it is toggled.
+    fingerprint: "ecfb1ec2"
   WebSitesField:
     description: >
-      "Sites Claude may open" in Settings → Chats and Console: the sites chat Claude may read pages from with WebFetch, one per line, saved when the person leaves the box, with "Use the default list" once changed. Allowing any site (*) asks first, saying what it risks.
+      The "What chat Claude may open" part (after "Chats and Console"): "Sites Claude may open", the sites chat Claude may read pages from with WebFetch, one per line, saved when the person leaves the box, with "Use the default list" once changed. Allowing any site (*) asks first, saying what it risks.
     fingerprint: 88432c96
   TestCopySection:
     description: Settings' "App updates" part in a test copy (started with --home), greyed out, saying that updating, running your own version, trying a branch and going back to the official version are only available in the main Branch Space and that the projects are still the real ones.
@@ -61,7 +61,7 @@ symbols:
     fingerprint: 8a40d96c
   SettingSwitch:
     description: An on/off choice in Settings, with its name and a short explanation on the left and a sliding switch on the right, which can be greyed out when the choice is not available.
-    fingerprint: 26e03a73
+    fingerprint: 33bfef8f
   HowCodeRunsSection:
     description: "Settings → Project → \"How the code runs\": what the code runs with first (the toolchains found, or the Python environment), then the project's own variables (\"none yet\" or their names), with Change… for the window holding both."
     fingerprint: 43f88979
