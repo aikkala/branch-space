@@ -39,7 +39,7 @@ test('the commit panel keeps its own class names next to side-card, and the roll
   assert.match(src, /title=\{`Puts \$\{b\.name\} back the way it was at this commit/);
   // What says something about the current state stays visible.
   assert.match(src, /This is an older point:/);
-  assert.match(src, /Not on any branch here/);
+  assert.match(src, /notOnBranchText\(info\.remoteBranches/);
 });
 
 /** Renders the page's ReleaseSection to HTML; null without the dev packages. */

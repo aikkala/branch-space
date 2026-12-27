@@ -277,9 +277,72 @@ test('shows one commit: its message, what it changed and which branches have it'
     assert.deepEqual(info.parents, []);
     assert.match(info.diffstat, /a\.txt/);
     // Newest-first: 'old' ends here, main has one newer commit on top.
-    assert.deepEqual(info.branches, [{ name: 'old', newer: 0 }, { name: 'main', newer: 1 }]);
+    assert.deepEqual(info.branches, [{ name: 'old', newer: 0, merged: true }, { name: 'main', newer: 1, merged: false }]);
+    assert.equal(info.main, 'main');
+    assert.deepEqual(info.remoteBranches, []);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('commitInfo marks branches already merged into the main line', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-repo-'));
+  try {
+    await git(['init', '-q', '-b', 'main'], { cwd: dir });
+    await commit(dir, 'a.txt', '1');
+    const repo = new Repo(dir);
+    const base = await repo.resolve('main');
+    await git(['checkout', '-q', '-b', 'done'], { cwd: dir });
+    await commit(dir, 'b.txt', 'done');
+    await git(['checkout', '-q', 'main'], { cwd: dir });
+    await git([...ID, 'merge', '-q', '--no-ff', '-m', 'merge done', 'done'], { cwd: dir });
+    await git(['checkout', '-q', '-b', 'open', base], { cwd: dir });
+    await commit(dir, 'c.txt', 'open');
+    await git(['checkout', '-q', 'main'], { cwd: dir });
+
+    const info = await repo.commitInfo(base, { main: 'main' });
+    const byName = Object.fromEntries(info.branches.map((b) => [b.name, b.merged]));
+    assert.deepEqual(byName, { main: false, done: true, open: false });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('commitInfo lists remote branches when no local branch has the commit, and nothing when no ref reaches it', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-repo-'));
+  const up = path.join(tmp, 'up');
+  const dir = path.join(tmp, 'here');
+  try {
+    fs.mkdirSync(up);
+    await git(['init', '-q', '-b', 'main'], { cwd: up });
+    await commit(up, 'a.txt', '1');
+    await git(['checkout', '-q', '-b', 'feature-x'], { cwd: up });
+    await commit(up, 'x.txt', 'x');
+    const onlyRemote = (await git(['rev-parse', 'HEAD'], { cwd: up })).stdout.trim();
+    await git(['checkout', '-q', 'main'], { cwd: up });
+    await git(['clone', '-q', up, dir], { cwd: tmp });
+    const repo = new Repo(dir);
+
+    const remoteOnly = await repo.commitInfo(onlyRemote, { remote: 'origin', main: 'main' });
+    assert.deepEqual(remoteOnly.branches, []);
+    assert.deepEqual(remoteOnly.remoteBranches, ['origin/feature-x']);
+    assert.equal(remoteOnly.remote, 'origin');
+
+    // A commit on a branch that was then deleted: no branch, here or on the remote, reaches it.
+    await git(['checkout', '-q', '-b', 'gone'], { cwd: dir });
+    await commit(dir, 'g.txt', 'g');
+    const lost = await repo.resolve('gone');
+    await git(['checkout', '-q', 'main'], { cwd: dir });
+    await git(['branch', '-q', '-D', 'gone'], { cwd: dir });
+    const orphan = await repo.commitInfo(lost, { remote: 'origin', main: 'main' });
+    assert.deepEqual(orphan.branches, []);
+    assert.deepEqual(orphan.remoteBranches, []);
+
+    // origin/HEAD is never listed as a branch.
+    const onMain = await repo.commitInfo('origin/main', { remote: 'origin', main: 'main' });
+    assert.deepEqual(onMain.branches.map((b) => b.name), ['main']);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
   }
 });
 
