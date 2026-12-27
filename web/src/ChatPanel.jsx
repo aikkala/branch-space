@@ -422,7 +422,7 @@ function ChatPanelBody({ open, branch, chats, archive = [], chatSettings = null,
   const history = chatHistory({ chats, archive, branches, current, defaultBranch });
   // (How many jobs still run from each earlier chat: marked in the list, and asked about before removing.)
   const runningIn = (id) => chatRunning(id, chatJobs) + makingIn(id, made);
-  // How long unused makes a chat old comes from Settings → Chats ("older than a day", "older than 3 days").
+  // How long unused makes a chat old comes from Settings → Chats and Console ("older than a day", "older than 3 days").
   const olderThan = oldChatMs(chatSettings);
   const ageText = olderThanText(chatSettings);
   // Each group of the list has its own "older than" buttons, acting on that group's chats only.

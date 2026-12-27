@@ -26,13 +26,13 @@ symbols:
     description: The fainter second line "Earlier chats" shows for another branch's chat, the last thing the person or Claude said, on one line.
     fingerprint: fa7071a9
   oldChats:
-    description: Picks the branches' chats that the "Close N branch chats older than …" button closes, the same ones the server would. These were last used longer ago than the age chosen in Settings → Chats (a day unless changed), with Claude not replying and the branch's work not waiting on a question.
+    description: Picks the branches' chats that the "Close N branch chats older than …" button closes, the same ones the server would. These were last used longer ago than the age chosen in Settings → Chats and Console (a day unless changed), with Claude not replying and the branch's work not waiting on a question.
     fingerprint: 5f3c1937
   oldClosedChats:
     description: Picks the set-aside chats of one group that its "Delete N earlier chats older than …" button deletes, the same ones the server would. A set-aside chat's age is how long ago its last message was sent.
     fingerprint: 204a2c5f
   oldChatMs:
-    description: How long unused makes a chat old, from Settings → Chats' "Old chats are older than" (a day unless changed), used by both buttons in "Earlier chats".
+    description: How long unused makes a chat old, from Settings → Chats and Console' "Offer to close chats unused for" (a day unless changed), used by both buttons in "Earlier chats".
     fingerprint: 1a644bc4
   olderThanText:
     description: Says that age as the buttons word it, "a day" or "3 days".

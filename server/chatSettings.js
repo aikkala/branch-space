@@ -1,4 +1,4 @@
-// Settings → Chats: how many closed chats are kept and listed, how many closed Console tabs are kept, how many days unused make a chat "old" (for the
+// Settings → Chats and Console: how many closed chats are kept and listed, how many closed Console tabs are kept, how many days unused make a chat "old" (for the
 // "Close … older than …" and "Delete … older than …" buttons in the chat's "Earlier chats" list), and the sites chat Claude may open with WebFetch. Kept for the whole
 // app, in every project, in chat-settings.json in the app's state folder (like models.json, see models.js).
 
@@ -71,7 +71,7 @@ export function saveChatSettings(stateDir = STATE_DIR, changes = {}) {
     const n = wholeIn(value, limits);
     if (n == null) {
       throw new Error(key === 'keepClosed'
-        ? `Closed chats to show must be a whole number from ${limits.min} to ${limits.max}`
+        ? `Earlier chats to keep must be a whole number from ${limits.min} to ${limits.max}`
         : key === 'keepClosedTabs'
           ? `Closed Console tabs to keep must be a whole number from ${limits.min} to ${limits.max}`
           : `The number of days must be a whole number from ${limits.min} to ${limits.max}`);
@@ -89,7 +89,7 @@ export function daysText(days) {
 }
 
 /**
- * The app-wide routes for Settings → Chats: GET gives the settings, their limits and defaults; POST
+ * The app-wide routes for Settings → Chats and Console: GET gives the settings, their limits and defaults; POST
  * { settings: { keepClosed, keepClosedTabs, oldDays, webSites, showReplyDetails } } changes some of them, after which `onChange(settings)` is called (to trim
  * every open project's closed chats and Console tabs and tell their pages).
  */

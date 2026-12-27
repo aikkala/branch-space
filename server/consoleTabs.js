@@ -15,7 +15,7 @@ import { blankSecrets } from './secrets.js';
 // a branch (its own by default, or another, typically where Claude built a fix), and "Edit and re-run" changes the
 // command first. Each run is a job of its own, with the commit of the code it ran on (branch, commit, and whether its
 // folder had changes not yet committed), so earlier runs can be compared with later ones. Finished tabs can be
-// closed; closed tabs are kept in a history the person can reopen, until there are too many (Settings → Chats, MAX_CLOSED
+// closed; closed tabs are kept in a history the person can reopen, until there are too many (Settings → Chats and Console, MAX_CLOSED
 // when nothing was chosen). Removing one for good can take the files its runs made along, to the computer's bin, when
 // the person asks for it (see removeWithFiles); nothing else here ever touches those.
 //

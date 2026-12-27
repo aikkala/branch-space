@@ -152,10 +152,10 @@ const secondLine = (preview, title) => {
 };
 
 export const DAY_MS = 24 * 60 * 60 * 1000;
-// How many days unused make a chat old, unless Settings → Chats says otherwise (the server's default too).
+// How many days unused make a chat old, unless Settings → Chats and Console says otherwise (the server's default too).
 export const DEFAULT_OLD_DAYS = 1;
 
-/** How long unused makes a chat old, from Settings → Chats (`settings` as the server sends it, `chatSettings`). */
+/** How long unused makes a chat old, from Settings → Chats and Console (`settings` as the server sends it, `chatSettings`). */
 export function oldChatMs(settings) {
   const days = Number(settings?.oldDays);
   return (Number.isInteger(days) && days >= 1 ? days : DEFAULT_OLD_DAYS) * DAY_MS;
@@ -170,7 +170,7 @@ export function olderThanText(settings) {
 /**
  * The current chats about other branches (`open` from chatHistory, or the branches' ones in "Earlier chats") that
  * "Close N branch chats older than …" closes: last used
- * longer ago than `olderThan` (Settings → Chats), Claude isn't replying in them, and their branch's work isn't
+ * longer ago than `olderThan` (Settings → Chats and Console), Claude isn't replying in them, and their branch's work isn't
  * waiting on a question Claude asked (`jobs` by branch). The server checks the same before closing them.
  */
 export function oldChats(open = [], { jobs = {}, now = Date.now(), olderThan = DAY_MS } = {}) {
@@ -179,7 +179,7 @@ export function oldChats(open = [], { jobs = {}, now = Date.now(), olderThan = D
 
 /**
  * The set-aside chats (`closed` from chatHistory, or one group's `earlier`) that "Delete N earlier chats older than …"
- * deletes: last message sent longer ago than `olderThan` (Settings → Chats), the time the list shows. The server
+ * deletes: last message sent longer ago than `olderThan` (Settings → Chats and Console), the time the list shows. The server
  * deletes the same ones (see closedOlderThan in server/chat.js; the page sends their ids so only that group's go).
  */
 export function oldClosedChats(closed = [], { now = Date.now(), olderThan = DAY_MS } = {}) {
