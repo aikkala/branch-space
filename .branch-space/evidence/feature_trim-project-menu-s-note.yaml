@@ -1,0 +1,17 @@
+done:
+  - The project menu no longer shows the "A name switches this tab" note
+  - "Close this project" hover text says what closing does (stops background fetching, ends Console terminals, nothing deleted)
+  - Lint and build pass
+claims:
+  - claim: The project menu's explanatory note under the open-projects list is removed, along with its now-unused style
+    done: [1]
+    files: [web/src/Projects.jsx, web/src/styles.css]
+    evidence:
+      - { kind: command, what: Lint passes, command: "npm run lint", result: "exit 0" }
+      - { kind: command, what: Build passes, command: "npx vite build", result: "built without errors" }
+  - claim: The enabled "Close this project" hover text describes what closing really does
+    done: [2]
+    files: [web/src/Projects.jsx]
+    evidence:
+      - { kind: command, what: New hover text present, command: "grep -c 'Unload this project from Branch Space' web/src/Projects.jsx", expect: "1" }
+      - { kind: command, what: Lint and build pass, command: "npm run lint && npx vite build", result: "exit 0" }
