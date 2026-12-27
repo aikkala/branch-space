@@ -32,7 +32,7 @@ symbols:
     fingerprint: 9e217edc
   CommitBranchList:
     description: The commit panel's "On these branches" list - the main line first, then up to five unmerged branches, with branches already merged into the main line and the rest folded behind "Show all N".
-    fingerprint: 5cc35b4b
+    fingerprint: 0077f232
   CommitBranchRow:
     description: One branch in that list, opening its panel, with how many newer commits it has after the commit.
     fingerprint: 43209ecd
