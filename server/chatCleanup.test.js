@@ -1,4 +1,4 @@
-// Run with: npm test — clearing away old chats: deleting old closed chats, Settings → Chats (how many closed chats
+// Run with: npm test — clearing away old chats: deleting old closed chats, Settings → Chats and Console (how many closed chats
 // are kept, how old is old) and deleting the chats of branches that are gone.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -22,7 +22,7 @@ function withChats(fn, settings = { ...CHAT_SETTINGS_DEFAULTS }) {
   return Promise.resolve(fn({ chats: make(), make, settings, dataDir })).finally(() => fs.rmSync(dir, { recursive: true, force: true }));
 }
 
-test('Settings → Chats: defaults, limits, and saving for the whole app', () => {
+test('Settings → Chats and Console: defaults, limits, and saving for the whole app', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-chat-settings-'));
   try {
     assert.deepEqual(readChatSettings(dir), { keepClosed: 50, keepClosedTabs: 40, oldDays: 1, webSites: SITES, showReplyDetails: false }, 'nothing chosen: 50 closed chats, 40 closed Console tabs, a day');

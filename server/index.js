@@ -854,7 +854,7 @@ process.on('exit', () => claudeLogin.cancel());
 app.use('/api/claude-login', claudeLoginRouter(claudeLogin));
 // Settings → Claude models: which model and reasoning level each kind of Claude's work uses, in every project.
 app.use('/api/models', modelsRouter());
-// Settings → Chats: closed chats to show and the days that make a chat old, in every project. Lowering the number
+// Settings → Chats and Console: closed chats to show and the days that make a chat old, in every project. Lowering the number
 // of closed chats trims every open project's list at once.
 app.use('/api/chat-settings', chatSettingsRouter(undefined, {
   onChange: () => {

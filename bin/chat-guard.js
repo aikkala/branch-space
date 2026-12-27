@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // The PreToolUse hook Branch Space gives a chat's Claude: turns down reads outside the project's folders and WebFetch
-// calls to sites not allowed in Settings → Chats (see server/chatGuard.js).
+// calls to sites not allowed in Settings → Chats and Console (see server/chatGuard.js).
 import { runChatGuard } from '../server/chatGuard.js';
 
 runChatGuard().then(

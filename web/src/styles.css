@@ -4457,7 +4457,7 @@ button.cs-review-button { margin-top: 6px; }
 /* Settings → Claude models: one row per kind of work, with its model and reasoning level one above the other. */
 .model-list { display: flex; flex-direction: column; gap: 12px; margin-bottom: 4px; }
 .model-picks { display: flex; flex-direction: column; gap: 6px; flex: none; }
-/* Settings → Chats: a small number box with its unit. */
+/* Settings → Chats and Console: a small number box with its unit. */
 .settings .setting-number { display: flex; align-items: center; gap: 6px; flex: none; }
 .settings .setting-number input { width: 80px; margin: 0; padding: 6px 8px; }
 /* The unit after the box always takes the same room (even when there is none), so the boxes line up. */

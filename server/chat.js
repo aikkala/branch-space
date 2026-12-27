@@ -48,7 +48,7 @@ import { howToTold, taskListTold, toldSections, unchangedLine } from './chatTold
 
 // Claude may look at the project (and the web) while chatting, but never change anything. It may ask to run the
 // project's existing scripts, which the app runs only once the person approves (see chatRuns.js); Bash stays blocked.
-// It reads only in the folders it is given and opens web pages only on the sites allowed in Settings → Chats, so text
+// It reads only in the folders it is given and opens web pages only on the sites allowed in Settings → Chats and Console, so text
 // in an issue or a page can't have it send a file elsewhere (see chatGuard.js: chatGuardArgs gives the allowed tools).
 // Claude Code's own to-do tools are blocked too: they are not Branch Space's task list (see taskHowTo).
 // (Nor timers to wake itself later, which would keep it open after its reply: see NO_TIMER_TOOLS.)
@@ -67,7 +67,7 @@ const MAX_CONTEXT = 6000;
 export const JOB_LOG_RULE =
   'When the person asks why the job on this branch is stuck, slow or still open, or what it is doing, look first at the job state and the compacted end of its log that Branch Space gives you with the message (whether it already emitted its final result, a pending wakeup or timer, background commands still running), and read its whole stream log at the path given (search it, or read its end) when you need more.';
 // How many closed conversations are kept to look back at, and how many days unused make a chat old, come from
-// Settings → Chats (see chatSettings.js and Chats' `settings`).
+// Settings → Chats and Console (see chatSettings.js and Chats' `settings`).
 
 // What the chat shows while Claude replies. While it thinks (no tool in use) the activity is THINKING, and the chat
 // view shows changing "thinking" words of its own (web/src/thinkingWords.js); while a tool is in use it says which
@@ -1471,7 +1471,7 @@ export class Chats extends EventEmitter {
     }
   }
 
-  /** Settings → Chats as they are now: `keepClosed` (closed chats kept) and `oldDays` (days unused that make a chat old). */
+  /** Settings → Chats and Console as they are now: `keepClosed` (closed chats kept) and `oldDays` (days unused that make a chat old). */
   get settings() {
     try {
       return cleanChatSettings(this.settingsOpt());
@@ -1480,18 +1480,18 @@ export class Chats extends EventEmitter {
     }
   }
 
-  /** How long unused makes a chat old, for "Close …" and "Delete … older than …" (Settings → Chats). */
+  /** How long unused makes a chat old, for "Close …" and "Delete … older than …" (Settings → Chats and Console). */
   get oldMs() {
     return this.settings.oldDays * DAY_MS;
   }
 
-  /** The sites chat Claude may open with WebFetch (Settings → Chats; see chatGuard.js). */
+  /** The sites chat Claude may open with WebFetch (Settings → Chats and Console; see chatGuard.js). */
   get webSites() {
     return this.settings.webSites;
   }
 
   /**
-   * Keep only the newest closed conversations, as many as Settings → Chats says to show (after that setting was
+   * Keep only the newest closed conversations, as many as Settings → Chats and Console says to show (after that setting was
    * lowered). Saves and tells the page when any went; returns how many.
    */
   trimClosed() {
@@ -1758,7 +1758,7 @@ export class Chats extends EventEmitter {
 
   /**
    * "Close N chats older than …": delete for good every conversation whose last message is older than `olderThan`
-   * (Settings → Chats' "Old chats are older than", a day unless changed there), as closeChat does one. Left alone:
+   * (Settings → Chats and Console' "Offer to close chats unused for", a day unless changed there), as closeChat does one. Left alone:
    * the chat about `except` (the one on show), chats on branches not in `branches` (when given) or not in `only`
    * (when given: the branches "Earlier chats" counted in its "Branches" group, so the main line's chat stays), busy
    * chats (see whyNotClose), and chats where one of their jobs still runs unless the person said to stop them (`stop`).
@@ -1840,7 +1840,7 @@ export class Chats extends EventEmitter {
 
   /**
    * "Delete N closed chats older than …": delete for good, in one go, every closed conversation closed more than
-   * `olderThan` ago (Settings → Chats' "Old chats are older than", see closedOlderThan), with its jobs. Those where
+   * `olderThan` ago (Settings → Chats and Console' "Offer to close chats unused for", see closedOlderThan), with its jobs. Those where
    * a job still runs are left, unless the person said to stop them (`stop`). With `ids`, only those among them (the
    * ones a group of "Earlier chats" counted: the main line's, or the branches'). Saves and tells the page once;
    * returns how many went.

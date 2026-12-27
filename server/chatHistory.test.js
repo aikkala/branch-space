@@ -123,7 +123,7 @@ test('the chats "Close chats older than a day" offers to close', () => {
   assert.deepEqual(oldChats([], { now }), []);
 });
 
-test('the age that makes a chat old follows Settings → Chats, for both buttons', () => {
+test('the age that makes a chat old follows Settings → Chats and Console, for both buttons', () => {
   const now = 1_000_000_000_000;
   assert.equal(oldChatMs(null), DAY_MS, 'a day unless Settings says otherwise');
   assert.equal(oldChatMs({ oldDays: 3 }), 3 * DAY_MS);

@@ -222,7 +222,7 @@ export async function openProject(repoArg, opts = {}) {
     resources,
     console: consoleTabs,
     made,
-    // Settings → Chats (kept for the whole app): closed chats to show, and the days that make a chat old.
+    // Settings → Chats and Console (kept for the whole app): closed chats to show, and the days that make a chat old.
     settings: () => readChatSettings(),
     // Each chat's short topic title for "Earlier chats", written by a small, fast Claude in the background.
     nameTopic: (prompt) => askTopic(prompt, { cwd: dataDir, project: repo.path }),
@@ -2151,7 +2151,7 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ branch, chat: chats.viewOf(branch) });
   }));
 
-  // "Close N chats older than a day": the chats about other branches not used for that long (Settings → Chats) are
+  // "Close N chats older than a day": the chats about other branches not used for that long (Settings → Chats and Console) are
   // deleted for good in one go (the page asks first; not the one on show, one Claude replies in, or one on a branch
   // whose work waits on a question).
   router.post('/chat/close-old', wrap(async (req, res) => {
@@ -2169,7 +2169,7 @@ export async function openProject(repoArg, opts = {}) {
     res.json({ archive: chats.archiveView() });
   }));
 
-  // "Delete N closed chats older than a day": every closed chat closed longer ago than Settings → Chats says, deleted
+  // "Delete N closed chats older than a day": every closed chat closed longer ago than Settings → Chats and Console says, deleted
   // for good in one go (the page asks first; those where a program still runs only with `stop`).
   router.post('/chat/forget-closed-old', wrap(async (req, res) => {
     // (`ids`: the set-aside chats one group of "Earlier chats" counted, the main line's or the branches'.)
@@ -4261,7 +4261,7 @@ export async function openProject(repoArg, opts = {}) {
       });
       return 'started';
     },
-    /** Settings → Chats changed (for every project): keep only as many closed chats and Console tabs as it says, and tell the page. */
+    /** Settings → Chats and Console changed (for every project): keep only as many closed chats and Console tabs as it says, and tell the page. */
     chatSettingsChanged() {
       chats.trimClosed();
       consoleTabs.tidy();
