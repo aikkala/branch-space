@@ -1,0 +1,12 @@
+done:
+  - The project menu test in server/startScreenForms.test.js passes again
+  - The test no longer expects the switch/↗ note that commit a7176408 removed on purpose, and still checks what ↗ does through each link's hover text
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The project menu test now checks that the removed note stays gone instead of expecting it, so it passes against the current ProjectSwitcher
+    done: [1, 2]
+    files: [server/startScreenForms.test.js, .branch-space/evidence/feature_fix-failing-project-menu-test.yaml]
+    evidence:
+      - { kind: test, what: Start screen form tests, test: server/startScreenForms.test.js, result: 11 of 11 pass (the project menu test failed before) }
+      - { kind: command, what: Run the file's tests, command: "node --test server/startScreenForms.test.js", expect: "fail 0" }
+      - { kind: text, what: Full suite, text: "npm test: 2907 tests, 2901 pass, 0 fail; npm run lint and npx vite build clean" }
