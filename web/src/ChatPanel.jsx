@@ -875,7 +875,7 @@ function ChatPanelBody({ open, branch, chats, archive = [], chatSettings = null,
                     </span>
                   )}
                   {m.role === 'claude' ? <Markdown text={m.text} /> : m.text}
-                  {m.role === 'claude' && m.stats && <ReplyDetails stats={m.stats} />}
+                  {m.role === 'claude' && m.stats && chatSettings?.showReplyDetails === true && <ReplyDetails stats={m.stats} />}
                   <AttachedFiles attachments={m.attachments} className="msg-attached" />
                   <AskedRuns runs={m.runs} onShow={onShowConsole ? (tab, job) => onShowConsole(tab, job) : null} />
                 </div>

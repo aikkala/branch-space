@@ -777,6 +777,17 @@ export function ChatsSection() {
       setSaving(false);
     }
   };
+  const saveShowReplyDetails = async (on) => {
+    setSaving(true);
+    setError(null);
+    try {
+      setData(await api('/api/chat-settings', { settings: { showReplyDetails: on } }));
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setSaving(false);
+    }
+  };
   const field = (key, label, hint, unit) => (
     <label className="setting-row">
       <span className="setting-text">
@@ -803,6 +814,11 @@ export function ChatsSection() {
       {data && field('oldDays', 'Offer to close chats unused for',
         'After this long unused, the buttons in “Earlier chats” offer to close a chat, or to delete it once closed.',
         Number(draft.oldDays ?? data.settings.oldDays) === 1 ? 'day' : 'days')}
+      {data && (
+        <SettingSwitch checked={data.settings.showReplyDetails === true} disabled={saving} onChange={saveShowReplyDetails}
+                       title="Show reply details (time, tokens)"
+                       hint="Adds a “Details” toggle under each of Claude's chat replies with when it started, how long it took, tokens, context, cost and model. Replies keep recording them either way, so turning this on also shows them for older replies. The context size by the message box is always shown." />
+      )}
       {data && <WebSitesField data={data} saving={saving} onSave={saveSites} />}
       {error && <p className="error">{error}</p>}
     </SettingsSection>

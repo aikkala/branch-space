@@ -9,7 +9,7 @@ import { STATE_DIR } from './projects.js';
 import { DEFAULT_WEB_SITES, MAX_WEB_SITES, readSites } from './chatGuard.js';
 
 // (`webSites`: the sites chat Claude may open with WebFetch, each with its subdomains; see chatGuard.js.)
-export const CHAT_SETTINGS_DEFAULTS = { keepClosed: 50, keepClosedTabs: 40, oldDays: 1, webSites: [...DEFAULT_WEB_SITES] };
+export const CHAT_SETTINGS_DEFAULTS = { keepClosed: 50, keepClosedTabs: 40, oldDays: 1, webSites: [...DEFAULT_WEB_SITES], showReplyDetails: false };
 export const CHAT_SETTINGS_LIMITS = { keepClosed: { min: 5, max: 1000 }, keepClosedTabs: { min: 5, max: 1000 }, oldDays: { min: 1, max: 365 } };
 export const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -31,6 +31,8 @@ export function cleanChatSettings(raw) {
   // (A list saved once is kept as it is, even empty: then chat Claude opens no web pages.)
   const sites = raw && typeof raw === 'object' && Array.isArray(raw.webSites) ? readSites(raw.webSites).sites : null;
   out.webSites = sites ?? [...DEFAULT_WEB_SITES];
+  // (`showReplyDetails`: whether chat replies show their "Details" toggle; only a real true turns it on.)
+  out.showReplyDetails = !!raw && typeof raw === 'object' && raw.showReplyDetails === true;
   return out;
 }
 
@@ -59,6 +61,11 @@ export function saveChatSettings(stateDir = STATE_DIR, changes = {}) {
       current.webSites = sites;
       continue;
     }
+    if (key === 'showReplyDetails') {
+      if (typeof value !== 'boolean') throw new Error('Show reply details must be on or off');
+      current.showReplyDetails = value;
+      continue;
+    }
     const limits = CHAT_SETTINGS_LIMITS[key];
     if (!limits) continue;
     const n = wholeIn(value, limits);
@@ -83,7 +90,7 @@ export function daysText(days) {
 
 /**
  * The app-wide routes for Settings → Chats: GET gives the settings, their limits and defaults; POST
- * { settings: { keepClosed, keepClosedTabs, oldDays, webSites } } changes some of them, after which `onChange(settings)` is called (to trim
+ * { settings: { keepClosed, keepClosedTabs, oldDays, webSites, showReplyDetails } } changes some of them, after which `onChange(settings)` is called (to trim
  * every open project's closed chats and Console tabs and tell their pages).
  */
 export function chatSettingsRouter(stateDir = STATE_DIR, { onChange = () => {} } = {}) {

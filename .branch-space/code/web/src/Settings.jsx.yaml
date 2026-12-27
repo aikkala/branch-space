@@ -40,7 +40,7 @@ symbols:
     fingerprint: 0f2c92ec
   ChatsSection:
     description: >
-      Settings' "Chats" part, kept for all projects: "Earlier chats to keep" (chats set aside with "New chat") and "Closed Console tabs to keep" (how many of each are kept; lowering either deletes the oldest at once, after asking) and "Old chats are older than" in days, the age the buttons in the chat's "Earlier chats" use to close or delete old chats, and "Sites Claude may open".
+      Settings' "Chats" part, kept for all projects: "Earlier chats to keep" (chats set aside with "New chat") and "Closed Console tabs to keep" (how many of each are kept; lowering either deletes the oldest at once, after asking) and "Old chats are older than" in days, the age the buttons in the chat's "Earlier chats" use to close or delete old chats, "Sites Claude may open", and the "Show reply details (time, tokens)" switch (off by default), saved as soon as it is toggled.
     fingerprint: 0a6a5444
   WebSitesField:
     description: >

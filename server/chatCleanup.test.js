@@ -25,15 +25,15 @@ function withChats(fn, settings = { ...CHAT_SETTINGS_DEFAULTS }) {
 test('Settings → Chats: defaults, limits, and saving for the whole app', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-chat-settings-'));
   try {
-    assert.deepEqual(readChatSettings(dir), { keepClosed: 50, keepClosedTabs: 40, oldDays: 1, webSites: SITES }, 'nothing chosen: 50 closed chats, 40 closed Console tabs, a day');
-    assert.deepEqual(saveChatSettings(dir, { oldDays: 3 }), { keepClosed: 50, keepClosedTabs: 40, oldDays: 3, webSites: SITES });
-    assert.deepEqual(saveChatSettings(dir, { keepClosed: '12' }), { keepClosed: 12, keepClosedTabs: 40, oldDays: 3, webSites: SITES }, 'kept with the other choice');
-    assert.deepEqual(readChatSettings(dir), { keepClosed: 12, keepClosedTabs: 40, oldDays: 3, webSites: SITES });
+    assert.deepEqual(readChatSettings(dir), { keepClosed: 50, keepClosedTabs: 40, oldDays: 1, webSites: SITES, showReplyDetails: false }, 'nothing chosen: 50 closed chats, 40 closed Console tabs, a day');
+    assert.deepEqual(saveChatSettings(dir, { oldDays: 3 }), { keepClosed: 50, keepClosedTabs: 40, oldDays: 3, webSites: SITES, showReplyDetails: false });
+    assert.deepEqual(saveChatSettings(dir, { keepClosed: '12' }), { keepClosed: 12, keepClosedTabs: 40, oldDays: 3, webSites: SITES, showReplyDetails: false }, 'kept with the other choice');
+    assert.deepEqual(readChatSettings(dir), { keepClosed: 12, keepClosedTabs: 40, oldDays: 3, webSites: SITES, showReplyDetails: false });
     assert.throws(() => saveChatSettings(dir, { keepClosed: 4 }), /at least|from 5/, 'fewer than 5 is refused');
     assert.throws(() => saveChatSettings(dir, { oldDays: 0 }), /from 1/);
     assert.throws(() => saveChatSettings(dir, { oldDays: 1.5 }), /whole number/);
-    assert.deepEqual(readChatSettings(dir), { keepClosed: 12, keepClosedTabs: 40, oldDays: 3, webSites: SITES }, 'a refused value changes nothing');
-    assert.deepEqual(saveChatSettings(dir, { keepClosedTabs: '7' }), { keepClosed: 12, keepClosedTabs: 7, oldDays: 3, webSites: SITES });
+    assert.deepEqual(readChatSettings(dir), { keepClosed: 12, keepClosedTabs: 40, oldDays: 3, webSites: SITES, showReplyDetails: false }, 'a refused value changes nothing');
+    assert.deepEqual(saveChatSettings(dir, { keepClosedTabs: '7' }), { keepClosed: 12, keepClosedTabs: 7, oldDays: 3, webSites: SITES, showReplyDetails: false });
     assert.equal(readChatSettings(dir).keepClosedTabs, 7, 'the Console setting is read back');
     assert.throws(() => saveChatSettings(dir, { keepClosedTabs: 4 }), /Console tabs.*from 5 to 1000/);
     assert.throws(() => saveChatSettings(dir, { keepClosedTabs: 1001 }), /from 5 to 1000/);
@@ -41,6 +41,12 @@ test('Settings → Chats: defaults, limits, and saving for the whole app', () =>
     assert.equal(cleanChatSettings({ keepClosedTabs: 3 }).keepClosedTabs, 40, 'out of range falls back to 40');
     assert.equal(cleanChatSettings({ keepClosedTabs: 'x' }).keepClosedTabs, 40);
     assert.deepEqual(cleanChatSettings({ keepClosed: 2, oldDays: 'x' }), CHAT_SETTINGS_DEFAULTS, 'nonsense in the file gives the defaults');
+    assert.equal(saveChatSettings(dir, { showReplyDetails: true }).showReplyDetails, true, 'reply details can be turned on');
+    assert.equal(readChatSettings(dir).showReplyDetails, true, 'and are read back');
+    assert.equal(readChatSettings(dir).oldDays, 3, 'without touching the others');
+    assert.throws(() => saveChatSettings(dir, { showReplyDetails: 'yes' }), /on or off/);
+    assert.equal(saveChatSettings(dir, { showReplyDetails: false }).showReplyDetails, false);
+    assert.equal(cleanChatSettings({ showReplyDetails: 'true' }).showReplyDetails, false, 'only a real true counts');
     assert.equal(daysText(1), 'a day');
     assert.equal(daysText(3), '3 days');
   } finally {
