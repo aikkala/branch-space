@@ -146,10 +146,27 @@ test('a waiting card says the branch once, groups its buttons with Skip last, sh
     // …and after it ran, plainly where.
     assert.match(text(html({ status: 'done', runOn: 'feature/tool', startedAt: 1, endedAt: 2, exitCode: 0 })), /Ran on feature\/tool/);
     assert.doesNotMatch(text(html({ status: 'done', startedAt: 1, endedAt: 2, exitCode: 0 })), /Ran on/, 'nothing to add on the chat\'s own branch');
-    // The folder mismatch is still a warning, and Skip reads Cancel.
-    const mm = html({ status: 'asking', canAlways: true, mismatch: { folderBranch: 'feature/tool' }, where: 'project' });
-    assert.match(mm, /class="msg-run-warning small" role="alert"/);
-    assert.match(mm, />Start anyway<\/button>/);
+    // The folder having another branch open: the one "Runs on" line names the code that runs (the folder's), with why,
+    // so the card never says "main (this chat)" and warns about another branch; Skip reads Cancel.
+    const mm = html({ status: 'asking', canAlways: true, mismatch: { folderBranch: 'feature/tool', sha: 'abc1234def' }, where: 'project' }, { branches });
+    assert.match(mm, /class="msg-run-on small folder" role="alert"/);
+    assert.match(text(mm), /Runs on feature\/tool ?, the branch your project folder has open \(this chat is about main\)/);
+    assert.doesNotMatch(mm, /msg-run-warning|main \(this chat\)|Start it anyway|currently has branch/);
+    assert.match(mm, />Run on feature\/tool anyway<\/button>/);
+    assert.match(mm, />Switch the folder to main and run<\/button>/);
+    assert.match(mm, /<option value="" selected="">Another branch…<\/option>/);
+    // The same card for a job says "Start on … anyway", the queue's button "Add to queue anyway".
+    const mmJob = html({ status: 'asking', job: true, toConsole: true, queue: true, canAlways: false, mismatch: { folderBranch: 'feature/tool', sha: 'abc1234def' }, where: 'project' });
+    assert.match(mmJob, />Start on feature\/tool anyway<\/button>/);
+    assert.match(mmJob, />Add to queue anyway<\/button>/);
+    // Once the folder was switched the card is back to the chat's branch, with no warning.
+    const sw = html({ status: 'asking', canAlways: true, mismatch: null, where: 'project', switched: { folderBranch: 'feature/tool', sha: 'abc1234def' } }, { branches });
+    assert.match(sw, /<option value="main" selected="">main \(this chat\)<\/option>/);
+    assert.doesNotMatch(sw, /class="msg-run-on small folder"|anyway/);
+    // After it ran: what it ran on, in the past tense, in the same line.
+    const ranMm = html({ status: 'done', startedAt: 1, endedAt: 2, exitCode: 0, mismatch: { folderBranch: 'feature/tool', sha: 'abc1234def' }, where: 'project' });
+    assert.match(text(ranMm), /Ran on feature\/tool ?, the branch your project folder had open \(this chat is about main\)/);
+    assert.doesNotMatch(ranMm, /msg-run-warning|role="alert"/);
     assert.match(mm, /title="Don&#x27;t run it\. Writing a new message instead[^"]*"[^>]*>Cancel</);
     assert.match(mm, /run-skip"[^>]*>Cancel</);
 

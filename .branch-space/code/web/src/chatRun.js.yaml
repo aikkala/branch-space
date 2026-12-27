@@ -5,8 +5,20 @@ symbols:
     description: "Says where a command runs, your project folder or a branch's own copy (the hover text of a command card's \"Runs on\" line, and a line on a card set up to run later) (this branch's, or the other branch Claude named for it), as the server found it (else by whether it runs on the main line)."
     fingerprint: 21d884ef
   runOnLine:
-    description: "The one line on a command card saying which branch's code it runs on: always while it waits for the person (\"Runs on\", where the card puts the branch picker), adding that the output comes back to this chat only when that isn't the chat's branch; afterwards, only for another branch (\"Ran on\", or \"Meant to run on\" for one that never ran)."
-    fingerprint: 19ff80a9
+    description: "The one line on a command card saying which branch's code it runs on: always while it waits for the person (\"Runs on\", where the card puts the branch picker), adding that the output comes back to this chat only when that isn't the chat's branch; afterwards, only for another branch (\"Ran on\", or \"Meant to run on\" for one that never ran). When the project folder has another branch open than the one meant (or a commit on no branch), it names the code that really runs, the folder's branch or short sha, with the reason in one statement, before and after the run; for a job, the folder as it was when the job started."
+    fingerprint: 1792c64a
+  folderOpen:
+    description: "What the project folder has open when it isn't the branch the command is meant for (its branch, or the short sha of a commit on no branch), or nothing when there is no mismatch."
+    fingerprint: 88a10880
+  runOnTitle:
+    description: "The hover text of the \"Runs on\" line: where it runs and, when the folder has something else open, that its code is what runs, not the branch's, and how to run the branch's own (the switch choice); after the run, what it ran on."
+    fingerprint: ef3de594
+  startWords:
+    description: "The words of the button that starts a waiting command or job now: \"Start now\", or with another branch open in the folder \"Run on <that branch> anyway\" (a command) or \"Start on <that branch> anyway\" (a job)."
+    fingerprint: f2bfe520
+  anywayNote:
+    description: "The sentence that starts the hover text of the start and queue buttons when the folder has another branch open, saying which code runs (the folder's now, or whatever it has open when its turn comes for a queued job)."
+    fingerprint: "54e92181"
   askedWhy:
     description: "Why a command is asked about every time, for the hover text of its card's main button, or nothing when it can be always allowed."
     fingerprint: 8976d70f
@@ -35,8 +47,8 @@ symbols:
     description: "The warning on a command card or Console run when it ran in a branch's copy but Python may still have used the project folder's code (the project is installed editable from there in a way Branch Space couldn't redirect), or when a command meant to open a window couldn't find the person's screen."
     fingerprint: ce3122db
   folderWarning:
-    description: "The warning on a command card when the project folder currently has another branch open than the chat's, asking whether to start it anyway (or, while it waits in the queue, that it will run on what the folder has); once it ran, it says where it ran."
-    fingerprint: 979f732b
+    description: "The warning on a command set up to run later when the project folder currently has another branch open than the chat's; once it ran, it says where it ran. (A command card in the chat says this in its \"Runs on\" line instead.)"
+    fingerprint: 0925fc04
   switchChoice:
     description: "The \"Switch the folder to <branch> and run\" choice on a command card whose project folder has another branch open: its button words and the hint that the folder stays on that branch afterwards. Only for commands that run in the project folder."
     fingerprint: 5e9fa033
