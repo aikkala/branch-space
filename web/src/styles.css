@@ -601,7 +601,6 @@ label.setup-card-row { cursor: pointer; }
 .combined-mark .stem { stroke: var(--c-combined); stroke-width: 1.2; opacity: 0.6; }
 .combined-mark .name { fill: var(--c-combined); font-size: 11px; font-weight: 500; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; }
 .combined-mark.selected .ring, .combined-mark:hover .ring { stroke-width: 3; }
-.join-options { display: flex; flex-direction: column; gap: 8px; }
 .combined-steps { margin: 4px 0 0; }
 /* The "Your project folder" pin: the point the project's own folder has open. */
 /* Releases: a small flag above a commit, with the release's name on it. */
@@ -2387,15 +2386,11 @@ a.button-like { display: inline-block; padding: 8px 14px; font-size: 14px; }
 .autopilot-paused details > p { margin: 4px 0 0; }
 .leftover-options { border: 0; padding: 0; margin: 0; min-width: 0; }
 .leftover-options:disabled { opacity: 0.55; }
-.leftover-projects { display: flex; flex-direction: column; gap: 4px; margin: 6px 0 4px; }
-.modal .leftover-projects label.check { margin: 0; align-items: center; }
-.modal .leftover-projects label.check input { margin: 0; }
-.settings .leftover-when { line-height: 2.4; }
-.settings .leftover-when .plain-select { display: inline-block; width: auto; margin: 0 4px; }
-.leftover-hours { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 10px 0 6px; }
-.modal .leftover-hours label.check { margin: 0; align-items: center; }
-.modal .leftover-hours label.check input { margin: 0; }
-.modal .leftover-hours input[type="time"] { display: inline-block; width: auto; margin: 0; padding: 6px 10px; }
+.leftover-projects { display: flex; flex-direction: column; gap: 4px; }
+.modal .leftover-projects label.check, .modal label.check.leftover-hours-on { margin: 0; align-items: center; font-size: 13px; }
+.modal .leftover-projects label.check input, .modal label.check.leftover-hours-on input { margin: 0; }
+.leftover-hours { display: flex; align-items: center; gap: 4px; }
+.modal .leftover-hours input[type="time"] { flex: 1 1 0; min-width: 0; width: auto; margin: 0; padding: 5px 4px; font-size: 13px; }
 .autopilot-tag { margin-left: 6px; font-size: 11px; color: var(--c-autopilot); border: 1px solid currentColor; border-radius: 999px; padding: 0 7px; }
 .tasks {
   position: absolute; left: 16px; bottom: 16px; width: 380px; max-height: calc(100% - 88px); z-index: var(--win-z, 8);
@@ -4305,35 +4300,50 @@ button.cs-review-button { margin-top: 6px; }
 .settings-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); overflow-x: auto; }
 .settings-tabs button { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 7px 14px; color: var(--muted); white-space: nowrap; }
 .settings-tabs button.on { color: var(--text); border-bottom-color: var(--c-rv-tab-on); }
+/* Every part of Settings has one layout (SettingsLayout.jsx): a card whose parts (its heading, a short note, then one
+   row per setting) are spaced by the card's gap alone, and rows with the setting's name and a short hint on the left and
+   one control slot of a fixed width on the right, so every hint wraps at the same edge and the controls line up from
+   card to card. */
+.settings { --setting-control-width: 190px; --setting-gap: 12px; }
 .settings-section {
+  display: flex; flex-direction: column; gap: var(--setting-gap);
   background: var(--c-settings-card); border: 1px solid var(--border); border-radius: 12px;
   padding: 14px 16px; margin-top: 12px;
 }
-.settings-section > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+/* (The gap is the only space between a card's parts: none of them brings margins of its own.) */
+.modal .settings .settings-section > * { margin: 0; }
+.settings-section > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .settings-section h3 { margin: 0; font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
 .settings-scope { font-size: 11.5px; color: var(--muted); border: 1px solid var(--border); border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
 .settings p { margin: 0 0 10px; font-size: 13px; line-height: 1.45; }
 .settings .setting-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-.settings .setting-row p { margin: 0; flex: 1; }
-.settings .setting-row > button { flex: none; }
-/* A setting whose choice is one button ("Check for updates", "Show the app log…"): the button as wide as the pickers,
-   so every setting's words wrap at the same place and the buttons' edges line up from one card to the next. */
-.settings .setting-row > p + button { width: 190px; }
+.modal label.setting-row { color: var(--text); font-size: 14px; cursor: pointer; }
+.setting-text { display: flex; flex-direction: column; gap: 3px; flex: 1 1 0; min-width: 0; }
+/* Every setting's name the same size and colour, whether its row is a label (switches, number boxes) or not; the hint
+   under it smaller. */
+.setting-text > strong { font-weight: 600; font-size: 14px; color: var(--text); overflow-wrap: anywhere; }
+.setting-text > :not(strong) { font-size: 12.5px; line-height: 1.45; }
+.settings .setting-text label { display: inline; margin: 0; color: inherit; font-size: inherit; cursor: pointer; }
+/* The control slot: one width for every setting's button, picker, box or switch, several stacked (a picker and a link
+   under it, a box to type in and its button). A small control (a switch, a number box) sits at its right edge. */
+.settings .setting-control { display: flex; flex-direction: column; align-items: stretch; gap: 6px; flex: none; width: var(--setting-control-width); min-width: 0; }
+.settings .setting-control > :is(button, select, input:not(.switch), textarea, .account-picker) { width: 100%; min-width: 0; max-width: none; margin: 0; box-sizing: border-box; }
+.settings .setting-control > button.link { width: auto; align-self: flex-end; font-size: 12.5px; }
+.settings .setting-control.compact { align-items: flex-end; }
+.settings .setting-control .account-picker { display: flex; }
+.settings .setting-control .account-picker .plain-select { width: 100%; min-width: 0; max-width: none; margin: 0; }
+.settings .setting-control textarea { resize: vertical; font-family: ui-monospace, monospace; font-size: 13px; }
+.settings .setting-control label { margin: 0; color: var(--text); font-size: 13px; }
 .settings .update-status.new { color: var(--c-update); }
-.modal label.setting-switch { margin: 0; color: var(--text); font-size: 14px; cursor: pointer; }
-/* "1 PR line is hidden in this project. Show it again", under the PR lines switch. */
-.settings .hidden-pr-lines { margin: 4px 0 0; }
-.setting-text { display: flex; flex-direction: column; gap: 3px; flex: 1; }
-/* Every setting's name the same size and colour, whether its row is a label (switches, number boxes) or not. */
-.setting-text strong { font-weight: 600; font-size: 14px; color: var(--text); }
-/* The choices on a setting's right, stacked when there are several (a picker and a link under it), all the same
-   width as the other settings' pickers so their right edges line up. */
-.settings .setting-controls { display: flex; flex-direction: column; align-items: stretch; gap: 6px; flex: none; width: 190px; }
-.settings .setting-controls .account-picker .plain-select { max-width: none; width: 100%; min-width: 0; }
-.settings .setting-controls > button.link { align-self: flex-end; font-size: 12.5px; }
-.settings .setting-controls .account-picker { display: flex; }
+/* A small heading inside a card ("Tell me when", a used project's name, "Longest tasks"). */
+.settings .setting-subhead { font-size: 13.5px; font-weight: 600; color: var(--text); }
+/* A few rows that belong together (Log in another device's two ways) count as the card's own rows for spacing. */
+.settings .setting-group { display: contents; }
+.modal .settings .setting-group > * { margin: 0; }
+/* Rows grouped inside a card (the options greyed out together, a used project's list) keep the card's spacing. */
+.settings :is(.leftover-options, .bring-along-linked) { display: flex; flex-direction: column; gap: var(--setting-gap); }
+.modal .settings :is(.leftover-options, .bring-along-linked) > * { margin: 0; }
 .account-picker.no-label .account-picker-label { display: none; }
-.setting-text .muted { font-size: 12.5px; line-height: 1.45; }
 /* The on/off switch (a checkbox drawn as a sliding knob). */
 .modal input.switch {
   appearance: none; -webkit-appearance: none; flex: none; position: relative; display: inline-block;
@@ -4351,12 +4361,11 @@ button.cs-review-button { margin-top: 6px; }
 .modal input.switch:focus { outline: none; }
 .modal input.switch:focus-visible { outline: 2px solid var(--c-focus); outline-offset: 2px; }
 @media (max-width: 520px) { .settings .setting-row { flex-wrap: wrap; } }
-.settings .setting-row .plain-select { width: 190px; min-width: 0; margin-top: 0; flex: none; }
-.settings .web-sites { align-items: flex-start; margin-top: 16px; }
-.settings .web-sites-edit { display: flex; flex-direction: column; gap: 6px; width: 220px; flex: none; }
-.settings .web-sites-edit textarea { width: 100%; box-sizing: border-box; resize: vertical; margin: 0; font-family: ui-monospace, monospace; font-size: 13px; }
-@media (max-width: 520px) { .settings .web-sites-edit { width: 100%; } }
-.settings .setting-note { margin: 6px 0 10px; font-size: 12.5px; }
+.settings .web-sites { align-items: flex-start; }
+/* A card's explanation under its heading, and the notes on how things stand after its rows: one style. */
+.settings .setting-note { font-size: 12.5px; line-height: 1.45; }
+.settings .setting-note > p { margin: 0; font-size: inherit; }
+.settings .setting-note > p + p { margin-top: 6px; }
 :root, [data-theme] { --c-disk-bar: var(--c-progress); --c-disk-track: var(--c-progress-track); }
 :root, [data-theme] { --c-qr-dark: #000; --c-qr-light: #fff; --c-pair-confirm-bg: var(--c-warning-bg); }
 /* Settings → App → Log in another device (DeviceLogin.jsx): first the field for the code the other device shows, with
@@ -4364,18 +4373,11 @@ button.cs-review-button { margin-top: 6px; }
    code", and the QR code (always dark modules on white, in every theme, so phones read it) centred with the time left
    and its buttons under it; the address is a quiet line below, and its field opens only on Change (or when a QR code is
    asked for with no address a phone could use). */
-.settings .device-pair form { display: flex; flex-direction: column; gap: 6px; }
-.settings .device-pair label { font-size: 13px; }
-.settings .device-pair-row { display: flex; gap: 8px; align-items: center; }
-.settings .device-pair-row .device-pair-input { flex: 1 1 auto; min-width: 0; max-width: 220px; margin: 0; box-sizing: border-box; font-family: var(--mono, ui-monospace, monospace); font-size: 16px; letter-spacing: 0.08em; text-transform: uppercase; }
-.settings .device-pair-row button { flex: none; }
-.settings .device-confirm { margin-top: 8px; padding: 10px 12px; border-radius: 10px; background: var(--c-pair-confirm-bg); }
+.settings .device-pair-input { font-family: var(--mono, ui-monospace, monospace); font-size: 16px; letter-spacing: 0.08em; text-transform: uppercase; }
+.settings .device-confirm { padding: 10px 12px; border-radius: 10px; background: var(--c-pair-confirm-bg); }
 .settings .device-confirm p { margin: 0 0 8px; font-size: 13.5px; overflow-wrap: anywhere; }
 .settings .device-confirm .device-buttons { justify-content: flex-start; }
-.settings .device-pair > p { margin: 8px 0 0; }
-.settings .device-qr-part { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
-.settings .device-start { display: flex; }
-.device-code { display: flex; flex-direction: column; align-items: center; gap: 10px; margin: 4px 0 6px; min-width: 0; }
+.device-code { display: flex; flex-direction: column; align-items: center; gap: 10px; min-width: 0; }
 .device-qr { flex: none; width: 240px; max-width: 100%; height: auto; aspect-ratio: 1; border-radius: 6px; }
 .device-qr-light { fill: var(--c-qr-light); }
 .device-qr-dark { fill: var(--c-qr-dark); }
@@ -4383,9 +4385,9 @@ button.cs-review-button { margin-top: 6px; }
 .settings .device-used { color: var(--c-clean); }
 .device-buttons { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
 .device-link-text { max-width: 100%; box-sizing: border-box; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.settings .device-opens { margin: 8px 0 0; overflow-wrap: anywhere; }
+.settings .device-opens { overflow-wrap: anywhere; }
 .settings .device-opens strong { font-weight: 500; }
-.settings .device-address { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; }
+.settings .device-address { display: flex; flex-direction: column; gap: 8px; }
 .settings .device-address label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
 .settings .device-address input { width: 100%; margin: 0; box-sizing: border-box; }
 .settings .device-address p { margin: 0; }
@@ -4421,14 +4423,12 @@ button.cs-review-button { margin-top: 6px; }
   --c-time-clashes: #565b6a;
 }
 /* Settings → Bring along into branch copies: the chosen files and folders, each copied or shared. */
-.bring-along-list { list-style: none; margin: 4px 0 10px; padding: 0; display: flex; flex-direction: column; gap: 10px; }
-.settings .bring-along-item .setting-row { gap: 10px; }
-.settings .bring-along-item .plain-select { min-width: 150px; }
+.bring-along-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--setting-gap); }
 .bring-along-path { font-family: var(--mono, ui-monospace, monospace); font-size: 13px; word-break: break-all; }
 .setting-text .bring-along-warn { font-size: 12.5px; line-height: 1.45; color: var(--c-warning); }
 .bring-along-list > li.muted { font-size: 13px; }
 /* Settings → "Folders not looked in": a compact wrapping row of chips, each a folder name with a small × */
-.skip-chips { list-style: none; margin: 4px 0 10px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.skip-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .skip-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 2px 4px 2px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--c-card-bg); font-size: 12.5px; }
 .skip-chip.own { border-color: var(--c-skip-own-edge); }
 .skip-chip code { font-family: var(--mono, ui-monospace, monospace); font-weight: 400; word-break: break-all; }
@@ -4437,43 +4437,16 @@ button.cs-review-button { margin-top: 6px; }
 .settings .skip-chip .skip-chip-x { border: 0; background: none; color: var(--muted); padding: 0; margin: 0; width: 22px; height: 22px; line-height: 1; font-size: 16px; border-radius: 50%; display: inline-grid; place-items: center; cursor: pointer; }
 .settings .skip-chip .skip-chip-x:hover:not(:disabled) { color: var(--text); background: var(--c-job-status-bg); }
 @media (max-width: 700px) { .settings .skip-chip .skip-chip-x { width: 32px; height: 32px; font-size: 20px; } .skip-chip { padding-left: 12px; } }
-.bring-along-linked { border-left: 2px solid var(--c-link-line); padding-left: 10px; margin-top: 12px; }
-.bring-along-linked h4 { margin: 0 0 2px; font-size: 14px; }
-/* Adding one: the list of found files on a line of its own, typing a place and "Add" under it, so neither is cut off. */
-/* Adding a folder name to skip: its own labelled box, so it doesn't read as the bring-along path box. */
+.bring-along-linked { border-left: 2px solid var(--c-link-line); padding-left: 10px; }
 .settings .settings-crosslink { margin: 0 0 10px; }
-.settings .settings-section .settings-crosslink { margin: 8px 0 0; }
 .skip-chip.read-folder-off code { text-decoration: line-through; color: var(--muted); }
-.settings .skip-add { display: block; margin-top: 4px; padding: 8px 10px; border: 1px dashed var(--border); border-radius: 8px; }
-.settings .skip-add-label { display: block; margin-bottom: 6px; }
-.settings .skip-add-row { gap: 8px; margin: 0; }
-.settings .skip-add-row input.plain { flex: 1 1 0; min-width: 0; margin: 0; }
-.settings .skip-reset { margin-top: 8px; flex-wrap: wrap; }
-.settings .skip-reset-buttons { display: flex; gap: 8px; flex-wrap: wrap; }
-.settings .bring-along-add { gap: 8px; flex-wrap: wrap; }
-.settings .bring-along-add .plain-select { flex: 1 1 100%; width: auto; }
-.settings .bring-along-add input.plain { flex: 1 1 0; min-width: 0; margin: 0; }
-/* Settings → Notifications: browser notifications, phone alerts (an address and "Send a test"), and the events. */
-.settings .notify-phone { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
-.settings .notify-phone-url { gap: 8px; margin-top: 8px; }
-.settings .notify-phone-url input.plain { flex: 1 1 0; min-width: 0; margin: 0; }
-.settings .notify-events-heading { margin: 12px 0 6px; padding-top: 10px; border-top: 1px solid var(--border); }
-.notify-events { display: flex; flex-direction: column; gap: 8px; }
-.modal label.check.notify-event { margin: 0; gap: 8px; font-size: 13.5px; }
-.notify-event > span { flex: 1; min-width: 0; }
-.notify-event .muted { font-size: 12.5px; }
-/* Settings → Claude models: one row per kind of work, with its model and reasoning level one above the other. */
-.model-list { display: flex; flex-direction: column; gap: 12px; margin-bottom: 4px; }
+/* (A task's own model picker, ModelPick.jsx: its model and reasoning level.) */
 .model-picks { display: flex; flex-direction: column; gap: 6px; flex: none; }
 /* Settings → Chats and Console: a small number box with its unit. */
 .settings .setting-number { display: flex; align-items: center; gap: 6px; flex: none; }
 .settings .setting-number input { width: 80px; margin: 0; padding: 6px 8px; }
 /* The unit after the box always takes the same room (even when there is none), so the boxes line up. */
 .settings .setting-number .setting-unit { width: 34px; }
-/* A switch among the number rows: their space above, and a right-hand slot as wide as theirs (80px box + 6px gap + 34px unit). */
-.modal label.setting-switch.in-list { margin-top: 16px; }
-.settings .setting-switch-slot { display: flex; justify-content: flex-end; width: 120px; flex: none; }
-@media (max-width: 520px) { .settings .setting-switch-slot { width: auto; } } /* the row wraps: the switch sits under its text, like the number boxes */
 .theme-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
 .theme-card { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; padding: 10px; }
 .theme-card.on { border-color: var(--c-default); box-shadow: 0 0 0 1px var(--c-default); }
@@ -5022,11 +4995,11 @@ button.ask-chip { color: var(--c-link); cursor: pointer; font: inherit; font-siz
   .settings-section { padding: 12px; }
   .settings-section > header { flex-wrap: wrap; gap: 4px 12px; }
   .settings .setting-row { flex-wrap: wrap; gap: 8px 12px; }
-  .settings .setting-row .setting-text, .settings .setting-row > p { flex: 1 1 200px; min-width: 0; }
-  .settings .setting-row .plain-select, .settings .setting-controls, .settings .setting-row > p + button { flex: 1 1 100%; width: 100%; }
-  .settings .setting-controls > button.link { align-self: flex-start; }
-  .settings .bring-along-item .plain-select { min-width: 0; }
-  .plan-models-ticks { width: 100%; }
+  .settings .setting-row .setting-text { flex: 1 1 200px; min-width: 0; }
+  /* The control under the words, full width; a switch or number box stays beside them while they fit. */
+  .settings .setting-control { flex: 1 1 100%; width: 100%; }
+  .settings .setting-control.compact { flex: none; width: auto; }
+  .settings .setting-control > button.link { align-self: flex-start; }
   .modal .plan-models-ticks label { white-space: normal; }
   .model-picks { flex: 1 1 100%; }
 }
@@ -5101,11 +5074,10 @@ button.ask-chip { color: var(--c-link); cursor: pointer; font: inherit; font-siz
 .task-model.own-asking { font-style: italic; }
 .task-model-note { margin: -2px 0 8px; }
 
-/* Settings → Claude models: "Let Claude choose a model for each task" and "Models Claude may use". */
-.plan-models { display: flex; flex-direction: column; gap: 10px; margin-top: 14px; }
+/* Settings → Claude models: "Models Claude may use", its tick boxes in the control slot. */
 .plan-models-allowed { border: 0; padding: 0; margin: 0; min-width: 0; }
 .plan-models-allowed.off { opacity: 0.5; }
-.plan-models-ticks { display: flex; flex-direction: column; gap: 8px; flex: none; width: 190px; }
+.settings .plan-models-ticks { gap: 8px; }
 .modal .plan-models-ticks input[type=checkbox] { display: inline-block; width: 16px; height: 16px; margin: 0; padding: 0; flex: none; accent-color: var(--c-switch-on); }
 .modal .plan-models-ticks label { margin: 0; display: inline-flex; align-items: center; gap: 5px; color: var(--text); font-size: 13px; white-space: nowrap; cursor: pointer; }
 .modal .plan-models-ticks label:has(input:disabled) { cursor: default; }
@@ -5113,13 +5085,10 @@ button.ask-chip { color: var(--c-link); cursor: pointer; font: inherit; font-siz
 /* Settings → Claude models → "How model picks hold up" (ModelOutcomes.jsx): a card like the branch panel's, with this
    project's two switches in a row, the table of picks (scrolls sideways when the window is too narrow for it) and
    "Clear collected data". What each switch and column means is in its hover text. */
-.outcomes-card { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; padding: 10px 12px 12px; background: var(--c-card-bg); border-radius: 10px; min-width: 0; }
+.outcomes-card { display: flex; flex-direction: column; gap: var(--setting-gap); padding: 10px 12px 12px; background: var(--c-card-bg); border-radius: 10px; min-width: 0; }
 .outcomes-card > h4 { margin: 0; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
 .outcomes-card > h4 .muted { text-transform: none; letter-spacing: 0; font-weight: 400; }
-.outcomes-switches { display: flex; flex-wrap: wrap; gap: 8px 18px; }
-.modal label.outcomes-switch { margin: 0; display: inline-flex; align-items: center; gap: 8px; color: var(--text); font-size: 13px; white-space: nowrap; cursor: pointer; }
-.modal label.outcomes-switch.off { opacity: 0.5; cursor: default; }
-.settings p.outcomes-empty { margin: 0; }
+.modal .settings .outcomes-card > * { margin: 0; }
 .outcomes-table-wrap { overflow-x: auto; min-width: 0; }
 .outcomes-table { width: 100%; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .outcomes-table th, .outcomes-table td { padding: 3px 6px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--border); }
@@ -5532,12 +5501,11 @@ summary.ran-with-line::before { content: '▸'; flex: none; margin-right: -4px; 
 .ran-with-rest { white-space: nowrap; }
 .ran-with-all { display: flex; flex-direction: column; gap: 5px; padding: 6px 0 2px 14px; }
 .ran-with-all .ran-with-list { margin: 0; word-break: normal; overflow-wrap: anywhere; } /* (a long value still wraps, but words don't break mid-letter) */
-/* Settings: the one-line summaries (what the code runs in, the projects this one uses) can be long paths. */
-.settings .setting-row .setting-summary { overflow-wrap: anywhere; min-width: 0; }
-.settings .setting-summary.warn { color: var(--c-warning); }
-.settings .setting-summary p { margin: 0; }
-.settings .setting-summary p + p { margin-top: 0.2rem; }
-.settings .setting-summary .warn { color: var(--c-warning); }
+/* Settings: the summaries (what the code runs in, the projects this one uses) can hold long paths. */
+.settings .setting-summary .setting-text > * { overflow-wrap: anywhere; }
+.settings .setting-summary.warn .setting-text > strong { color: var(--c-warning); }
+.settings .setting-text .setting-label { color: var(--muted); font-weight: 400; }
+.settings .setting-summary .setting-text > span > span { display: block; }
 
 /* Tick boxes and round choices on a phone (found with the phone tour): the box keeps its size, but the line it sits on,
    the label around it, is 44px high so a finger finds it. Phone only; a computer with a mouse is untouched. */

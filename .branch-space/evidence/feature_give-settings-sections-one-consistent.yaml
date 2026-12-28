@@ -1,0 +1,48 @@
+done:
+  - Every setting in every Settings tab is a row with a bold name and a short hint on the left and one control slot of one width (190px) on the right, so hints wrap at the same edge and buttons, pickers, switches and number boxes line up across cards
+  - One spacing rule spaces a card's heading and rows; the per-component margins (in-list, skip-add boxes, notify-phone dividers, …) are gone
+  - Section-level explanations are one note style placed right under the heading; no information dropped
+  - Chip lists keep their chips; their add box and buttons sit in the same control slot
+  - The sections in Accounts, BringAlong, Slots, TimeBreakdown, DiskUse, Leftover, Notifications, LoginStart, DeviceLogin and ModelOutcomes use the same layout
+  - On a phone rows wrap and controls go full width under the words (switches and number boxes stay beside them)
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: A shared layout module gives every Settings part the same card, row, switch and note, and the CSS gives the control slot one width and the card one gap.
+    done: [1, 2, 3, 6]
+    files: [web/src/SettingsLayout.jsx, web/src/styles.css, .branch-space/code/web/src/SettingsLayout.jsx.yaml, .branch-space/system.yaml]
+    evidence:
+      - { kind: test, what: Shared layout, spacing, note and phone rules; rows rendered with name, hint and slot, test: server/settingsLayout.test.js }
+      - { kind: test, what: Control slot width replaces the old one-off button width, test: server/uiReview.test.js }
+      - { kind: command, what: Lint, command: "npm run lint" }
+      - { kind: command, what: Page builds, command: "npx vite build" }
+  - claim: All four Settings tabs and the sections from the other files are moved onto the shared rows (Main line, join method as a picker, hidden PR lines, Claude account, How the code runs, Projects this one uses, App log, Report an issue, App updates, models, chats, sites, bring along, job slots, disk use, leftover allowance, notifications with a switch per event, start at login, log in another device, model outcomes).
+    done: [1, 3, 5]
+    files: [web/src/Settings.jsx, web/src/Accounts.jsx, web/src/BringAlong.jsx, web/src/Slots.jsx, web/src/TimeBreakdown.jsx, web/src/DiskUse.jsx, web/src/Leftover.jsx, web/src/Notifications.jsx, web/src/LoginStart.jsx, web/src/DeviceLogin.jsx, web/src/ModelOutcomes.jsx, .branch-space/code/web/src/*.yaml]
+    evidence:
+      - { kind: test, what: Every section file uses SettingsLayout.jsx and no hand-made rows, test: server/settingsLayout.test.js }
+      - { kind: picture, what: Look tab on desktop, file: settings-Look-desktop.png }
+      - { kind: picture, what: Project tab on desktop (one control column, even spacing), file: settings-Project-desktop.png }
+      - { kind: picture, what: Claude tab on desktop, file: settings-Claude-desktop.png }
+      - { kind: picture, what: App tab on desktop, file: settings-App-desktop.png }
+      - { kind: command, what: Full test suite, command: "npm test", result: "2953 pass, 0 fail" }
+  - claim: The chip lists (folders not looked in, folders chat Claude may read) keep their chips, with their add box and Add button (and Restore defaults / Reset all) in the control slot instead of the dashed boxes.
+    done: [4]
+    files: [web/src/Settings.jsx, server/settingsRealValues.test.js]
+    evidence:
+      - { kind: test, what: Add row is a SettingRow, test: server/settingsRealValues.test.js }
+      - { kind: picture, what: Chips and add rows on desktop, file: settings-Project-desktop.png }
+  - claim: On a phone the rows wrap with the control full width under the words; the phone tour's Settings screens pass, and the end-of-Project screen checks the disk-use content since its heading now sits just above the screen on the smallest phone.
+    done: [6]
+    files: [scripts/phone-tour.mjs, web/src/styles.css]
+    evidence:
+      - { kind: picture, what: Project tab on a phone, file: settings-Project-phone-0.png }
+      - { kind: picture, what: Bring along add row on a phone, file: settings-Project-phone-3.png }
+      - { kind: picture, what: Claude tab on a phone, file: settings-Claude-phone-1.png }
+      - { kind: picture, what: Notifications on a phone, file: settings-App-phone-1.png }
+      - { kind: command, what: Phone tour of the Settings screens, command: "npm run phone-tour -- --out /tmp/settings-tour --only settings,settings-look,settings-project,settings-project-uses,settings-project-end,settings-project-time,settings-project-skip-folders,settings-project-skip-folders-add,settings-project-read-folders,settings-claude,settings-claude-outcomes,settings-claude-end,settings-app,settings-app-end,settings-app-device,settings-app-device-pair,settings-app-device-address,settings-app-device-code --phone-only", expect: "Phone tour passed", result: "18 Settings screens at both phone sizes; the one failure (settings-project-end 360x740 not showing the heading) was fixed and that screen re-run: passed" }
+  - claim: The full phone tour passes apart from one screen that failed before this branch too (chat-reply-details, whose "Show reply details" switch is off by default); the tour's test copy now turns that switch on, and the screen is reached.
+    done: [6]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: command, what: Full phone tour, command: "npm run phone-tour -- --out /tmp/tour-full", result: "Only failure: chat-reply-details not reached on all 4 sizes (no Details to open); every Settings screen passed" }
+      - { kind: command, what: Chat screens and the Claude settings end after seeding the switch, command: "npm run phone-tour -- --out /tmp/tour-reply --only chat-reply-details,chat,settings-claude-end", expect: "Phone tour passed", result: "passed; Details with Tokens read shown" }

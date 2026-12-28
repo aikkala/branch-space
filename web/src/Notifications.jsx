@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, projectIdFromPath } from './api.js';
+import { SettingsSection, SettingRow, SettingSwitch } from './SettingsLayout.jsx';
 import {
   OPEN_PLACE_EVENT,
   claimDelay,
@@ -77,9 +78,9 @@ function openFrom(n, here) {
 /**
  * Settings' "Notifications" part, for all projects: browser notifications (on or off in this browser, asking the
  * browser's permission when switched on), which events to be told about, and phone alerts to an ntfy.sh topic (or a
- * similar push service) with a "Send a test" button. `Section` and `Switch` are Settings' card and on/off row.
+ * similar push service) with a "Send a test" button.
  */
-export function NotificationsSection({ Section, Switch }) {
+export function NotificationsSection() {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -167,61 +168,47 @@ export function NotificationsSection({ Section, Switch }) {
   const phone = data?.settings.phone;
 
   return (
-    <Section title="Notifications" scope="For all projects">
-      <p className="muted">
-        Get told when Claude needs you or something has happened, in every open project, so you don't have to keep this tab in view.
-      </p>
-      <Switch checked={browserOn} onChange={switchBrowser}
-              title="Browser notifications (this browser)"
-              hint="Shown by your computer while any Branch Space tab is open, even in the background. Clicking one takes you to the right place, such as the branch's chat for a question." />
+    <SettingsSection title="Notifications" scope="For all projects"
+                     note="Get told when Claude needs you or something has happened, in every open project, so you don't have to keep this tab in view.">
+      <SettingSwitch checked={browserOn} onChange={switchBrowser}
+                     title="Browser notifications (this browser)"
+                     hint="Shown by your computer while any Branch Space tab is open, even in the background. Clicking one takes you to the right place, such as the branch's chat for a question." />
       {browserOn && (
-        <div className="setting-row">
-          <p className="muted">Want to see one?</p>
+        <SettingRow name="Want to see one?" hint="Shows a sample notification from this browser.">
           <button onClick={showSample}>Show a sample</button>
-        </div>
+        </SettingRow>
       )}
       {browserNote && <p className="error">{browserNote}</p>}
 
-      <div className="notify-phone">
-        <Switch checked={!!phone?.on} onChange={(on) => save({ phone: { on, ...(url != null ? { url } : {}) } }).then((ok) => ok && setUrl(null))}
-                title="Phone alerts"
-                hint="Sent by Branch Space itself, so they come even when no tab is open (as long as Branch Space runs)." />
-        <div className="setting-row notify-phone-url">
-          <input type="url" className="plain" placeholder="https://ntfy.sh/your-own-topic" value={typed} disabled={!data || saving}
-                 aria-label="Address to send phone alerts to"
-                 onChange={(e) => setUrl(e.target.value)} onBlur={saveUrl}
-                 onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
-          <button onClick={sendTest} disabled={testing || !typed.trim()}>
-            {testing ? 'Sending…' : 'Send a test'}
-          </button>
-        </div>
-        <p className="muted setting-note">
-          Install the free ntfy app on your phone, subscribe to a topic with a name only you would guess, and enter its
-          address here (for example https://ntfy.sh/ followed by that name). Each alert is one short line: the
-          project's name, the task's title and what happened. No code or file contents are ever sent, but anyone who
-          knows the topic's name can read the alerts.
-        </p>
-        {testNote && <p className="muted setting-note">{testNote}</p>}
-        {phone?.on && data?.lastPhoneError && <p className="error">The last alert couldn't be sent: {data.lastPhoneError}</p>}
-      </div>
+      <SettingSwitch checked={!!phone?.on} onChange={(on) => save({ phone: { on, ...(url != null ? { url } : {}) } }).then((ok) => ok && setUrl(null))}
+                     title="Phone alerts"
+                     hint="Sent by Branch Space itself, so they come even when no tab is open (as long as Branch Space runs)." />
+      <SettingRow className="notify-phone-url" name="Address to send them to" hint="An ntfy topic address, such as https://ntfy.sh/ followed by a name only you would guess.">
+        <input type="url" className="plain" placeholder="https://ntfy.sh/your-own-topic" value={typed} disabled={!data || saving}
+               aria-label="Address to send phone alerts to"
+               onChange={(e) => setUrl(e.target.value)} onBlur={saveUrl}
+               onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+        <button onClick={sendTest} disabled={testing || !typed.trim()}>
+          {testing ? 'Sending…' : 'Send a test'}
+        </button>
+      </SettingRow>
+      <p className="muted setting-note">
+        Install the free ntfy app on your phone, subscribe to a topic with a name only you would guess, and enter its
+        address here (for example https://ntfy.sh/ followed by that name). Each alert is one short line: the
+        project's name, the task's title and what happened. No code or file contents are ever sent, but anyone who
+        knows the topic's name can read the alerts.
+      </p>
+      {testNote && <p className="muted setting-note">{testNote}</p>}
+      {phone?.on && data?.lastPhoneError && <p className="error">The last alert couldn't be sent: {data.lastPhoneError}</p>}
 
-      <p className="notify-events-heading"><strong>Tell me when</strong></p>
+      <h4 className="setting-subhead">Tell me when</h4>
       {!data && !error && <p className="muted">Loading…</p>}
-      {data && (
-        <div className="notify-events">
-          {data.events.map((e) => (
-            <label key={e.id} className="check notify-event">
-              <input type="checkbox" checked={!!data.settings.events[e.id]} disabled={saving}
-                     onChange={(ev) => save({ events: { [e.id]: ev.target.checked } })} />
-              <span>
-                <strong>{e.name}</strong>
-                <span className="muted"> {e.hint}</span>
-              </span>
-            </label>
-          ))}
-        </div>
-      )}
+      {data && data.events.map((e) => (
+        <SettingSwitch key={e.id} checked={!!data.settings.events[e.id]} disabled={saving}
+                       onChange={(on) => save({ events: { [e.id]: on } })}
+                       title={e.name} hint={e.hint} />
+      ))}
       {error && <p className="error">{error}</p>}
-    </Section>
+    </SettingsSection>
   );
 }

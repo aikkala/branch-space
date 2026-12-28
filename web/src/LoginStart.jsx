@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import { api } from './api.js';
+import { SettingsSection, SettingSwitch } from './SettingsLayout.jsx';
 
 // Settings → App → "Start Branch Space when I log in" (see server/loginStart.js). The switch shows what the computer
 // says, not what was last clicked here; turning it on or off only changes what happens at the next login.
 
-/** `Section` and `Switch` are Settings' card and on/off row. */
-export function LoginStartSection({ Section, Switch }) {
+export function LoginStartSection() {
   const [state, setState] = useState(null);
   const [error, setError] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -35,8 +35,8 @@ export function LoginStartSection({ Section, Switch }) {
 
   const on = !!state?.on;
   return (
-    <Section title="Start at login" scope="For this computer">
-      <Switch checked={on} disabled={!state?.supported || saving || (!on && !state.canTurnOn)} onChange={change}
+    <SettingsSection title="Start at login" scope="For this computer">
+      <SettingSwitch checked={on} disabled={!state?.supported || saving || (!on && !state.canTurnOn)} onChange={change}
               title="Start Branch Space when I log in"
               hint="Branch Space then starts by itself in the background each time you log in to this computer: no terminal stays open, and no browser window opens. Switching this on or off doesn't touch the Branch Space running now." />
       {state?.reason && <p className="muted setting-note">{state.reason}</p>}
@@ -56,6 +56,6 @@ export function LoginStartSection({ Section, Switch }) {
           doesn't start, the app log below says why.
         </p>
       )}
-    </Section>
+    </SettingsSection>
   );
 }

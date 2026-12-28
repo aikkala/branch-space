@@ -135,8 +135,7 @@ test('skipped folders: taken-off defaults can be restored, keeping the names add
   assert.match(src, />Restore defaults<\/button>/);
   assert.match(src, /<code>\.git\/<\/code> always stays: git’s own files are never a run’s\./, '.git/ says why, visibly');
   assert.match(src, /\{r\.fixed && <span className="skip-chip-note">· always<\/span>\}/);
-  assert.match(src, /with or without a trailing \//);
-  assert.match(src, /<label className="skip-add">/, 'its own labelled box, apart from the bring-along path box');
+  assert.match(src, /<SettingRow name="Add a folder name" hint="Just the name, with or without a trailing \/\." className="setting-add">/, 'a setting row of its own, apart from the bring-along path box');
   assert.doesNotMatch(src.slice(src.indexOf('export function SkipFoldersSection'), src.indexOf('export function MainLineSection')), /bring-along-add/);
 });
 
@@ -151,7 +150,8 @@ test('Disk use says what "Other" holds, and why Clean up is greyed in one short 
   assert.equal(otherLine(data), 'Other: the project’s lists and records: tasks, chats, jobs, reviews, build times and settings. Most of it: jobs.json 3.3 MB, chats.json 100 KB.');
   assert.equal(otherLine({ groups: [{ id: 'other', bytes: 0 }] }), null);
   const src = read('DiskUse.jsx');
-  assert.match(src, /'Nothing to clean up: it all belongs to work still going on\.'/);
+  assert.match(src, /name=\{sentence \? 'Can be cleaned up' : 'Nothing to clean up'\}/);
+  assert.match(src, /'It all belongs to work still going on\.'/);
   assert.match(src, /title=\{sentence \? undefined : NOTHING_DETAIL\}/, 'the long list of reasons is hover text');
   assert.match(src, /<li key=\{g\.id\} title=\{g\.about\}>/);
 });

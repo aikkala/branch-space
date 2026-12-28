@@ -23,7 +23,7 @@ symbols:
     fingerprint: eaa7e9cd
   SlotsSection:
     description: "Settings → Project → \"Job slots\": how many lines of the queue run side by side (1 to 8), saved for the project at once, with a plain note on what slots do and that they limit how many jobs run, not how much memory they use, and that the card's \"+ New slot\" adds a slot just for now, so someone who adds one often may want to raise the number here."
-    fingerprint: 1b332530
+    fingerprint: c5accc0f
   useQueuePaused:
     description: "Whether the project's queue is paused, for the parts of the page that show it (the page gives it once, through QueuePaused, instead of passing it down through every window)."
     fingerprint: be7a8046

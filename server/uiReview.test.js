@@ -22,13 +22,20 @@ const rule = (selector) => {
   return css.slice(at, css.indexOf('}', at));
 };
 
-test('Settings: a setting\'s single button is as wide as the pickers, so the buttons line up from card to card', () => {
-  const picker = rule('.settings .setting-row .plain-select').match(/width: (\d+px)/)[1];
-  assert.match(rule('.settings .setting-row > p + button'), new RegExp(`width: ${picker}`));
-  // The rows it applies to: words, then one button.
+test('Settings: every setting\'s control sits in one slot of one width, so buttons and pickers line up from card to card', () => {
+  // One width for the slot, and what goes in it (a button, a picker, a box) fills it.
+  assert.match(rule('.settings'), /--setting-control-width: 190px/);
+  assert.match(rule('.settings .setting-control'), /width: var\(--setting-control-width\)/);
+  assert.match(rule('.settings .setting-control > :is(button, select, input:not(.switch), textarea, .account-picker)'), /width: 100%/);
+  // The old one-off widths are gone: only a button after a <p> got the pickers' width.
+  assert.doesNotMatch(css, /\.setting-row > p \+ button/);
+  assert.doesNotMatch(css, /\.settings \.setting-row \.plain-select \{/);
+  // The rows that used to differ: a button after a summary, after a plain sentence, and the update status.
   const settings = read('Settings.jsx');
-  assert.match(settings, /<p className="muted">What the app did lately[^<]*<\/p>\s*<button onClick=\{\(\) => setShowingLog\(true\)\}>/);
-  assert.match(settings, /<p className=\{`update-status[^\n]*\{status\}<\/p>\s*\{button\}/);
+  assert.match(settings, /<SettingRow name="What the app did lately"[^>]*>\s*<button onClick=\{\(\) => setShowingLog\(true\)\}>/);
+  assert.match(settings, /hint=\{status\}[^>]*>\s*\{button\}\s*<\/SettingRow>/);
+  assert.match(settings, /<SettingRow className=\{`setting-summary[\s\S]*?<button onClick=\{onChange\}/, 'How the code runs: Change… in the slot');
+  assert.match(settings, /<SettingRow name=\{project\.links\?\.length \? 'In use' : 'None picked'\}[\s\S]*?<button onClick=\{\(\) => setEditing\('links'\)\}>Change…<\/button>/, 'Projects this one uses: Change… in the slot');
 });
 
 test('the account picker lists only accounts; adding or removing them is the link beside it', () => {

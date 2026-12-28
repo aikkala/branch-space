@@ -6,7 +6,7 @@ symbols:
     fingerprint: 1a36b284
   OutcomesCard:
     description: The card under the model picks in Settings - "Track how model picks hold up" and "Use in model suggestions" (greyed out while tracking is off), a table with one row per pick (opening to who picked it and the task shapes with enough tasks) and "Clear collected data" after a confirming click. Explanations are in hover text; on a phone each pick's numbers sit on a line under its name.
-    fingerprint: d789a8c1
+    fingerprint: b45dd707
   BranchOutcome:
     description: The finished branch's own line on how its work held up, hidden while tracking is off or nothing is known yet.
     fingerprint: 7521aa38

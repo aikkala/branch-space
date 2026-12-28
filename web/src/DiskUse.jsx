@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from './api.js';
 import { cleanupDetail, cleanupSentence, formatBytes, otherLine, sharePercent } from './diskUse.js';
+import { SettingsSection, SettingRow } from './SettingsLayout.jsx';
 
 // Settings → Project → "Disk use": how much room this project's Branch Space data takes on this computer, in a few
 // plain groups, and "Clean up", which removes Claude's work logs and the evidence kept for branches that are finished
@@ -9,7 +10,7 @@ import { cleanupDetail, cleanupSentence, formatBytes, otherLine, sharePercent } 
 // Why there is nothing to clean up, in full (hover text; the line itself stays short).
 const NOTHING_DETAIL = "All logs, evidence and untracked files from Claude's copies belong to work still in progress or to the main line, no Console tab was closed long ago, no test copy folders are left over, and no copies or setups of other projects are idle.";
 
-export function DiskUseSection({ Section }) {
+export function DiskUseSection() {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [asking, setAsking] = useState(false);
@@ -42,11 +43,9 @@ export function DiskUseSection({ Section }) {
   const sentence = cleanupSentence(plan);
   const records = plan?.recordBranches ?? plan?.branches?.length ?? 0;
   return (
-    <Section title="Disk use" scope="On this computer">
-      <p className="muted setting-note">
-        Branch Space keeps its own records for this project outside the project folder: what Claude did on each branch,
-        the evidence from its checks, untracked files from Claude's copies, files Claude made for you, and the working copies where Claude builds.
-      </p>
+    <SettingsSection title="Disk use" scope="On this computer"
+                     note={"Branch Space keeps its own records for this project outside the project folder: what Claude did on each branch, "
+                       + "the evidence from its checks, untracked files from Claude's copies, files Claude made for you, and the working copies where Claude builds."}>
       {!data && !error && <p className="muted"><span className="spinner" />Measuring…</p>}
       {data && (
         <div className="disk-use">
@@ -65,17 +64,16 @@ export function DiskUseSection({ Section }) {
       )}
       {freed != null && <p className="disk-use-done">Cleaned up: {formatBytes(freed)} freed. The sizes above are the new ones.</p>}
       {data && (
-        <div className="setting-row disk-use-clean">
-          <p className="muted" title={sentence ? undefined : NOTHING_DETAIL}>
-            {sentence
-              ? <>{sentence}{cleanupDetail(plan) ? ` (${cleanupDetail(plan)})` : ''}.</>
-              : 'Nothing to clean up: it all belongs to work still going on.'}
-          </p>
+        <SettingRow className="disk-use-clean" name={sentence ? 'Can be cleaned up' : 'Nothing to clean up'}
+                    title={sentence ? undefined : NOTHING_DETAIL}
+                    hint={sentence
+                      ? <>{sentence}{cleanupDetail(plan) ? ` (${cleanupDetail(plan)})` : ''}.</>
+                      : 'It all belongs to work still going on.'}>
           <button onClick={() => setAsking(true)} disabled={!sentence || asking || cleaning}
                   title={sentence
                     ? "Removes Claude's work logs, the evidence of finished or removed branches, the untracked files from Claude's copies of removed branches and the output of long-closed Console tabs, after asking"
                     : `Nothing to clean up yet. ${NOTHING_DETAIL}`}>Clean up…</button>
-        </div>
+        </SettingRow>
       )}
       {asking && sentence && (
         <div className="disk-use-confirm" role="alertdialog" aria-label="Clean up?">
@@ -114,6 +112,6 @@ export function DiskUseSection({ Section }) {
         </div>
       )}
       {error && <p className="error">{error}</p>}
-    </Section>
+    </SettingsSection>
   );
 }
