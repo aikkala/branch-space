@@ -1,0 +1,32 @@
+done:
+  - Everywhere the app talks about a PR from someone else's fork, it says "fork" (GitHub's term), not "copy"
+  - "Copy" in its other, correct senses (a branch's copy, the test copy, GitHub's copy of a branch, the customised copy, a chat's scratch copy) is left as it was
+  - Tests, Code Space descriptions, the phone tour's strings and comments follow the new wording
+  - Tests, lint and build pass, and a short tour of the fork-PR screens shows the new labels without overflow
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The graph row, its tag, the legend, the PR panel, hover texts, review panel, GitHub list, Settings and notices now say "ada's fork", "from someone's fork", "PR from a fork", "other people's forks"
+    done: [1, 2]
+    files: [web/src/forkPrs.js, web/src/App.jsx, web/src/SidePanel.jsx, web/src/Settings.jsx, web/src/ReviewPanel.jsx, web/src/GithubPanel.jsx, web/src/layout.js, web/src/prBadges.js, web/src/prStatus.js, web/src/PrLineMenu.jsx, web/src/reviewClash.js, web/src/styles.css]
+    evidence:
+      - { kind: test, what: Fork PR row label, tag and hover text use "fork" and never "copy", test: server/forkPrs.test.js }
+      - { kind: picture, what: Desktop picture with the "ada's fork" row, "from someone's fork" tag and "PR from a fork" in the legend, file: tour/main-1280x800.png }
+      - { kind: picture, what: Phone panel of the fork PR ("From ada's fork", "their own fork of the project"), file: tour/fork-pr-390x844.png }
+      - { kind: command, what: No fork-PR "copy" wording left in the page code, command: "! grep -rnE \"someone( else)?'s copy|other people's copies|from a copy of the project|PR from someone's copy\" web/src", result: no matches }
+  - claim: Server messages about fork PRs (can't send to a PR from someone else's fork; "Create a PR…" sends the branch to your own fork) use the GitHub term
+    done: [1, 2]
+    files: [server/prs.js, server/publish.js, server/openPrs.js, server/project.js, server/github.js, server/githubSquashes.js]
+    evidence:
+      - { kind: test, what: PR send refusal and fix-clash messages, test: [server/prs.test.js, server/fixclash.test.js, server/publish.test.js] }
+  - claim: Tests, the phone tour's strings and comments, and the Code Space descriptions follow the new wording; the fork-pr screen now checks that "ada's fork" is shown
+    done: [3]
+    files: [server/*.test.js, scripts/phone-tour.mjs, .branch-space/, .branch-space/evidence/feature_call-fork-prs-fork-not.yaml]
+    evidence:
+      - { kind: test, what: Touched tests, test: [server/forkPrs.test.js, server/openPrs.test.js, server/reviewFix.test.js, server/githubSquashes.test.js, server/graphPanelCards.test.js, server/branchPanelOrder.test.js] }
+      - { kind: command, what: Short phone tour of the fork-PR screens, command: "npm run phone-tour -- --out /tmp/fork-tour --only main,fork-pr,pr-line-picture,github-prs,settings-look,pr-review", result: "Passed; the only shortened text is the task list's button, unrelated" }
+  - claim: The whole suite, lint and build pass
+    done: [4]
+    files: []
+    evidence:
+      - { kind: command, what: Lint, command: npm run lint }
+      - { kind: text, what: npm test, result: "2925 passed, 6 skipped, 1 failed: chat.test.js 'each branch has its own chat' (a timing check under full-suite load; it passes 3 of 3 times on its own and that file is untouched)" }

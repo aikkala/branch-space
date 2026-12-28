@@ -47,7 +47,7 @@ export async function squashVerdict(repo, { commit, head }) {
 /**
  * The record of a squashed PR (from combinedRecord in github.js) under the name its branch has here, when the PR is
  * followed on a branch here by another name (`prs`: PullRequests' list). That is also how a PR sent from the person's
- * own copy on GitHub, or someone else's PR brought in here, finds its branch; any other PR from someone else's copy
+ * own copy on GitHub, or someone else's PR brought in here, finds its branch; any other PR from someone else's fork
  * keeps its "owner:branch" name, which no branch here can have.
  */
 export function followedHere(record, prs) {

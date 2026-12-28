@@ -44,7 +44,7 @@ const around = (x, y, halfW, halfH = halfW) => box(x - halfW, y - halfH, x + hal
 /**
  * The parts of the picture a badge should not sit on: every branch's name and the text under it, the end-dots,
  * commits, remote markers, release flags, the "Your project folder" pin, the rings where PRs would come in, and the
- * rows of PRs from someone else's copy (their end-dot, label and tag).
+ * rows of PRs from someone else's fork (their end-dot, label and tag).
  * `lines`, `nodes`, `remoteMarks`, `releaseMarks` and `forkLines` are layout's; `nameWidth(line)` is how wide the first
  * row of a branch's label is and `subText(line)` the small text under its name (or null); `pin` is { node, width, rows }.
  */

@@ -171,7 +171,7 @@ function ReviewFixBox({ fix, ticked, titles = [], onShowClash = null, onFix, onS
   );
   const notToPr = fix.fromFork && (
     <p className="muted small">
-      This PR comes from someone else's copy of the project, so the fixed version can't be sent to it from here.
+      This PR comes from someone else's fork of the project, so the fixed version can't be sent to it from here.
       {canMakePr && ' Once it is fixed, you can make a new PR from the branch instead.'}
     </p>
   );
@@ -323,7 +323,7 @@ function ClashBox({ clash, onFix, onSend, onShowBranch, canMakePr, findingsFixed
   );
   const notToPr = clash.fromFork && (
     <p className="muted small">
-      This PR comes from someone else's copy of the project, so the fixed version can't be sent to it from here.
+      This PR comes from someone else's fork of the project, so the fixed version can't be sent to it from here.
       {canMakePr && ' Once it is fixed, you can make a new PR from the branch instead.'}
     </p>
   );
@@ -651,7 +651,7 @@ export function ReviewPanel({ number, hint, initialTab = null, liveReview, joinF
         </h2>
         <p className="muted small rv-meta">
           {pr.author && <>by {pr.author} · </>}
-          {pr.branch && <>{pr.fromFork ? 'from a copy of the project' : <>branch <code>{pr.branch}</code></>}{pr.base && <> → {pr.base}</>} · </>}
+          {pr.branch && <>{pr.fromFork ? 'from a fork' : <>branch <code>{pr.branch}</code></>}{pr.base && <> → {pr.base}</>} · </>}
           {pr.additions != null && <><span className="plus">+{pr.additions}</span> <span className="minus">−{pr.deletions}</span> in {pr.changedFiles} file{pr.changedFiles === 1 ? '' : 's'} · </>}
           {data && pr.state !== 'open' ? <b>{pr.state === 'merged' ? 'Accepted' : 'Closed'}</b> : stage && <><i className={`gh-dot stage-pr-${stage.key}`} /> {stage.label}</>}
           {pr.url && <> · <a href={pr.url} target="_blank" rel="noreferrer">Open on GitHub</a></>}

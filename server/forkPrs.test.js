@@ -1,26 +1,27 @@
-// Run with: npm test — checks the rows for open PRs from someone else's copy of the project, and the one dashed line
+// Run with: npm test — checks the rows for open PRs from someone else's fork of the project, and the one dashed line
 // (with one "PR #N → main" label) that every open PR gets.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { forkPrText, forkLabelWidth, forkTitleMax, shownForkPrs, copyName, loadShowForkPrs, FORK_TAG } from '../web/src/forkPrs.js';
+import { forkPrText, forkLabelWidth, forkTitleMax, shownForkPrs, forkName, loadShowForkPrs, FORK_TAG } from '../web/src/forkPrs.js';
 import { layout, prLinks, openPrList, DX, LABEL_DX, labelOffsetY } from '../web/src/layout.js';
 import { prBadgeText, placePrBadges, pictureObstacles } from '../web/src/prBadges.js';
 
 const pr = { number: 12, title: 'Faster search', owner: 'alice', author: 'alice', base: 'main', from: 'b', sha: 'x', url: 'u' };
 
-test("a PR's row reads \"alice's copy · <title>\", with its number left to its dashed line", () => {
+test("a PR's row reads \"alice's fork · <title>\", with its number left to its dashed line", () => {
   const text = forkPrText(pr);
-  assert.equal(text.label, "alice's copy · Faster search");
+  assert.equal(text.label, "alice's fork · Faster search");
   assert.doesNotMatch(text.label, /#12/, 'the number is on the PR line, so it is shown once');
   assert.equal(text.tag, FORK_TAG);
-  assert.equal(FORK_TAG, "from someone's copy");
-  assert.equal(copyName({}), "someone's copy");
+  assert.equal(FORK_TAG, "from someone's fork");
+  assert.equal(forkName({}), "someone's fork");
   const { title } = forkPrText(pr, { defaultBranch: 'main' });
   assert.match(title, /alice suggested this change \(PR #12: Faster search\)/);
   assert.match(title, /leaves main/);
-  assert.doesNotMatch(title, /fork/i); // plain words
+  assert.match(title, /from their own fork of the project on GitHub/); // GitHub's own term, not "copy"
+  assert.doesNotMatch(`${text.label} ${text.tag} ${title}`, /\bcop(y|ies)\b/i);
   // Without a title the number stands in, so the label still says which PR.
-  assert.equal(forkPrText({ ...pr, title: '' }).label, "alice's copy · PR #12");
+  assert.equal(forkPrText({ ...pr, title: '' }).label, "alice's fork · PR #12");
 });
 
 test('long titles are shortened to fit the screen, fewer characters on a phone, and whole in the hover text', () => {
@@ -30,7 +31,7 @@ test('long titles are shortened to fit the screen, fewer characters on a phone, 
   assert.ok(forkTitleMax(true) < forkTitleMax(false));
   assert.ok(phone.label.endsWith('…') && wide.label.endsWith('…'));
   assert.ok(phone.label.length < wide.label.length);
-  assert.ok(phone.label.length <= "alice's copy · ".length + forkTitleMax(true));
+  assert.ok(phone.label.length <= "alice's fork · ".length + forkTitleMax(true));
   assert.ok(phone.title.includes(long.title), 'the whole title is in the hover text');
   assert.ok(forkLabelWidth(long, { maxTitle: forkTitleMax(true) }) < forkLabelWidth(long, { maxTitle: forkTitleMax(false) }));
 });
@@ -103,7 +104,7 @@ test("several PRs' dashed lines nest: each lower row's line goes up right of the
   }
 });
 
-test('many PRs from other copies stay quick to lay out', () => {
+test('many PRs from other forks stay quick to lay out', () => {
   const big = [];
   for (let i = 0; i < 400; i++) big.push(c(`c${i}`, i, ...(i ? [`c${i - 1}`] : [])));
   const forks = Array.from({ length: 200 }, (_, i) => ({ ...pr, number: 100 + i, from: `c${i}`, headTime: i + 50 }));
@@ -145,7 +146,7 @@ test("a PR's dashed line runs from its row's end into the main line, with one \"
   assert.ok(!(place.x > label.x0 && place.x < label.x1 && place.y > label.y0 && place.y < label.y1));
 });
 
-test('with no PRs from other copies nothing changes, and PRs from them never get a line of their own branch name', () => {
+test('with no PRs from other forks nothing changes, and PRs from them never get a line of their own branch name', () => {
   const plain = layout({ commits, branches, defaultBranch: 'main' });
   const none = draw([]);
   assert.deepEqual(none.forkLines, []);

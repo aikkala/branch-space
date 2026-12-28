@@ -1,5 +1,5 @@
 description: >
-  The panel on the right with details and actions for whatever is picked in the picture: a branch here, a branch on the remote, a single commit, or a change suggested from someone else's copy of the project.
+  The panel on the right with details and actions for whatever is picked in the picture: a branch here, a branch on the remote, a single commit, or a change suggested from someone else's fork of the project.
 symbols:
   statusText:
     description: >
@@ -41,7 +41,7 @@ symbols:
     fingerprint: 18c23e78
   CombinedStep:
     description: For a step that holds a whole branch combined into one, a card in the commit panel saying which branch it came from and listing that branch's original steps, with a button to open the branch while it is still there.
-    fingerprint: 7be449be
+    fingerprint: e9ae1b08
   RemotePanel:
     description: Details for a branch on the remote (for example on GitHub), which is only looked at, never changed, laid out in cards like the branch panel; a new branch can be made from it, it can be opened in Code Space, reviewed, and downloaded and tried in the app.
     notes: >
@@ -65,8 +65,8 @@ symbols:
     fingerprint: bcc89a62
   ForkPrPanel:
     description: >
-      Details for a PR from someone else's copy of the project (what clicking its row shows), in cards like the branch panel: Claude's review and a link to GitHub, a way to hide these rows, and its details. It offers no building or merging, since it isn't one of the person's branches (the header's hover text says so).
-    fingerprint: "12f2d70f"
+      Details for a PR from someone else's fork of the project (what clicking its row shows), in cards like the branch panel: Claude's review and a link to GitHub, a way to hide these rows, and its details. It offers no building or merging, since it isn't one of the person's branches (the header's hover text says so).
+    fingerprint: "2d46758c"
   PlanProgress:
     description: The progress bar of Claude's work while it builds the branch - how many of its planned steps are done and which comes next - unfolding to the whole list of steps.
     fingerprint: 67ac7f53
@@ -92,7 +92,7 @@ symbols:
   PullRequest:
     description: >
       The card of a branch's open PR, high up in its panel: the PR and how it stands on GitHub, each said once (GitHub's own word for it rather than also "waiting to be accepted", which shows only until GitHub's list is read, and no "no clashes" when the header already says the branch merges cleanly), its clash when it can't be accepted any more (with "Fix the clash with Claude", what that does on hover), and one row with "Send the newest changes", "Check now", "Review the PR" and "Merge into main locally…" as the quieter second way in. While Claude works it offers nothing that would clash with the run.
-    fingerprint: 7b400af8
+    fingerprint: 680bc182
   MergeHereButton:
     description: >
       "Merge into main locally…": merges the branch on this computer (the merge window asks first). The main button where the project doesn't take PRs, the quieter one beside the PR where it does; its hover text says the end-dot can also be dragged onto the main line.

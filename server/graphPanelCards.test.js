@@ -1,5 +1,5 @@
 // Run with: npm test — the panels opened from the picture besides a branch's own (a commit, a branch only on GitHub,
-// a PR from someone else's copy; web/src/SidePanel.jsx and Releases.jsx) follow the branch panel's cards: every group a
+// a PR from someone else's fork; web/src/SidePanel.jsx and Releases.jsx) follow the branch panel's cards: every group a
 // `side-card` with its heading, buttons in `card-row`s rather than loose full-width buttons, and explanations that
 // don't depend on the state in hover text.
 import { test } from 'node:test';

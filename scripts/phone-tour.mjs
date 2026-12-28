@@ -301,7 +301,7 @@ export const TOUR_MORE_PRS = [
   { number: 9, branch: STOPPED_BRANCH, title: 'Add shout()' },
   { number: 10, branch: 'feature/formal', title: 'Use a formal greeting' },
 ];
-/** What the top bar says about the GitHub PRs: the one from someone else's copy, PR #6 and TOUR_MORE_PRS. */
+/** What the top bar says about the GitHub PRs: the one from someone else's fork, PR #6 and TOUR_MORE_PRS. */
 export const TOUR_PR_COUNT = `${2 + TOUR_MORE_PRS.length} PRs`;
 
 // Where people type: the text box and its send or save button, for the shots with the on-screen keyboard open.
@@ -394,13 +394,13 @@ export const SCREENS = [
   { name: 'branch-main', page: 'project', situation: 'The person tapped the main line and wants to see where the project stands and start something new from it.', steps: [branch('main'), js(`(() => { const b = [...document.querySelectorAll('.panel button')].find((x) => /New branch from here/.test(x.innerText)); if (!b) throw new Error('No "New branch from here" button in the panel'); b.scrollIntoView({ block: 'center' }); })()`)], shows: ['css:aside.panel', 'New branch from here'] },
   { name: 'review', page: 'project', situation: 'Claude finished a branch and the person wants to go through what it changed, step by step, before merging it.', steps: [branch('feature/farewell'), tap('Review this work')], wait: 2500, shows: ['What was asked'] },
   { name: 'review-end', page: 'project', situation: "The person reached the end of a branch's review and wants to decide whether it is good to merge.", steps: [branch('feature/farewell'), tap('Review this work'), scrollEnd], wait: 2500, shows: ['What next', 'Accept it through PR #6'] },
-  // The sample PR (#7, from someone else's copy; its clash and Claude's review are made up for the tour, see githubStandIn).
+  // The sample PR (#7, from someone else's fork; its clash and Claude's review are made up for the tour, see githubStandIn).
   { name: 'github-prs', page: 'project', situation: 'The person wants to see which proposed changes (PRs) on GitHub are waiting for them.', steps: [more, tap(`GitHub: ${TOUR_PR_COUNT}`)], shows: ['Waiting on GitHub'] },
   // The second sample PR (#6) from the demo's own branch: its dashed line, badge and Claude mark in the picture.
   { name: 'pr-line-picture', page: 'project', situation: 'The person looks at the picture and wants to tell which branch has an open PR on GitHub.', steps: [], wait: 1500, shows: ['css:svg g.pr-link'] },
   { name: 'pr-line-badge', page: 'project', situation: 'The person selected a branch that has an open PR on GitHub and wants to see how that PR stands.', steps: [branch('feature/farewell')], wait: 1500, shows: ['css:svg g.pr-link', 'feature/farewell'] },
-  // The sample PR #7's own row in the picture (from someone else's copy) tapped: its panel, with Claude's review and GitHub.
-  { name: 'fork-pr', page: 'project', situation: "Someone else proposed a change from their own copy on GitHub; the person tapped its row and wants to know what it is and how to look at it.", steps: [press('svg g.fork-head')], wait: 1000, shows: ['Look at it', 'Review with Claude', 'Details'] },
+  // The sample PR #7's own row in the picture (from someone else's fork) tapped: its panel, with Claude's review and GitHub.
+  { name: 'fork-pr', page: 'project', situation: "Someone else proposed a change from their own fork on GitHub; the person tapped its row and wants to know what it is and how to look at it.", steps: [press('svg g.fork-head')], wait: 1000, shows: ['Look at it', 'Review with Claude', 'Details', "ada's fork"] },
   // The old branch left on GitHub (its ring on main's line, see TOUR_REMOTE_BRANCH) tapped: a branch only on the remote.
   { name: 'remote-branch', page: 'project', situation: 'The person tapped a branch as it is on GitHub and wants to see how it compares with their branches here and what they can do with it.', steps: [press('svg g.remote-mark')], wait: 1500, shows: ['Work with it', 'Compared with your branches here'] },
   { name: 'pr-review', page: 'project', situation: 'Someone else proposed a change on GitHub; the person wants to understand it and decide whether to accept it.', steps: prReview(), wait: 3000, shows: ['What people said'] },
@@ -732,7 +732,7 @@ function freePort() {
 
 /**
  * Stand-ins for `claude` and `gh`: the test copy can never start Claude or reach GitHub with them. `claude` does
- * nothing. `gh` only answers reads about one made-up open PR (#7, from someone else's copy of the project), from the
+ * nothing. `gh` only answers reads about one made-up open PR (#7, from someone else's fork of the project), from the
  * files in `gh-data/` next to it (see githubStandIn), and shows a made-up code for "Sign in to GitHub" that never
  * signs in; everything else (making a PR, posting, accepting, `auth status`) fails, so the tour is signed out.
  */
@@ -764,7 +764,7 @@ export const TOUR_OWN_PR = { number: 6, branch: 'feature/farewell' };
 
 /**
  * Gives the demo a stand-in GitHub: a local folder holding the main line and PR #7's code (a change to README.md
- * that clashes with the newest change on main, as if from someone else's copy), set up so the demo's "origin" is
+ * that clashes with the newest change on main, as if from someone else's fork), set up so the demo's "origin" is
  * https://github.com/demo/demo.git but really reads that folder. Writes the answers the `gh` stand-in gives.
  * Resolves to the PR's newest commit.
  */
@@ -802,7 +802,7 @@ function githubStandIn({ demoPath, root, binDir, env }) {
     comments: [{ author: { login: 'grace' }, body: 'Nice! Could the list live in a separate file so other languages are easy to add?', createdAt: when(20), url }],
     reviews: [{ author: { login: 'grace' }, state: 'CHANGES_REQUESTED', body: 'The README line clashes with a newer one on main; please bring main in.', submittedAt: when(6) }],
   };
-  // PR #8 comes from the demo's own branch (not someone else's copy), so it is drawn as a line from that branch.
+  // PR #8 comes from the demo's own branch (not someone else's fork), so it is drawn as a line from that branch.
   const ownUrl = `https://github.com/${TOUR_PR.github}/pull/${TOUR_OWN_PR.number}`;
   const own = {
     number: TOUR_OWN_PR.number, title: 'Say goodbye as well as hello', url: ownUrl,
@@ -862,7 +862,7 @@ function seedOwnPr(dataDir, headSha) {
  * so which branch's newest commit is drawn right of main's end would change from run to run. The tour pins the time
  * of the commits it makes (and of main's last one) a few seconds apart, in this order, so the picture always shows
  * both shapes of PR line (see TOUR_MORE_PRS): main's end after feature/formal and feature/farewell, then
- * feature/shout and WORKING_BRANCH, then the PR from someone else's copy.
+ * feature/shout and WORKING_BRANCH, then the PR from someone else's fork.
  */
 const TOUR_T0 = Math.floor(Date.now() / 1000);
 const TOUR_TIMES = { main: 2, shout: 4, working: 5, fork: 6 };

@@ -140,7 +140,7 @@ export default function App() {
   const [hoveredPr, setHoveredPr] = useState(null);
   const [selectedCommit, setSelectedCommit] = useState(null); // sha of the commit being looked at
   // Looking at a branch and looking at a commit share the side panel: picking one closes the other.
-  // A PR from someone else's copy of the project (its number), drawn as a faint line from space: it has a side
+  // A PR from someone else's fork of the project (its number), drawn as a faint line from space: it has a side
   // panel of its own.
   const [selectedForkPr, setSelectedForkPr] = useState(null);
   const setSelected = useCallback((name) => {
@@ -324,7 +324,7 @@ export default function App() {
     (name, remote = false) => (showDepChips && state && !remote ? chipRow(depChips(name, state), { max: phone ? CHIP_ROW_MAX_PHONE : CHIP_ROW_MAX }) : NO_CHIPS),
     [state, showDepChips, phone],
   );
-  // Open PRs from someone else's copy: each a row of its own below the other lines (see placeForkRows in layout.js),
+  // Open PRs from someone else's fork: each a row of its own below the other lines (see placeForkRows in layout.js),
   // unless those, or all PR lines, are turned off, or its line was hidden on its own.
   const forkPrs = useMemo(
     () => shownForkPrs(state?.openPrs?.forks, { showForkPrs, showPrLines, hidden: hiddenPrLines }),
@@ -1332,7 +1332,7 @@ export default function App() {
     const res = await api(`/api/prs/${number}/fix-clash`, {});
     toast(
       res.fromFork
-        ? `Claude is fixing the clash on ${res.branch}. This PR is from someone else's copy, so ${offersPr(state) ? 'afterwards make a new PR from that branch' : "the fix can't be sent to it from here"}.`
+        ? `Claude is fixing the clash on ${res.branch}. This PR is from someone else's fork, so ${offersPr(state) ? 'afterwards make a new PR from that branch' : "the fix can't be sent to it from here"}.`
         : `Claude is fixing the clash on ${res.branch}, made from PR #${number}`,
       'ok',
     );
@@ -1347,7 +1347,7 @@ export default function App() {
     const res = await api(`/api/prs/${number}/fix-review`, { findings });
     toast(
       res.fromFork
-        ? `Claude is fixing the findings on ${res.branch}. This PR is from someone else's copy, so ${offersPr(state) ? 'afterwards make a new PR from that branch' : "the fixes can't be sent to it from here"}.`
+        ? `Claude is fixing the findings on ${res.branch}. This PR is from someone else's fork, so ${offersPr(state) ? 'afterwards make a new PR from that branch' : "the fixes can't be sent to it from here"}.`
         : `Claude is fixing the findings on ${res.branch}${res.made ? `, made from PR #${number}` : ''}`,
       'ok',
     );
@@ -1643,7 +1643,7 @@ export default function App() {
     const at = drag?.moved ? mainDropLine({ lines, defaultBranch: state.defaultBranch, source: drag.source, view, right: drag.right }) : null;
     return at && { ...at, d: `M${at.x1},${at.y} L${at.x2},${at.y}` };
   })();
-  // Open PRs from someone else's copy of the project: a row each, like a branch's, out of the commit where the PR's
+  // Open PRs from someone else's fork of the project: a row each, like a branch's, out of the commit where the PR's
   // work started (see placeForkRows in layout.js), with the words for its label (see forkPrs.js).
   const forkRows = (graph.forkLines ?? []).map((f) => ({ ...f, text: forkPrText(f.pr, { defaultBranch: state.defaultBranch, maxTitle: forkTitleMax(phone) }) }));
   // The commands that ran on each version drawn (only the runs in a Console tab): a badge on its dot (see
@@ -1690,7 +1690,7 @@ export default function App() {
   const hidePrLine = (p) => {
     setPrLineHidden(p, true);
     toast(p.fork
-      ? `PR #${p.number} from ${p.owner ? `${p.owner}'s` : "someone's"} copy is hidden from the picture. Settings can show it again.`
+      ? `PR #${p.number} from ${p.owner ? `${p.owner}'s` : "someone's"} fork is hidden from the picture. Settings can show it again.`
       : `The line for ${p.number != null ? `PR #${p.number}` : `the PR of ${p.branch}`} is hidden. Its branch's panel, or Settings, can show it again.`,
       'info', { label: 'Undo', run: () => setPrLineHidden(p, false) });
   };
@@ -2027,7 +2027,7 @@ export default function App() {
               );
             })}
 
-            {/* PRs from someone else's copy: a row each, coming in faint from space where it leaves the main line and
+            {/* PRs from someone else's fork: a row each, coming in faint from space where it leaves the main line and
                 turning solid toward its end (their end-dots and labels are drawn with the branches' further down) */}
             {forkRows.map((f) => {
               const d = flowPath(f.points, theme.shape);
@@ -2260,8 +2260,8 @@ export default function App() {
               );
             })}
 
-            {/* the ends of the rows of PRs from someone else's copy: a hollow dot, the label (the title shortened, all of it
-                in the hover text) and the "from someone's copy" tag under it */}
+            {/* the ends of the rows of PRs from someone else's fork: a hollow dot, the label (the title shortened, all of it
+                in the hover text) and the "from someone's fork" tag under it */}
             {forkRows.map((f) => (
               <g key={`fork-head-${f.number}`} className={`fork-head ${selectedForkPr === f.number ? 'selected' : ''}`}
                  style={{ transform: `translate(${f.tip.x}px,${f.tip.y}px)` }}
@@ -2294,7 +2294,7 @@ export default function App() {
                        onClick={(e) => { e.stopPropagation(); setReviewing(prLinkReview(p)); }}>
                       <rect x={row.badgeX - pillWidth(badge) / 2} y={-9} width={pillWidth(badge)} height={18} rx={9} />
                       <text textAnchor="middle" x={row.badgeX} y={3.5}>{badge}</text>
-                      <title>{`Open PR #${p.number} (${p.fork ? `from ${p.owner ? `${p.owner}'s` : "someone's"} copy` : p.branch} into ${p.base}): what it changes, its comments, and where you can review or accept it.${githubStale ? ` ${githubStale}` : ''}`}</title>
+                      <title>{`Open PR #${p.number} (${p.fork ? `from ${p.owner ? `${p.owner}'s` : "someone's"} fork` : p.branch} into ${p.base}): what it changes, its comments, and where you can review or accept it.${githubStale ? ` ${githubStale}` : ''}`}</title>
                     </g>
                   )}
                   {badge && mark && (
@@ -2543,7 +2543,7 @@ export default function App() {
         const p = proposed.find((o) => o.key === prMenu.key);
         return p ? (
           <PrLineMenu key={p.key} at={prMenu.at} hasNumber={p.number != null} onClose={closePrMenu} fork={!!p.fork}
-            title={p.number != null ? `PR #${p.number}: ${p.fork ? `${p.owner ? `${p.owner}'s` : "someone's"} copy` : p.branch} into ${p.base}` : `The PR of ${p.branch}`}
+            title={p.number != null ? `PR #${p.number}: ${p.fork ? `${p.owner ? `${p.owner}'s` : "someone's"} fork` : p.branch} into ${p.base}` : `The PR of ${p.branch}`}
             onOpen={() => setReviewing(prLinkReview(p))} onBranch={() => (p.fork ? selectForkPr(p.number) : setSelected(p.line))} onHide={() => hidePrLine(p)} />
         ) : null;
       })()}
@@ -3026,7 +3026,7 @@ function Toast({ toast: t, onClose, onGone, waiting = 0 }) {
 /** The hover text of a PR's dashed line: where it goes, whether it clashes, and how fresh GitHub's answer is. */
 function prLinkTitle(p, checkedAt, stale = '') {
   const pr = p.number != null ? ` (PR #${p.number}${p.title ? `: ${p.title}` : ''})` : '';
-  const who = p.fork ? `The change from ${p.owner ? `${p.owner}'s` : "someone's"} copy` : p.branch;
+  const who = p.fork ? `The change from ${p.owner ? `${p.owner}'s` : "someone's"} fork` : p.branch;
   const parts = [`${who} is proposed to go into ${p.base}${pr}; the dashes run towards where it would go in. It goes in once the PR is accepted on GitHub.`];
   if (p.behindHere) parts.push(`Drawn from ${p.line}, the newer version on GitHub: ${p.branch} here doesn't have its newest changes yet.`);
   if (p.conflict) parts.push(`Its changes clash with ${p.base}, so they need sorting out before it can be accepted.`);
@@ -3135,8 +3135,8 @@ function Legend({ dragging, defaultBranch, hasRemote, hasProposed, hasClashingPr
         </span>
       )}
       {hasForkPrs && (
-        <span title="Rows that come in faint from space and end in a hollow dot are changes other people suggested from their own copy of the project (open PRs on GitHub). Each starts where its work started on the main line. Click one to look at it. They can be hidden in Settings.">
-          <i className="fork-swatch" />PR from someone's copy
+        <span title="Rows that come in faint from space and end in a hollow dot are changes other people suggested from their own fork of the project (open PRs on GitHub). Each starts where its work started on the main line. Click one to look at it. They can be hidden in Settings.">
+          <i className="fork-swatch" />PR from a fork
         </span>
       )}
     </div>

@@ -889,7 +889,7 @@ export class GithubOverview {
 
   /**
    * After PR `n` was combined into one step: the record squash.js keeps of it, or null when GitHub doesn't say. A
-   * branch in someone else's copy of the project is called "owner:branch", as on GitHub, so it is never taken for a
+   * branch in someone else's fork of the project is called "owner:branch", as on GitHub, so it is never taken for a
    * branch here that happens to have the same name.
    */
   async combinedRecord(n, github, pr) {

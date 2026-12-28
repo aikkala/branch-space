@@ -12,7 +12,7 @@ export function prBranchHere(prs, branches, number) {
   return null;
 }
 
-/** Nothing can be sent to this PR from here: it is from someone else's copy, or GitHub refused the last try. */
+/** Nothing can be sent to this PR from here: it is from someone else's fork, or GitHub refused the last try. */
 export function cantSendTo(pr) {
   return !!pr && (!!pr.fromFork || !pr.remote || !!pr.sendError);
 }

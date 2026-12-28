@@ -1,7 +1,7 @@
-// Open PRs on GitHub that come from someone else's copy of the project: their branch isn't in this project, so each
+// Open PRs on GitHub that come from someone else's fork of the project: their branch isn't in this project, so each
 // is drawn like a branch of its own on a row below the others (see placeForkRows in layout.js): out of the commit on
 // the main line where its work started, faint at first and coming in from space, solid toward its hollow end-dot, with
-// its label there and a small "from someone's copy" tag, and its dashed PR line on to where it would go in.
+// its label there and a small "from someone's fork" tag, and its dashed PR line on to where it would go in.
 // The server sends them as `openPrs.forks`: [{ number, title, owner, author, branch, base, sha, from, headTime, url }]
 // (server/openPrs.js). PRs from the project's own GitHub copy (`openPrs.own`) are drawn on their own branch's line.
 // Also the choices about the dashed lines of open PRs: all of them on or off, and single ones hidden one by one.
@@ -16,13 +16,13 @@ const clip = (text, max) => {
   return s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s;
 };
 
-/** Whose copy a PR comes from, in plain words: "alice's copy" (or "someone's copy"). */
-export function copyName(pr) {
-  return pr?.owner ? `${pr.owner}'s copy` : "someone's copy";
+/** Whose fork a PR comes from, in plain words: "alice's fork" (or "someone's fork"). */
+export function forkName(pr) {
+  return pr?.owner ? `${pr.owner}'s fork` : "someone's fork";
 }
 
-/** The small tag beside the label of a PR's row from someone else's copy. */
-export const FORK_TAG = "from someone's copy";
+/** The small tag beside the label of a PR's row from someone else's fork. */
+export const FORK_TAG = "from someone's fork";
 
 /**
  * How many characters of a PR's title its row's label shows, so the label fits the screen: few on a phone, where the
@@ -31,15 +31,15 @@ export const FORK_TAG = "from someone's copy";
 export const forkTitleMax = (phone = false) => (phone ? 20 : 56);
 
 /**
- * The words for one PR's row: { label, title, tag }. `label` ("ada's copy · Greet people in more languages") goes at
+ * The words for one PR's row: { label, title, tag }. `label` ("ada's fork · Greet people in more languages") goes at
  * the row's end-dot, its title shortened to `maxTitle` characters; the PR number is on the row's dashed line instead,
- * so it is shown once. `title` is the hover text, with the whole title; `tag` the small "from someone's copy".
+ * so it is shown once. `title` is the hover text, with the whole title; `tag` the small "from someone's fork".
  */
 export function forkPrText(pr, { defaultBranch = 'the main line', maxTitle = forkTitleMax(false) } = {}) {
-  const label = `${copyName(pr)}${pr.title ? ` · ${clip(pr.title, maxTitle)}` : ` · PR #${pr.number}`}`;
+  const label = `${forkName(pr)}${pr.title ? ` · ${clip(pr.title, maxTitle)}` : ` · PR #${pr.number}`}`;
   const who = pr.author ?? pr.owner ?? 'Someone';
   const title = [
-    `${who} suggested this change (PR #${pr.number}${pr.title ? `: ${pr.title}` : ''}) from their own copy of the project on GitHub.`,
+    `${who} suggested this change (PR #${pr.number}${pr.title ? `: ${pr.title}` : ''}) from their own fork of the project on GitHub.`,
     `Its work started from where its line leaves ${defaultBranch}. It isn't one of your branches, so it can't be built on or merged here.`,
     'Click to look at it, or have Claude review it.',
   ].join('\n');
@@ -60,12 +60,12 @@ export function forkLabelWidth(pr, opts = {}) {
   return Math.max(label.length * LABEL_SIZE * 0.58, forkTagWidth());
 }
 
-/** How wide the "from someone's copy" tag's pill is (px). */
+/** How wide the "from someone's fork" tag's pill is (px). */
 export const forkTagWidth = () => textWidth(FORK_TAG, TAG_SIZE) + 10;
 
 /**
- * The PRs from someone else's copy that get a row in the picture: none when either "Show changes suggested from other
- * people's copies" or "Show lines for open PRs" is off (hiding all PR lines hides these rows too, as they are PRs),
+ * The PRs from someone else's fork that get a row in the picture: none when either "Show changes suggested from other
+ * people's forks" or "Show lines for open PRs" is off (hiding all PR lines hides these rows too, as they are PRs),
  * and not those whose line was hidden one by one (`hidden`: prLineKey keys, a list or Set).
  */
 export function shownForkPrs(forks = [], { showForkPrs = true, showPrLines = true, hidden = [] } = {}) {
