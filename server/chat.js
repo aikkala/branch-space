@@ -41,7 +41,7 @@ import { jobLogNote } from './jobLogNote.js';
 import { copiesInstallPrep, nodeInstallPrep, parkNodeModules, unparkNodeModules, withoutNodeModules } from './nodeInstall.js';
 import { missingDeps, missingDepsNote, missingDepsPrep } from './missingDeps.js';
 import { projectTools } from './toolchains.js';
-import { chatGuardArgs, readFetchRule } from './chatGuard.js';
+import { chatGuardArgs, readFetchRule, siteAsk } from './chatGuard.js';
 import { changeReadFolders, readFolderAsk, readReadFolders, saveReadFolders, usableReadFolders } from './chatReadFolders.js';
 import { branchSlug } from './branchFolder.js';
 import { chatContext, prepTimer, replyStats } from './chatStats.js';
@@ -104,11 +104,11 @@ export const AUTO_REPLY_TEXT =
   'If another command should run, ask for it with a run block as usual: the person approves it first.)';
 
 /**
- * The chat cards where Claude asks for access it needs (a folder to read, see Chats.readFolderMessage). Once the person
- * has answered every such card of one reply, Claude replies by itself (see Chats.noteAccessAnswered). A card asking for
- * another kind of access (a site to open, say) is one more role here, with its words in accessSaid.
+ * The chat cards where Claude asks for access it needs (a folder to read, see Chats.readFolderMessage; a site to open,
+ * see Chats.openSiteMessage). Once the person has answered every such card of one reply, Claude replies by itself (see
+ * Chats.noteAccessAnswered). Another kind of access is one more role here, with its words in accessSaid.
  */
-const ACCESS_ROLES = new Set(['read-folder']);
+const ACCESS_ROLES = new Set(['read-folder', 'open-site']);
 
 /** What the person's answer to access card `m` (see ACCESS_ROLES) means for Claude, in a sentence. */
 function accessSaid(m) {
@@ -117,6 +117,12 @@ function accessSaid(m) {
     if (m.status === 'already') return `They allowed the folder ${m.folder}, which this project's chats may read already: you may read it now (read-only).`;
     if (m.status === 'refused') return `They allowed the folder ${m.folder}, but it could not be added (${m.reason ?? 'refused'}): carry on without it.`;
     if (m.status === 'declined') return `They chose not to allow the folder ${m.folder} (Not now): carry on without it, and do not ask for it again unless they bring it up.`;
+  }
+  if (m.role === 'open-site') {
+    if (m.status === 'added') return `They allowed the site ${m.site}: you may open its pages (and its subdomains') with WebFetch now.`;
+    if (m.status === 'already') return `They allowed the site ${m.site}, which chats may open already: you may open its pages with WebFetch now.`;
+    if (m.status === 'refused') return `They allowed the site ${m.site}, but it could not be added (${m.reason ?? 'refused'}): carry on without it (WebSearch still works).`;
+    if (m.status === 'declined') return `They chose not to allow the site ${m.site} (Not now): carry on without it (WebSearch still works), and do not ask for it again unless they bring it up.`;
   }
   return '';
 }
@@ -1041,6 +1047,64 @@ export function readFolderReport(messages = []) {
 const folderAskNews = (m) => m.role === 'read-folder' && !m.reported && (m.status === 'added' || m.status === 'declined' || (!!m.answeredAt && (m.status === 'already' || m.status === 'refused')));
 
 /**
+ * An ```open-site block Claude wrote (see OPEN_SITE_ASK in chatGuard.js: a "site: <host>" line and a "why: <one
+ * sentence>" line), read into { site: as written, why } (`why` '' when left out), or null when it names no site (or
+ * text too long to be one), so the person sees that it couldn't be read. The site is checked when its card is made
+ * (see Chats.openSiteMessage), not here.
+ */
+export function openSiteBlock({ body }) {
+  const field = (names) => {
+    const re = new RegExp(`^\\s*\\**(?:${names})\\**\\s*:\\s*`, 'i');
+    const line = body.split('\n').find((l) => re.test(l));
+    return line == null ? null : line.replace(re, '').replace(/\*\*/g, '').trim();
+  };
+  // (A site may come in backticks, quotes or <>; those aren't part of it.)
+  const site = (field('site|host|domain|url|address') ?? '').replace(/^([`'"])(.*)\1$/, '$2').replace(/^<(.*)>$/, '$1').trim();
+  if (!site || site.length > 2048) return null;
+  return { site, why: clip(field('why|reason') ?? '', 300) };
+}
+
+/**
+ * Take the sites Claude asked to open (```open-site blocks, see openSiteBlock) out of a reply. Returns
+ * { text: the reply without them, asks: [{ site, why }] }. Nothing is allowed by this: each becomes a card.
+ */
+export function takeOpenSites(reply) {
+  const { text, found } = takeBlocks(reply, { 'open-site': openSiteBlock });
+  return { text, asks: found.map((f) => f.value) };
+}
+
+// What Claude is told happened to an open-site card, after its text (see Chats.openSiteMessage): in the history of a
+// new session (see chatPrompt), and once with the next message (see openSiteReport).
+const OPEN_SITE_SAID = {
+  asking: '; waiting for the person to press "Allow"',
+  added: '; the person allowed it, so chats may open it from the message after that on',
+  declined: '; the person chose "Not now": do not ask for it again unless they bring it up',
+};
+
+/**
+ * What came of the sites Claude asked to open since it last heard (`messages`: open-site cards the person answered),
+ * told with the next message; '' for none. A site allowed is also in the list of sites it may open (see
+ * readFetchRule), this says it was the one it asked for.
+ */
+export function openSiteReport(messages = []) {
+  const said = messages.map((m) => (m.status === 'added'
+    ? `The person allowed ${m.site}: you may open its pages with WebFetch now.`
+    : m.status === 'declined' ? `The person chose not to allow ${m.site} (Not now): do not ask for it again unless they bring it up.`
+      : m.status === 'already' ? `The person allowed ${m.site}, which chats may open already: you may open its pages with WebFetch now.`
+        : m.status === 'refused' ? `The person allowed ${m.site}, but it could not be added: ${m.reason ?? 'refused'}` : '')).filter(Boolean);
+  return said.length ? `(About the sites you asked to open: ${said.join(' ')})\n` : '';
+}
+
+/** An open-site card whose outcome Claude hasn't been told yet (see openSiteReport), as folderAskNews for folders. */
+const siteAskNews = (m) => m.role === 'open-site' && !m.reported && (m.status === 'added' || m.status === 'declined' || (!!m.answeredAt && (m.status === 'already' || m.status === 'refused')));
+
+/** An access card (see ACCESS_ROLES) whose outcome Claude hasn't been told yet: told with the next turn, then marked. */
+const accessNews = (m) => folderAskNews(m) || siteAskNews(m);
+
+/** What came of the access cards Claude asked for since it last heard (`messages`, see accessNews), for the next turn. */
+const accessReport = (messages) => readFolderReport(messages.filter(folderAskNews)) + openSiteReport(messages.filter(siteAskNews));
+
+/**
  * Take the task removals Claude asked for (```task-remove blocks, see taskRemoveBlock) out of a reply. Returns
  * { text: the reply without them, removals: [{ id, why }] }. Nothing is removed by this: each becomes a card.
  */
@@ -1198,6 +1262,7 @@ export function turnPrompt({ text, branch, fromBuild = false, build = null, hist
       if (m.role === 'job-action') return jobActionSaid(m);
       if (m.role === 'task-remove') return `(${m.text}${TASK_REMOVE_SAID[m.status] ?? ''})`;
       if (m.role === 'read-folder') return `(${m.text}${READ_FOLDER_SAID[m.status] ?? ''})`;
+      if (m.role === 'open-site') return `(${m.text}${OPEN_SITE_SAID[m.status] ?? ''})`;
       if (m.role === 'files') return `(${m.text}${m.status === 'declined' ? '; the person chose not to' : m.status === 'asking' ? '; waiting for the person to start it' : m.run ? `; started as run ${m.run}` : ''})`;
       if (m.role === 'handoff') return handoffNote(m);
       if (m.role === 'issue') return `(Wrote an issue for Branch Space, for the person to check and send: "${m.title}")`;
@@ -1372,7 +1437,7 @@ const emptyChat = (branch) => ({
 export const QUEUE_RESUME_MS = 5000;
 
 export class Chats extends EventEmitter {
-  constructor(repo, dataDir, { bin, buildSession = () => null, folderFor, building = () => null, addTask = null, taskModels = () => null, listTasks = () => [], editTask = null, removeTask = null, restoreTask = null, asking = () => null, runFolder = null, github = () => null, otherProjects = () => [], sendTask = null, setTaskAttachment = null, name = null, workStatus = () => null, busyEverywhere = () => 0, settleMs = SETTLE_MS, settings = () => CHAT_SETTINGS_DEFAULTS, projectEnv = () => null, projectVars = () => [], issues = null, jobs = null, console: consoleTabs = null, made = null, resources = async () => null, quickJobMs = QUICK_JOB_MS, gatherMs = GATHER_MS, nameTopic = null, runDeps = null, branchEnvs = null, buildJob = () => null, onBaseRefusal = null, readFolders = null, readFolderChecks = {} } = {}) {
+  constructor(repo, dataDir, { bin, buildSession = () => null, folderFor, building = () => null, addTask = null, taskModels = () => null, listTasks = () => [], editTask = null, removeTask = null, restoreTask = null, asking = () => null, runFolder = null, github = () => null, otherProjects = () => [], sendTask = null, setTaskAttachment = null, name = null, workStatus = () => null, busyEverywhere = () => 0, settleMs = SETTLE_MS, settings = () => CHAT_SETTINGS_DEFAULTS, projectEnv = () => null, projectVars = () => [], issues = null, jobs = null, console: consoleTabs = null, made = null, resources = async () => null, quickJobMs = QUICK_JOB_MS, gatherMs = GATHER_MS, nameTopic = null, runDeps = null, branchEnvs = null, buildJob = () => null, onBaseRefusal = null, readFolders = null, readFolderChecks = {}, addSite = null } = {}) {
     super();
     // Which branch of each other project a command runs against (see runDeps.js); null: none are looked for.
     this.runDeps = runDeps;
@@ -1434,6 +1499,9 @@ export class Chats extends EventEmitter {
     // (`readFolderChecks`: what those checks go by, home and Branch Space's folder, for tests; see checkReadFolder.)
     this.readFolderChecks = { dataDir, project: repo?.path ?? null, ...readFolderChecks };
     this.readFoldersOpt = readFolders ?? (() => usableReadFolders(dataDir, this.readFolderChecks));
+    // (Adds a site chat Claude asked to open to Settings → What chat Claude may open, kept for the whole app: see
+    // addWebSite in chatSettings.js and allowOpenSite. Null: sites can't be added from a card here.)
+    this.addSite = addSite;
     this.workStatus = workStatus;
     this.busyEverywhere = busyEverywhere;
     this.settleMs = settleMs;
@@ -1646,7 +1714,7 @@ export class Chats extends EventEmitter {
         topic: c.topic || null,
         asked: clip(firstAsked(c.messages), 140),
         preview: clip(chatPreview(c.messages), 140),
-        count: c.messages.filter((m) => m.role !== 'task' && m.role !== 'issue' && m.role !== 'project-issue' && m.role !== 'run' && m.role !== 'later' && m.role !== 'files' && m.role !== 'handoff' && m.role !== 'job-action' && m.role !== 'task-remove' && m.role !== 'read-folder' && m.role !== 'unreadable').length,
+        count: c.messages.filter((m) => m.role !== 'task' && m.role !== 'issue' && m.role !== 'project-issue' && m.role !== 'run' && m.role !== 'later' && m.role !== 'files' && m.role !== 'handoff' && m.role !== 'job-action' && m.role !== 'task-remove' && m.role !== 'read-folder' && m.role !== 'open-site' && m.role !== 'unreadable').length,
         tasks: c.messages.filter((m) => m.role === 'task' && !m.error).length,
       };
     });
@@ -2269,7 +2337,7 @@ export class Chats extends EventEmitter {
     // Commands Claude asked to run that the person hasn't approved: writing instead means not running them.
     if (!auto) this.dropPendingRuns(branch);
     const chat = this.get(branch);
-    const earlier = chat.messages.filter((m) => m.role === 'user' || m.role === 'claude' || m.role === 'task' || m.role === 'issue' || m.role === 'project-issue' || m.role === 'question' || m.role === 'run' || m.role === 'later' || m.role === 'files' || m.role === 'handoff' || m.role === 'job-action' || m.role === 'task-remove' || m.role === 'read-folder');
+    const earlier = chat.messages.filter((m) => m.role === 'user' || m.role === 'claude' || m.role === 'task' || m.role === 'issue' || m.role === 'project-issue' || m.role === 'question' || m.role === 'run' || m.role === 'later' || m.role === 'files' || m.role === 'handoff' || m.role === 'job-action' || m.role === 'task-remove' || m.role === 'read-folder' || m.role === 'open-site');
     // What happened to the commands Claude asked to run that never became jobs (skipped, or their folder couldn't be
     // opened) and that it hasn't heard about yet; the jobs are told below.
     const unreported = chat.messages.filter((m) => m.role === 'run' && !m.reported && ['done', 'failed', 'stopped', 'skipped'].includes(m.status));
@@ -2314,8 +2382,8 @@ export class Chats extends EventEmitter {
     const cutShortTold = chat.messages.filter((m) => m.cutShort && !m.cutShortTold);
     const acted = jobActionReport(chat.messages.filter((m) => m.role === 'job-action' && !m.reported && ACTION_TOLD.includes(m.status)));
     const branchNames = (branchList ?? []).slice().sort((a, b) => (b.time ?? 0) - (a.time ?? 0)).map((b) => b.name);
-    // (…and what came of the folders it asked to read, see readFolderReport.)
-    const running = cutShortNote(cutShortTold) + (acted ? `(About the jobs you asked to stop, close, remove or take off the queue: ${acted})\n` : '') + readFolderReport(chat.messages.filter(folderAskNews)) + (buildJob?.note ?? '') + jobsNote(jobs) + consoleNote(consoleTabs) + this.queueNote() + files.note + machine;
+    // (…and what came of the folders it asked to read and the sites it asked to open, see accessReport.)
+    const running = cutShortNote(cutShortTold) + (acted ? `(About the jobs you asked to stop, close, remove or take off the queue: ${acted})\n` : '') + accessReport(chat.messages.filter(accessNews)) + (buildJob?.note ?? '') + jobsNote(jobs) + consoleNote(consoleTabs) + this.queueNote() + files.note + machine;
     // ("Job 2" in a job block Claude writes now means the second job it was told about here.)
     this.toldJobs.set(branch, jobs.map((j) => j.id));
     const readsJobs = jobs.length > 0 || consoleRuns.length > 0 || asks.length > 0;
@@ -2380,7 +2448,7 @@ export class Chats extends EventEmitter {
       error: null,
       messages: [
         // (Claude hears about these now, with the person's message.)
-        ...this.get(branch).messages.map((m) => ((m.role === 'run' && !m.reported && ['done', 'failed', 'stopped', 'skipped'].includes(m.status)) || (m.role === 'job-action' && !m.reported && ACTION_TOLD.includes(m.status)) || folderAskNews(m) ? { ...m, reported: true } : m.cutShort && !m.cutShortTold ? { ...m, cutShortTold: true } : m)),
+        ...this.get(branch).messages.map((m) => ((m.role === 'run' && !m.reported && ['done', 'failed', 'stopped', 'skipped'].includes(m.status)) || (m.role === 'job-action' && !m.reported && ACTION_TOLD.includes(m.status)) || accessNews(m) ? { ...m, reported: true } : m.cutShort && !m.cutShortTold ? { ...m, cutShortTold: true } : m)),
         // (Under the person's message, the page says Claude was shown the output so far of the commands still running.)
         ...(auto ? [] : [{ role: 'user', text, branch, at: Date.now(), ...(attachments.length ? { attachments } : {}), ...(asks.length ? { runs: asks.map(askChip) } : {}) }]),
       ],
@@ -2533,6 +2601,8 @@ export class Chats extends EventEmitter {
       issue: issueBlock,
       // (Both chats, the side chat while Claude builds too: allowing a folder changes nothing in the builder's work.)
       'read-folder': readFolderBlock,
+      // (…and likewise a site to open: it is added to Settings → What chat Claude may open, for chats only.)
+      'open-site': openSiteBlock,
       ...(this.editTask ? { 'task-edit': taskEditBlock } : {}),
       ...(this.removeTask ? { 'task-remove': (block) => taskRemoveBlock(block, { known: new Set(this.taskList().map((t) => String(t.id))) }) } : {}),
       ...(this.addTask ? { task: (block) => taskBlock(block, { planModels: this.taskModels()?.planModels ?? null }) } : {}),
@@ -2560,6 +2630,7 @@ export class Chats extends EventEmitter {
     const edits = of('task-edit');
     const removals = of('task-remove');
     const folderAsks = of('read-folder');
+    const siteAsks = of('open-site');
     const asked = of('task');
     const taskMessages = [
       ...(await Promise.all(edits.map(async (e) => mark(e, await this.taskEditMessage(branch, e))))),
@@ -2584,6 +2655,7 @@ export class Chats extends EventEmitter {
       ...projectIssues.map((it) => mark(it, this.projectIssueMessage(branch, it, { github }))).filter(Boolean),
       // (Each with its reply's `turn`: Claude replies by itself once every one of them is answered, see noteAccessAnswered.)
       ...folderAsks.map((f) => mark(f, { ...this.readFolderMessage(branch, f), turn })),
+      ...siteAsks.map((a) => mark(a, { ...this.openSiteMessage(branch, a), turn })),
       // (A block the app couldn't read stays in the reply as text; a card says so, with the raw text to copy.)
       ...unreadable.map((u) => ({ role: 'unreadable', name: u.name, raw: u.raw, text: `Couldn't read a ${u.name} block`, ...(u.cutShort != null ? { cutShort: true, cutOff: u.cutShort } : u.unclosed ? { cutShort: true, unclosed: true } : {}), branch, at: Date.now() })),
     ];
@@ -2631,8 +2703,8 @@ export class Chats extends EventEmitter {
     const readsJobs = jobs.length > 0 || consoleRuns.length > 0 || asks.length > 0;
     // (Checked once per message, so every attempt of this turn reads the same folders; see the readFolders getter.)
     const readFolders = this.readFolders;
-    // (…and what came of the folders it asked to read, told once, as in send.)
-    const folderReport = readFolderReport(chat.messages.filter(folderAskNews));
+    // (…and what came of the folders it asked to read and the sites it asked to open, told once, as in send.)
+    const accessNote = accessReport(chat.messages.filter(accessNews));
     // (The Console runs asked about: this helper reads the builder's folder, never the run's own copy.)
     const asked = asks.length ? await this.askedNotes(asks, { building: true, branch }) : '';
     const files = this.filesFor(branch);
@@ -2643,7 +2715,7 @@ export class Chats extends EventEmitter {
       sideTurn: true,
       activity: THINKING,
       error: null,
-      messages: (auto ? this.get(branch).messages : [...this.get(branch).messages, { role: 'user', text, branch, at: Date.now(), duringBuild: true, ...(attachments.length ? { attachments } : {}), ...(asks.length ? { runs: asks.map(askChip) } : {}) }]).map((m) => (folderAskNews(m) ? { ...m, reported: true } : m)),
+      messages: (auto ? this.get(branch).messages : [...this.get(branch).messages, { role: 'user', text, branch, at: Date.now(), duringBuild: true, ...(attachments.length ? { attachments } : {}), ...(asks.length ? { runs: asks.map(askChip) } : {}) }]).map((m) => (accessNews(m) ? { ...m, reported: true } : m)),
     });
     const attached = attachmentsPrompt(this.dataDir, attachments, { intro: 'I attached these files to this message' });
     const hasFiles = attachments.length || earlier.some((m) => m.attachments?.length);
@@ -2684,7 +2756,7 @@ export class Chats extends EventEmitter {
       const sections = toldSections(duringBuildStandingSections({ task: live.task, github, others, issueOthers, models: this.taskModels(), jobLog: !!buildJob }), told?.keys ?? null);
       const standing = sections.parts.join('') + unchangedLine([...sections.unchanged, ...(tasks.same ? ['the task list'] : [])]);
       const nowTold = { keys: sections.keys, tasks: tasks.keys, github: gh.told };
-      const input = duringBuildPrompt({ text, branch, live, history: step.history ?? [], attached, taskNote: tasks.text, standing, issues: told ? gh.note : gh.full, running: folderReport + (buildJob?.note ?? '') + jobsNote(jobs) + consoleNote(consoleTabs) + this.queueNote() + files.note + machine, chatFiles, asked });
+      const input = duringBuildPrompt({ text, branch, live, history: step.history ?? [], attached, taskNote: tasks.text, standing, issues: told ? gh.note : gh.full, running: accessNote + (buildJob?.note ?? '') + jobsNote(jobs) + consoleNote(consoleTabs) + this.queueNote() + files.note + machine, chatFiles, asked });
       this.run(branch, args, folder, input, {
         resumed: step.resume,
         times: { at },
@@ -4346,7 +4418,8 @@ export class Chats extends EventEmitter {
   }
 
   /**
-   * The person answered access card `id` in the chat about `branch` (allowed or declined a folder Claude asked to read):
+   * The person answered access card `id` in the chat about `branch` (allowed or declined a folder Claude asked to read
+   * or a site it asked to open):
    * once every card of that reply is answered, Claude replies by itself in a moment (see replyByItself), told what was
    * allowed, so it may use it now, and what wasn't, so it carries on without it. Not when the person has written since the
    * card appeared: their message is the one Claude answers. While Claude replies, it comes after that reply (as for files),
@@ -4431,7 +4504,7 @@ export class Chats extends EventEmitter {
     const me = { auto: true, cancelled: false, ids: ready, files, access };
     this.sending.set(branch, me);
     try {
-      // (While Claude builds the branch, the side chat's Claude replies: it reads folders too.)
+      // (While Claude builds the branch, the side chat's Claude replies: it reads folders and opens sites too.)
       const live = files.length || access.length ? await this.liveWork(branch) : null;
       if (live) return await this.sendDuringBuild(byItselfText(me), branch, { live, auto: me });
       return await this.turn(branch, { auto: me });
@@ -5063,6 +5136,67 @@ export class Chats extends EventEmitter {
     const m = this.readFolderCard(branch, id);
     if (m.status !== 'asking') throw new Error('That was already dealt with');
     this.patchReadFolder(branch, id, { status: 'declined', answeredAt: Date.now(), reported: false });
+    this.noteAccessAnswered(branch, id);
+    return this.viewOf(branch);
+  }
+
+  /**
+   * The chat card for a site Claude asked to open (an ```open-site block, see openSiteBlock): the site as the list of
+   * sites keeps it (a web address becomes its host) and Claude's reason. It is checked now against Settings → What chat
+   * Claude may open (see siteAsk): one that can't be added (not a site, *, an IP address, a whole country's domain, a
+   * full list) gets a card saying why, one chats may open already says so. Nothing is added here: the person presses
+   * "Allow" (see allowOpenSite).
+   */
+  openSiteMessage(branch, { site: asked, why = '' }) {
+    const ask = siteAsk(asked, this.webSites);
+    const base = { role: 'open-site', id: newId(), site: ask.site, ...(ask.site !== asked ? { asked: clip(asked, 300) } : {}), ...(why ? { why } : {}), branch, at: Date.now() };
+    if (ask.status === 'refused') return { ...base, status: 'refused', reason: ask.problem, text: `Asked to open the site ${ask.site}, which can't be allowed: ${ask.problem}` };
+    if (ask.status === 'already') return { ...base, status: 'already', ...(ask.holder ? { holder: ask.holder } : {}), text: `Asked to open the site ${ask.site}, which chats may open already` };
+    return { ...base, status: 'asking', text: `Asked to open the site ${ask.site}` };
+  }
+
+  /** The ```open-site card `id` of `branch`'s chat, found by its id (or throws in plain words). */
+  openSiteCard(branch, id) {
+    const m = (this.chats.get(branch)?.messages ?? []).find((x) => x.role === 'open-site' && x.id === id);
+    if (!m) throw new Error('That card isn\'t in the chat any more');
+    return m;
+  }
+
+  patchOpenSite(branch, id, patch) {
+    this.update(branch, { messages: this.get(branch).messages.map((m) => (m.role === 'open-site' && m.id === id ? { ...m, ...patch } : m)) });
+    this.save();
+  }
+
+  /**
+   * The person pressed "Allow" on open-site card `id`: the site is added to Settings → What chat Claude may open (for
+   * every project), checked again first (see addWebSite); the card says why when it can't be. Chats open it from the
+   * next turn on (see the webSites getter), which Claude may take by itself (see noteAccessAnswered). Returns the chat.
+   */
+  allowOpenSite(branch, id) {
+    const m = this.openSiteCard(branch, id);
+    if (m.status !== 'asking') throw new Error('That was already dealt with');
+    // (Pressed: Claude is told how it went, see siteAskNews, and may carry on by itself.)
+    const answered = { answeredAt: Date.now(), reported: false };
+    try {
+      if (!this.addSite) throw new Error('Sites can’t be added from here: add it in Settings → Claude → What chat Claude may open.');
+      const r = this.addSite(m.site);
+      if (r?.status === 'already') this.patchOpenSite(branch, id, { status: 'already', ...(r.holder ? { holder: r.holder } : {}), text: `Asked to open the site ${m.site}, which chats may open already`, ...answered });
+      else this.patchOpenSite(branch, id, { status: 'added', addedAt: Date.now(), ...answered });
+    } catch (err) {
+      this.patchOpenSite(branch, id, { status: 'refused', reason: err.message, text: `Asked to open the site ${m.site}, which could not be allowed: ${err.message}`, ...answered });
+    }
+    this.noteAccessAnswered(branch, id);
+    return this.viewOf(branch);
+  }
+
+  /**
+   * The person pressed "Not now" on open-site card `id`: nothing is added, and Claude is told, by itself once the other
+   * cards of its reply are answered too (see noteAccessAnswered), or with the next message.
+   */
+  declineOpenSite(branch, id) {
+    const m = this.openSiteCard(branch, id);
+    if (m.status !== 'asking') throw new Error('That was already dealt with');
+    this.patchOpenSite(branch, id, { status: 'declined', answeredAt: Date.now(), reported: false });
     this.noteAccessAnswered(branch, id);
     return this.viewOf(branch);
   }

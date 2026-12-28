@@ -1,0 +1,5 @@
+description: >
+  Checks chat Claude asking for a site to open with an open-site block: how the block is read, the sites refused (*,
+  IP addresses, a whole country's domain, not a site, a full list), saving to Settings → What chat Claude may open, the
+  card in each state, that both chats are told how to ask, that Allow lets Claude carry on by itself with WebFetch
+  allowed on the site (one reply for a site and a folder asked together), and the project's routes.

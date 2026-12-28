@@ -1,0 +1,36 @@
+done:
+  - Chat Claude can ask for a site WebFetch may not open with an open-site block (site + why), in the normal chat and the side chat while Claude builds, and is told how in its standing instructions and by the guard when a fetch is blocked
+  - The chat shows a card with the site and the reason; "Allow for all projects" adds it to Settings → What chat Claude may open, "Not now" adds nothing; sites that can't be allowed (*, IP addresses, a whole country's domain, not a site, full list) or are already allowed say so
+  - open-site is an ACCESS_ROLES role with its wording in accessSaid, so once the cards of a reply are answered Claude carries on by itself, with WebFetch allowed on the new site
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: Claude's open-site blocks become cards, checked against the allowed sites, and Claude is told how to ask (and pointed there when the guard blocks a fetch)
+    done: [1, 2]
+    files: [server/chat.js, server/chatGuard.js]
+    evidence:
+      - { kind: test, what: Block reading, site checks, prompt text and guard message, test: server/chatOpenSiteAsk.test.js }
+      - { kind: command, what: Open-site tests pass, command: "node --test server/chatOpenSiteAsk.test.js", expect: "fail 0" }
+  - claim: Allow adds the site to the app-wide list Settings → What chat Claude may open (checked again), Not now adds nothing, both through the project's routes
+    done: [2]
+    files: [server/chatSettings.js, server/project.js]
+    evidence:
+      - { kind: test, what: addWebSite and the allow/decline routes, test: server/chatOpenSiteAsk.test.js }
+  - claim: Answering every access card of a reply (sites and folders together) gets one reply by itself, told what was allowed, with WebFetch(domain:site) now allowed
+    done: [3]
+    files: [server/chat.js]
+    evidence:
+      - { kind: test, what: Auto-reply after Allow, and after a mixed site+folder reply, test: server/chatOpenSiteAsk.test.js }
+      - { kind: test, what: Existing folder auto-reply tests still pass, test: server/chatAutoReply.test.js }
+  - claim: The page shows the card with Allow for all projects and Not now, and a refused site with the reason and Allow turned off
+    done: [2]
+    files: [web/src/OpenSite.jsx, web/src/openSite.js, web/src/ChatPanel.jsx, scripts/phone-tour.mjs]
+    evidence:
+      - { kind: picture, what: Chat at 390x844 with a waiting card and a refused IP-address card, file: chat-open-site-390x844.png }
+      - { kind: picture, what: Same at 360x740, file: chat-open-site-360x740.png }
+      - { kind: text, what: Phone tour for the new screen, text: "npm run phone-tour -- --out <dir> --only chat-open-site,chat-read-folder --phone-only", result: "Phone tour passed (no broken button rows or wrapped labels)" }
+  - claim: Docs and Code Space descriptions explain the block, the card and its checks
+    done: [1, 2, 3]
+    files: [docs/security.md, .branch-space/code/, .branch-space/system.yaml, .branch-space/evidence/feature_let-chat-claude-ask-open.yaml]
+    evidence:
+      - { kind: command, what: Whole test suite, command: "npm test", result: "2935 pass, 0 fail, 6 skipped" }
+      - { kind: text, what: Lint and build, text: "npm run lint and npx vite build both succeed" }

@@ -1,0 +1,5 @@
+description: Words, hover text and buttons for the open-site chat card in each of its states (waiting, added, not now, refused, already allowed).
+symbols:
+  openSiteCard:
+    description: Gives the card's label, look, hover text and the buttons to show for an open-site message, with the reason Allow is turned off for a refused site.
+    fingerprint: cb1947c5
