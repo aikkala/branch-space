@@ -1,0 +1,9 @@
+done:
+  - Fork-PR row labels are cut off sooner (full title stays in hover text)
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: Fork PR titles are shown with at most 30 characters (16 on phones) instead of 56 (20), so the graph is narrower.
+    done: [1]
+    files: [web/src/forkPrs.js]
+    evidence:
+      - { kind: test, what: Fork PR text tests, test: server/forkPrs.test.js }
