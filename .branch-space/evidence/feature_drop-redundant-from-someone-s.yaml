@@ -1,0 +1,12 @@
+done:
+  - The "from someone's fork" tag is gone from fork PR rows in the graph, with its code, styles and variable
+  - Rows get no wider than their label
+  - Tests, lint, build and the tour pass
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: Fork PR rows show only their label; the tag, its width, style and colour variable are removed.
+    done: [1, 2, 3]
+    files: [web/src/forkPrs.js, web/src/App.jsx, web/src/styles.css, server/forkPrs.test.js, .branch-space/code/web/src/forkPrs.js.yaml]
+    evidence:
+      - { kind: test, what: Fork PR tests incl. width equals label width, test: server/forkPrs.test.js }
+      - { kind: picture, what: Desktop picture with the "ada's fork" row and no tag, file: fork-row-desktop.png }

@@ -2,7 +2,7 @@
 // (with one "PR #N → main" label) that every open PR gets.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { forkPrText, forkLabelWidth, forkTitleMax, shownForkPrs, forkName, loadShowForkPrs, FORK_TAG } from '../web/src/forkPrs.js';
+import { forkPrText, forkLabelWidth, forkTitleMax, shownForkPrs, forkName, loadShowForkPrs } from '../web/src/forkPrs.js';
 import { layout, prLinks, openPrList, DX, LABEL_DX, labelOffsetY } from '../web/src/layout.js';
 import { prBadgeText, placePrBadges, pictureObstacles } from '../web/src/prBadges.js';
 
@@ -12,14 +12,13 @@ test("a PR's row reads \"alice's fork · <title>\", with its number left to its 
   const text = forkPrText(pr);
   assert.equal(text.label, "alice's fork · Faster search");
   assert.doesNotMatch(text.label, /#12/, 'the number is on the PR line, so it is shown once');
-  assert.equal(text.tag, FORK_TAG);
-  assert.equal(FORK_TAG, "from someone's fork");
+  assert.equal(text.tag, undefined, 'the label already says whose fork, so there is no extra tag');
   assert.equal(forkName({}), "someone's fork");
   const { title } = forkPrText(pr, { defaultBranch: 'main' });
   assert.match(title, /alice suggested this change \(PR #12: Faster search\)/);
   assert.match(title, /leaves main/);
   assert.match(title, /from their own fork of the project on GitHub/); // GitHub's own term, not "copy"
-  assert.doesNotMatch(`${text.label} ${text.tag} ${title}`, /\bcop(y|ies)\b/i);
+  assert.doesNotMatch(`${text.label} ${title}`, /\bcop(y|ies)\b/i);
   // Without a title the number stands in, so the label still says which PR.
   assert.equal(forkPrText({ ...pr, title: '' }).label, "alice's fork · PR #12");
 });
@@ -34,6 +33,11 @@ test('long titles are shortened to fit the screen, fewer characters on a phone, 
   assert.ok(phone.label.length <= "alice's fork · ".length + forkTitleMax(true));
   assert.ok(phone.title.includes(long.title), 'the whole title is in the hover text');
   assert.ok(forkLabelWidth(long, { maxTitle: forkTitleMax(true) }) < forkLabelWidth(long, { maxTitle: forkTitleMax(false) }));
+});
+
+test('a row is no wider than its label (no tag under it)', () => {
+  const { label } = forkPrText({ ...pr, title: '' });
+  assert.ok(forkLabelWidth({ ...pr, title: '' }) <= label.length * 13.5 * 0.58 + 0.001);
 });
 
 test('"Hide all PR lines" hides the rows too, as does their own switch or hiding one line', () => {
