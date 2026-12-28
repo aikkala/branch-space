@@ -16,7 +16,7 @@ const clip = (text, max) => {
   return s.length > max ? `${s.slice(0, max - 1).trimEnd()}…` : s;
 };
 
-/** Whose copy a PR comes from, in plain words: "alice's fork" (or "someone's fork"). */
+/** Whose fork a PR comes from, in plain words: "alice's fork" (or "someone's fork"). */
 export function forkName(pr) {
   return pr?.owner ? `${pr.owner}'s fork` : "someone's fork";
 }

@@ -119,7 +119,7 @@ test('turns push refusals into plain advice', () => {
   assert.match(protectedBranch, /doesn't let idea be sent there directly/);
   assert.doesNotMatch(protectedBranch, /make a branch/i);
   const noPermission = explainRefusal('remote: Permission to owner/project.git denied to someone.\nfatal: The requested URL returned error: 403', own);
-  assert.match(noPermission, /permission to add branches.*Create a PR….*your own account/);
+  assert.match(noPermission, /permission to add branches.*Create a PR….*your own fork of the project/);
   assert.doesNotMatch(noPermission, /from a branch instead/);
   assert.match(explainRefusal('remote: Permission to owner/project.git denied', { ...own, customisation: true }), /Suggest this to Branch Space/);
   assert.match(explainRefusal('fatal: https://user:secret@example.com broke', opts), /^Couldn't send main to GitHub: fatal: https:\/\/example\.com broke/);

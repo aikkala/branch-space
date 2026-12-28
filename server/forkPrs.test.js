@@ -18,7 +18,8 @@ test("a PR's row reads \"alice's fork · <title>\", with its number left to its 
   const { title } = forkPrText(pr, { defaultBranch: 'main' });
   assert.match(title, /alice suggested this change \(PR #12: Faster search\)/);
   assert.match(title, /leaves main/);
-  assert.doesNotMatch(title, /fork/i); // plain words
+  assert.match(title, /from their own fork of the project on GitHub/); // GitHub's own term, not "copy"
+  assert.doesNotMatch(`${text.label} ${text.tag} ${title}`, /\bcop(y|ies)\b/i);
   // Without a title the number stands in, so the label still says which PR.
   assert.equal(forkPrText({ ...pr, title: '' }).label, "alice's fork · PR #12");
 });
