@@ -1,0 +1,10 @@
+done:
+  - A done note is cleared on branch-list refresh when autopilot is off and the gathering branch is merged or gone
+  - Stopped notes and unmerged branches keep the note
+claims:
+  - claim: The done note clears itself once its gathering branch is merged or deleted
+    done: [1, 2]
+    files: [server/tasks.js, server/project.js, server/autopilotNote.test.js, .branch-space/code/server/tasks.js.yaml]
+    evidence:
+      - { kind: test, what: Four new note tests, test: server/autopilotNote.test.js }
+tests: { run: "node --test {files}", setup: "npm ci" }
