@@ -16,3 +16,4 @@ claims:
     evidence:
       - { kind: picture, what: Desktop ticks in one column, file: settings-claude-models-allowed-1280x800.png }
       - { kind: picture, what: Phone ticks left-aligned under the text, file: settings-claude-models-allowed-390x844.png }
+      - { kind: text, what: Full phone tour, text: "npm run phone-tour (all screens, 4 sizes + keyboard open) passed: no button rows broken in two, no buttons too wide for their grid cell, no two-line labels outside the allowed lists. Only informational 'ellipsis' notes (text shortened) on phone screens, the same kind earlier full runs report; no failures." }
