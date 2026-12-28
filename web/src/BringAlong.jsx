@@ -18,20 +18,12 @@ export function BringAlongSection() {
   const save = async (items) => setData(await api('/api/bring-along', { items: items.map(({ path, mode }) => ({ path, mode })) }));
   return (
     <SettingsSection title="Bring along into branch copies" scope="Saved for this project"
-                     note={<>
-                       <p>
-                         Claude works on each branch in a copy of the project, and a branch chat’s commands run in one too. A copy only
-                         has what is saved with the project, so files kept out on purpose, such as secrets and settings (.env) or big
-                         data and model folders, are missing there. Pick the ones to bring along into every new copy. Something already
-                         there is never replaced.
-                       </p>
-                       <p>
-                         <strong>Copy</strong> gives each copy its own (usual for single files). <strong>Share</strong> links to the
-                         real one in your project folder, so big data takes no extra space (usual for folders), but <strong>anything
-                         written into a shared item changes the real one in your project folder</strong>. When a copy is cleared away,
-                         a shared item only loses its link: your own files are never deleted.
-                       </p>
-                     </>}>
+                     note="Claude works on each branch in a copy of the project, which lacks files kept out of git on purpose (.env, data folders); pick the ones to bring along."
+                     noteTitle={'A copy only has what is saved with the project, so files kept out on purpose, such as secrets and settings (.env) or big '
+                       + 'data and model folders, are missing there. The ones you pick are brought into every new copy; something already there is '
+                       + 'never replaced. Copy gives each copy its own (usual for single files). Share links to the real one in your project folder, '
+                       + 'so big data takes no extra space (usual for folders), but anything written into a shared item changes the real one in your '
+                       + 'project folder. When a copy is cleared away, a shared item only loses its link: your own files are never deleted.'}>
       {!data && !error && <p className="muted">Loading…</p>}
       {data && <BringAlongEditor items={data.items} options={data.options} save={save} />}
       {error && <p className="error">{error}</p>}
@@ -57,10 +49,9 @@ export function LinkedBringAlongSection() {
   };
   return (
     <SettingsSection title="Bring along into copies of the projects this one uses" scope="Saved for this project"
-                     note={'When a task works with another project, Claude gets its own copy of that project too, and it has the same gap: '
-                       + 'files kept out on purpose (.env, data folders, installed packages) are missing. Pick what to bring into those '
-                       + 'copies. Something already there is never replaced, and a shared item only loses its link when the copy is '
-                       + 'cleared away.'}>
+                     note="Claude gets a copy of each project a task works with too; pick the files kept out of git to bring into those copies."
+                     noteTitle={'Those copies have the same gap: files kept out on purpose (.env, data folders, installed packages) are missing. '
+                       + 'Something already there is never replaced, and a shared item only loses its link when the copy is cleared away.'}>
       {error && <p className="error">{error}</p>}
       {projects?.map((p) => (
         <div key={p.path} className="bring-along-linked">

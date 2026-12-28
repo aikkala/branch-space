@@ -1,10 +1,10 @@
 // The shared layout of every part of the Settings window, so all cards look alike, whichever file a part is in:
 // - SettingsSection: the card, with its heading, where the choice is kept (`scope`) and, optionally, one short
 //   explanation of the whole part (`note`) right under the heading.
-// - SettingRow: one setting, its name in bold with a short muted hint under it on the left, and one control slot of a
-//   fixed width on the right (a button, a picker, a switch, a number box, or a box to type in with its button under
-//   it), so every hint wraps at the same edge and the controls line up from card to card. On a phone the control goes
-//   under the words at full width; a `compact` one (a switch, a number box) stays beside them.
+// - SettingRow: one setting, its name in bold with a short muted hint under it on the left, taking the free width, and
+//   its control pinned to the right edge, only as wide as it needs (a button at its own width, a switch flush right);
+//   pickers and number boxes have one width so stacked ones line up. On a phone a picker or box to type in goes under
+//   the words at full width; a switch, number box or button stays beside them while they fit.
 // - SettingSwitch: a SettingRow whose control is an on/off switch.
 // The space between the parts of a card is one rule in styles.css (.settings-section's gap), not margins of their own.
 
@@ -23,9 +23,9 @@ export function SettingsSection({ title, scope = null, note = null, noteTitle = 
 }
 
 /**
- * One setting: `name` (bold) and `hint` (muted, short) on the left, `children` in the control slot on the right.
+ * One setting: `name` (bold) and `hint` (muted, short) on the left, `children` (the control) at the right edge.
  * `label`: the row is a <label> (for a row with one box or switch, so clicking the words works it too).
- * `compact`: a small control (a switch, a number box) that stays beside the words on a phone.
+ * `compact`: a small control (a switch, a number box) that never goes full width on a phone.
  */
 export function SettingRow({ name, hint = null, children = null, label = false, compact = false, className = '', title = undefined, hintClass = 'muted' }) {
   const Tag = label ? 'label' : 'div';
@@ -40,7 +40,7 @@ export function SettingRow({ name, hint = null, children = null, label = false, 
   );
 }
 
-/** An on/off choice: its name and a short explanation on the left, a switch in the control slot on the right. */
+/** An on/off choice: its name and a short explanation on the left, a switch flush right. */
 export function SettingSwitch({ checked, onChange, title, hint, disabled = false, rowTitle = undefined }) {
   return (
     <SettingRow label compact className="setting-switch" name={title} hint={hint} title={rowTitle}>

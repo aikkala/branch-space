@@ -22,11 +22,22 @@ const rule = (selector) => {
   return css.slice(at, css.indexOf('}', at));
 };
 
-test('Settings: every setting\'s control sits in one slot of one width, so buttons and pickers line up from card to card', () => {
-  // One width for the slot, and what goes in it (a button, a picker, a box) fills it.
-  assert.match(rule('.settings'), /--setting-control-width: 190px/);
-  assert.match(rule('.settings .setting-control'), /width: var\(--setting-control-width\)/);
-  assert.match(rule('.settings .setting-control > :is(button, select, input:not(.switch), textarea, .account-picker)'), /width: 100%/);
+test('Settings: the words take the free width and the control sits at the right edge at its own width; only pickers and number boxes share one width', () => {
+  // The words take what is left; the control is as wide as its content, pinned right.
+  assert.match(rule('.setting-text'), /flex: 1 1 0/);
+  assert.match(rule('.settings .setting-control'), /align-items: flex-end;[^}]*flex: none;/);
+  assert.doesNotMatch(rule('.settings .setting-control'), /width: var\(/);
+  assert.doesNotMatch(css, /--setting-control-width/);
+  // Buttons keep their own width, at the branch panel's compact size (.panel .card-row > button), not stretched.
+  const button = rule('.settings .setting-control > button');
+  assert.match(button, /width: auto;/);
+  assert.match(button, /padding: 8px 10px; font-size: 13\.5px;/);
+  assert.doesNotMatch(css, /\.settings \.setting-control > :is\(button/);
+  // Pickers and number boxes share one width (wider for the Claude models pair, so "Claude Code's default" fits).
+  assert.match(rule('.settings'), /--setting-field-width: 160px/);
+  assert.match(rule('.settings .setting-control > select, .settings .setting-control .account-picker .plain-select'), /width: var\(--setting-field-width\)/);
+  assert.match(rule('.settings .setting-number'), /width: var\(--setting-field-width\)/);
+  assert.match(rule('.settings .model-row'), /--setting-field-width: 190px/);
   // The old one-off widths are gone: only a button after a <p> got the pickers' width.
   assert.doesNotMatch(css, /\.setting-row > p \+ button/);
   assert.doesNotMatch(css, /\.settings \.setting-row \.plain-select \{/);

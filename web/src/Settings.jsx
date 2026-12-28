@@ -382,8 +382,8 @@ export function SkipFoldersSection() {
   const removed = data?.removed ?? [];
   return (
     <SettingsSection title="Folders not looked in for files a run made" scope="Saved for this project"
-                     note={<>When a command in the Console ends, its card lists the files it made or changed. Folders with these names are
-                       never looked in, wherever they are in the folder it ran in. <code>.git/</code> always stays: git’s own files are never a run’s.</>}>
+                     note="When a command in the Console ends, its card lists the files it made or changed, except in folders with these names."
+                     noteTitle="Folders with these names are never looked in, wherever they are in the folder the command ran in. .git/ always stays: git’s own files are never a run’s.">
       {!data && !error && <p className="muted">Loading…</p>}
       {data && (
         <ul className="skip-chips">
