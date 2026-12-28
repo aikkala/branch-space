@@ -1,0 +1,11 @@
+description: >
+  Retakes the README's picture (docs/images/branch-space.png, `npm run readme-shot`) the same way whenever the look changes: in the phone tour's sealed-off test copy with its demo data, in the dark space theme at 1280x800 with a device scale factor of 2, with feature/farewell's panel open on the right and the picture zoomed so the branches and their labels fill the room left of the panel and above the legend. The screenshot is taken with screenshot.mjs, never in a browser of its own.
+notes: >
+  The framing goes through the page's own wheel zoom (onWheel in web/src/App.jsx), not a drag: pressing the picture's background would close the branch's panel. One zoom about a well-chosen point both scales and moves the picture (frameStep), repeated a few times until it settles. The "test copy" tag is hidden from the top bar, as people don't see it in their own copy.
+symbols:
+  parseReadmeArgs:
+    description: Reads the command line (where the picture goes, the theme, the page's size and the device scale factor), defaulting to the README's own picture in the dark theme at 1280x800, twice as sharp.
+    fingerprint: 0fbd0fa1
+  frameStep:
+    description: Given where the picture is on screen and the room it should fill, the zoom factor and the point to zoom about that make it fill that room and sit in its middle, within the page's zoom limits; says when it is already in place, or when it is the right size but in the wrong place.
+    fingerprint: 63bf6fde

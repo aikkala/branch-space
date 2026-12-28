@@ -3,6 +3,7 @@
 //
 //   node scripts/screenshot.mjs <url> <out.png> [--width 1400] [--height 1000] [--wait 1000]
 //                               [--click "<button text>"] [--eval "<js>"] [--timeout 60000] [--touch] [--theme <id>]
+//                               [--scale 2]
 //
 // --touch makes the page see a phone's touch screen (no mouse), so the app's touch-only phone styles apply too.
 // --click and --eval may be given more than once; they run in the order given, each followed by --wait ms.
@@ -10,6 +11,8 @@
 // --eval runs JavaScript in the page (awaited if it returns a promise), e.g. to scroll to an element.
 // --theme shows the page in that theme (web/src/themes.js): it is put in the fresh profile's localStorage before the
 // page's own scripts run, as if chosen in Settings.
+// --scale is the device scale factor (default 1): --scale 2 takes a picture twice as wide and high, as on a HiDPI screen,
+// with the page laid out at --width x --height.
 //
 // Safety: it always starts its own headless Chrome/Chromium with a fresh temporary profile and
 // --remote-debugging-port=0, reads the port the browser really got from DevToolsActivePort in that profile, and
@@ -27,11 +30,11 @@ import WebSocket from 'ws';
 export const BROWSERS = ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser'];
 
 const USAGE = 'Usage: node scripts/screenshot.mjs <url> <out.png> [--width 1400] [--height 1000] [--wait 1000] ' +
-  '[--click "<button text>"] [--eval "<js>"] [--timeout 60000] [--touch] [--theme <id>]';
+  '[--click "<button text>"] [--eval "<js>"] [--timeout 60000] [--touch] [--theme <id>] [--scale 2]';
 
-/** The command line as { url, out, width, height, wait, timeout, touch, theme, steps: [{ click } | { eval }] }; throws on mistakes. */
+/** The command line as { url, out, width, height, wait, timeout, touch, theme, scale, steps: [{ click } | { eval }] }; throws on mistakes. */
 export function parseArgs(argv) {
-  const opts = { width: 1400, height: 1000, wait: 1000, timeout: 60000, touch: false, steps: [] };
+  const opts = { width: 1400, height: 1000, wait: 1000, timeout: 60000, touch: false, scale: 1, steps: [] };
   const plain = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -44,6 +47,10 @@ export function parseArgs(argv) {
       const n = Number(value);
       if (!Number.isInteger(n) || n < 0 || ((name === 'width' || name === 'height') && n === 0)) throw new Error(`--${name} must be a whole number, got "${value}".`);
       opts[name] = n;
+    } else if (name === 'scale') {
+      const n = Number(value);
+      if (!Number.isFinite(n) || n <= 0 || n > 4) throw new Error(`--scale must be a number above 0 and at most 4, got "${value}".`);
+      opts.scale = n;
     } else if (name === 'click') opts.steps.push({ click: value });
     else if (name === 'eval') opts.steps.push({ eval: value });
     else if (name === 'theme') opts.theme = value;
@@ -219,7 +226,7 @@ export async function screenshot(opts, { log = (s) => process.stderr.write(`${s}
       const { sessionId: s } = await cdp.send('Target.attachToTarget', { targetId, flatten: true });
       await cdp.send('Page.enable', {}, s);
       await cdp.send('Runtime.enable', {}, s);
-      await cdp.send('Emulation.setDeviceMetricsOverride', { width: opts.width, height: opts.height, deviceScaleFactor: 1, mobile: !!opts.touch }, s);
+      await cdp.send('Emulation.setDeviceMetricsOverride', { width: opts.width, height: opts.height, deviceScaleFactor: opts.scale ?? 1, mobile: !!opts.touch }, s);
       // A phone's screen: touch, no mouse, so (pointer: coarse) and (hover: none) match as they do on a phone.
       if (opts.touch) await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }, s);
       // The theme to show, set where the page looks for it (themes.js) before any of its own scripts run.

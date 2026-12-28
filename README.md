@@ -5,7 +5,7 @@ Branch Space lets you work one level above the code. Each idea becomes a git bra
 every branch is drawn as a flowing line, so you can see what's being built, what's done and what's merged. Review a
 finished branch and drag it onto `main` to merge it.
 
-![Branches drawn as lines, with a finished branch's panel open on the right](docs/images/branch-space.png)
+![Branches drawn as glowing lines, with open PRs (one from a fork that clashes with main) and a finished branch's panel open on the right](docs/images/branch-space.png)
 
 ## Why use it
 

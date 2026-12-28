@@ -62,6 +62,11 @@ test('reads the command line', () => {
   assert.throws(() => parseArgs(['javascript:alert(1)', 'a.png']), /must start with/);
   assert.equal(parseArgs(['http://x/', 'a.png', '--theme', 'circuit-light']).theme, 'circuit-light');
   assert.equal(parseArgs(['http://x/', 'a.png']).theme, undefined);
+  assert.equal(parseArgs(['http://x/', 'a.png']).scale, 1);
+  assert.equal(parseArgs(['http://x/', 'a.png', '--scale', '2']).scale, 2);
+  assert.equal(parseArgs(['http://x/', 'a.png', '--scale=1.5']).scale, 1.5);
+  assert.throws(() => parseArgs(['http://x/', 'a.png', '--scale', '0']), /--scale must be/);
+  assert.throws(() => parseArgs(['http://x/', 'a.png', '--scale', 'big']), /--scale must be/);
 });
 
 test('finds a browser only under the names it knows', () => {

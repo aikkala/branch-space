@@ -83,3 +83,20 @@ another theme. The comment at the top of `scripts/phone-tour.mjs` explains every
 
 When you add a screen to the app, add it to `SCREENS` in that script, with a `situation` line that says what the person
 most wants there.
+
+## The README's picture
+
+`npm run readme-shot` takes `docs/images/branch-space.png` again, for when the look changes. It starts the phone tour's
+sealed-off test copy (the same demo, with its PRs and the clashing PR from a fork), opens it in the dark `space` theme at
+1280x800 with a device scale factor of 2, opens `feature/farewell`'s panel on the right, and zooms the picture so the
+branches and their labels fill the room left of the panel and above the legend. The screenshot is taken with
+`scripts/screenshot.mjs`, then the test copy is stopped.
+
+```bash
+npm run readme-shot                                   # overwrites docs/images/branch-space.png
+npm run readme-shot -- --out /tmp/readme.png          # somewhere else, to compare first
+```
+
+`--theme`, `--width`, `--height` and `--scale` change the rest; see the comment at the top of `scripts/readme-shot.mjs`.
+Look at the result before committing it: the branch names should be readable with the picture about 880px wide, as
+GitHub shows it.
