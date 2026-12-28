@@ -1,0 +1,10 @@
+done:
+  - The tour's sample Python Console run records a conda environment and two other projects it used
+  - A tour screen shows that run's "Ran with" block, and fails if the environment label or project chips are missing
+claims:
+  - claim: The sample run "python plot_greetings.py" now ran in a conda environment with two other projects, and a new tour screen console-python-run checks the block shows them.
+    done: [1, 2]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: picture, what: Console run with environment label and two coloured project chips, file: tour/console-python-run-390x844.png }
+      - { kind: text, what: Phone tour run of the new screen, result: "passed; its shows-list (Ran with, conda environment, .used-tag, both project names) was found" }
