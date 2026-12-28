@@ -53,8 +53,8 @@ test('one note style: a card\'s explanation goes right under its heading', () =>
   assert.match(rule('.settings .setting-note'), /font-size: 12\.5px/);
   assert.doesNotMatch(rule('.settings .setting-note'), /margin/);
   // Explanations that sat in a card as a paragraph of their own are its note now.
-  for (const [f, words] of [['Settings.jsx', 'How the picture looks, in every project.'], ['Slots.jsx', "Jobs (heavy or long runs) wait in the project's queue."],
-    ['DiskUse.jsx', 'Branch Space keeps its own records'], ['Leftover.jsx', 'Your Claude plan gives a 5-hour allowance'],
+  for (const [f, words] of [['Settings.jsx', 'How the picture looks, in every project.'], ['Slots.jsx', "Jobs (heavy or long runs) wait in the project's queue"],
+    ['DiskUse.jsx', 'Branch Space keeps its own records'], ['Leftover.jsx', 'Your Claude plan gives a 5-hour'],
     ['Notifications.jsx', 'Get told when Claude needs you'], ['BringAlong.jsx', 'Claude works on each branch in a copy of the project']]) {
     const src = read(f);
     const at = src.indexOf(words);

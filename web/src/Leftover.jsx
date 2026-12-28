@@ -38,14 +38,12 @@ export function LeftoverSection() {
 
   return (
     <SettingsSection title="Use leftover Claude allowance" scope="Saved for all projects"
-                     note={"Your Claude plan gives a 5-hour allowance and a weekly allowance, and what you don't use is lost when they start "
-                       + 'over. With this on, Branch Space watches them (as in the “Claude usage” button at the top) and, shortly before '
-                       + 'one starts over with a good part of it still unused, starts autopilot by itself on the waiting tasks of the '
-                       + 'projects you tick below.'}>
-      <p className="small warning">
-        Claude will then work without anyone watching. Autopilot follows its usual choices in each project (how many
-        tasks at once, putting finished work together on one new branch, planning the order first). It never merges
-        into the main line or sends anything to GitHub by itself; you look at the work when you are back.
+                     note="Your Claude plan gives a 5-hour and a weekly allowance; with this on, autopilot starts by itself in the projects you tick when one would otherwise go unused."
+                     noteTitle={"What you don't use is lost when an allowance starts over. Branch Space watches them (as in the “Claude usage” button at "
+                       + 'the top) and, shortly before one starts over with a good part of it still unused, starts autopilot on the waiting tasks of the projects you tick below.'}>
+      <p className="small warning"
+         title="Autopilot follows its usual choices in each project (how many tasks at once, putting finished work together on one new branch, planning the order first). It never merges into the main line or sends anything to GitHub by itself.">
+        Claude will then work without anyone watching; you look at the work when you are back.
       </p>
       {apiKey && (
         <p className="error">

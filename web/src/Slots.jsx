@@ -604,8 +604,8 @@ export function SlotsSection() {
   };
   return (
     <SettingsSection title="Job slots" scope="Saved for this project"
-                     note={"Jobs (heavy or long runs) wait in the project's queue. With more than one slot, that many run side by side; within "
-                       + 'a slot they still run one at a time, in order, so a job you put in the same slot as another waits for its '
+                     note="Jobs (heavy or long runs) wait in the project's queue; each slot runs its jobs one at a time, and slots run side by side."
+                     noteTitle={'Within a slot, jobs run one at a time, in order, so a job you put in the same slot as another waits for its '
                        + 'results. When Claude asks to run a job, its card shows the slots: click one to add the job there. Slots limit how many jobs run '
                        + "at once, not how much memory they use, so look at the computer's free memory before running heavy jobs together. "
                        + 'The card also offers “+ New slot”: a slot just for that job (and any you add behind it), which goes away once it is '

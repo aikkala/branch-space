@@ -133,7 +133,7 @@ test('skipped folders: taken-off defaults can be restored, keeping the names add
   const src = read('Settings.jsx');
   assert.match(src, /change\(\{ restore: true \}\)/);
   assert.match(src, />Restore defaults<\/button>/);
-  assert.match(src, /<code>\.git\/<\/code> always stays: git’s own files are never a run’s\./, '.git/ says why, visibly');
+  assert.match(src, /\.git\/ always stays: git’s own files are never a run’s\./, '.git/ says why, in the note’s hover text');
   assert.match(src, /\{r\.fixed && <span className="skip-chip-note">· always<\/span>\}/);
   assert.match(src, /<SettingRow name="Add a folder name" hint="Just the name, with or without a trailing \/\." className="setting-add">/, 'a setting row of its own, apart from the bring-along path box');
   assert.doesNotMatch(src.slice(src.indexOf('export function SkipFoldersSection'), src.indexOf('export function MainLineSection')), /bring-along-add/);
