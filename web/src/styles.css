@@ -2389,7 +2389,7 @@ a.button-like { display: inline-block; padding: 8px 14px; font-size: 14px; }
 .leftover-projects { display: flex; flex-direction: column; gap: 4px; }
 .modal .leftover-projects label.check, .modal label.check.leftover-hours-on { margin: 0; align-items: center; font-size: 13px; }
 .modal .leftover-projects label.check input, .modal label.check.leftover-hours-on input { margin: 0; }
-.leftover-hours { display: flex; align-items: center; gap: 4px; }
+.leftover-hours { display: flex; align-items: center; gap: 4px; width: var(--setting-input-width, auto); max-width: 100%; }
 .modal .leftover-hours input[type="time"] { flex: 1 1 0; min-width: 0; width: auto; margin: 0; padding: 5px 4px; font-size: 13px; }
 .autopilot-tag { margin-left: 6px; font-size: 11px; color: var(--c-autopilot); border: 1px solid currentColor; border-radius: 999px; padding: 0 7px; }
 .tasks {
@@ -4301,10 +4301,11 @@ button.cs-review-button { margin-top: 6px; }
 .settings-tabs button { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 7px 14px; color: var(--muted); white-space: nowrap; }
 .settings-tabs button.on { color: var(--text); border-bottom-color: var(--c-rv-tab-on); }
 /* Every part of Settings has one layout (SettingsLayout.jsx): a card whose parts (its heading, a short note, then one
-   row per setting) are spaced by the card's gap alone, and rows with the setting's name and a short hint on the left and
-   one control slot of a fixed width on the right, so every hint wraps at the same edge and the controls line up from
-   card to card. */
-.settings { --setting-control-width: 190px; --setting-gap: 12px; }
+   row per setting) are spaced by the card's gap alone, and rows with the setting's name and a short hint on the left,
+   taking all the room left, and the control pinned to the right edge, only as wide as it needs: a switch sits flush
+   right, a button keeps its own width. Only pickers and boxes to type in have one width (--setting-field-width), so
+   pickers stacked in a card line up. */
+.settings { --setting-field-width: 160px; --setting-input-width: 220px; --setting-gap: 12px; }
 .settings-section {
   display: flex; flex-direction: column; gap: var(--setting-gap);
   background: var(--c-settings-card); border: 1px solid var(--border); border-radius: 12px;
@@ -4324,14 +4325,23 @@ button.cs-review-button { margin-top: 6px; }
 .setting-text > strong { font-weight: 600; font-size: 14px; color: var(--text); overflow-wrap: anywhere; }
 .setting-text > :not(strong) { font-size: 12.5px; line-height: 1.45; }
 .settings .setting-text label { display: inline; margin: 0; color: inherit; font-size: inherit; cursor: pointer; }
-/* The control slot: one width for every setting's button, picker, box or switch, several stacked (a picker and a link
-   under it, a box to type in and its button). A small control (a switch, a number box) sits at its right edge. */
-.settings .setting-control { display: flex; flex-direction: column; align-items: stretch; gap: 6px; flex: none; width: var(--setting-control-width); min-width: 0; }
-.settings .setting-control > :is(button, select, input:not(.switch), textarea, .account-picker) { width: 100%; min-width: 0; max-width: none; margin: 0; box-sizing: border-box; }
-.settings .setting-control > button.link { width: auto; align-self: flex-end; font-size: 12.5px; }
-.settings .setting-control.compact { align-items: flex-end; }
-.settings .setting-control .account-picker { display: flex; }
-.settings .setting-control .account-picker .plain-select { width: 100%; min-width: 0; max-width: none; margin: 0; }
+/* The control: as wide as what it holds, at the row's right edge; several stack (a picker and a link under it, a box to
+   type in and its button), right-aligned. Buttons keep their own width and the branch panel's compact size. */
+.settings .setting-control { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex: none; min-width: 0; max-width: 100%; }
+.settings .setting-control > button { width: auto; max-width: 100%; margin: 0; padding: 8px 10px; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.settings .setting-control > button.link { padding: 0; font-size: 12.5px; }
+/* Pickers and number boxes: one width, so they line up from row to row (a model and its reasoning level, stacked). */
+.settings .setting-control > select, .settings .setting-control .account-picker .plain-select { width: var(--setting-field-width); min-width: 0; max-width: 100%; margin: 0; box-sizing: border-box; }
+.settings .setting-control .account-picker { display: flex; max-width: 100%; }
+/* (Pickers and boxes the height of the buttons beside them.) */
+.modal .settings .setting-control :is(select, input:not(.switch):not([type=checkbox]):not([type=time])) { padding: 7px 10px; font-size: 13.5px; border-radius: 8px; }
+/* A box to type in (a code, an address, a folder) and a list of sites: a little wider, for what is typed there. */
+.settings .setting-control > :is(input:not(.switch), textarea) { width: var(--setting-input-width); max-width: 100%; margin: 0; box-sizing: border-box; }
+/* "Claude models": each kind of work's model and reasoning level, stacked, a little wider so "Claude Code's default" fits. */
+.settings .model-row { --setting-field-width: 190px; }
+/* A name to add and its Add button side by side. */
+.settings .setting-add .setting-control { flex-direction: row; align-items: center; }
+.settings .setting-add .setting-control > input { width: var(--setting-field-width); }
 .settings .setting-control textarea { resize: vertical; font-family: ui-monospace, monospace; font-size: 13px; }
 .settings .setting-control label { margin: 0; color: var(--text); font-size: 13px; }
 .settings .update-status.new { color: var(--c-update); }
@@ -4443,8 +4453,8 @@ button.cs-review-button { margin-top: 6px; }
 /* (A task's own model picker, ModelPick.jsx: its model and reasoning level.) */
 .model-picks { display: flex; flex-direction: column; gap: 6px; flex: none; }
 /* Settings → Chats and Console: a small number box with its unit. */
-.settings .setting-number { display: flex; align-items: center; gap: 6px; flex: none; }
-.settings .setting-number input { width: 80px; margin: 0; padding: 6px 8px; }
+.settings .setting-number { display: flex; align-items: center; gap: 6px; flex: none; width: var(--setting-field-width); }
+.settings .setting-number input { flex: 1 1 0; width: auto; min-width: 0; margin: 0; padding: 6px 8px; }
 /* The unit after the box always takes the same room (even when there is none), so the boxes line up. */
 .settings .setting-number .setting-unit { width: 34px; }
 .theme-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
@@ -4996,10 +5006,13 @@ button.ask-chip { color: var(--c-link); cursor: pointer; font: inherit; font-siz
   .settings-section > header { flex-wrap: wrap; gap: 4px 12px; }
   .settings .setting-row { flex-wrap: wrap; gap: 8px 12px; }
   .settings .setting-row .setting-text { flex: 1 1 200px; min-width: 0; }
-  /* The control under the words, full width; a switch or number box stays beside them while they fit. */
-  .settings .setting-control { flex: 1 1 100%; width: 100%; }
-  .settings .setting-control.compact { flex: none; width: auto; }
-  .settings .setting-control > button.link { align-self: flex-start; }
+  /* A picker or a box to type in goes under the words, full width; a switch, number box or button stays beside them while
+     they fit, and a button that doesn't fit goes under them at its own width. */
+  .settings .setting-control:not(.compact):has(> :is(select, input:not(.switch), textarea, .account-picker, .leftover-hours)) { flex: 1 1 100%; align-items: stretch; }
+  .settings .setting-control:not(.compact) > :is(select, input:not(.switch), textarea),
+  .settings .setting-control:not(.compact) .account-picker .plain-select { width: 100%; }
+  .settings .setting-control:not(.compact) > :is(button, .leftover-hours) { align-self: flex-start; }
+  .settings .setting-add .setting-control > input { flex: 1 1 0; width: auto; min-width: 0; }
   .modal .plan-models-ticks label { white-space: normal; }
   .model-picks { flex: 1 1 100%; }
 }
@@ -5074,7 +5087,7 @@ button.ask-chip { color: var(--c-link); cursor: pointer; font: inherit; font-siz
 .task-model.own-asking { font-style: italic; }
 .task-model-note { margin: -2px 0 8px; }
 
-/* Settings → Claude models: "Models Claude may use", its tick boxes in the control slot. */
+/* Settings → Claude models: "Models Claude may use", its tick boxes at the row's right edge. */
 .plan-models-allowed { border: 0; padding: 0; margin: 0; min-width: 0; }
 .plan-models-allowed.off { opacity: 0.5; }
 .settings .plan-models-ticks { gap: 8px; }
