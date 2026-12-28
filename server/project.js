@@ -610,6 +610,12 @@ export async function openProject(repoArg, opts = {}) {
     // Branches that went into the main line as one combined step are finished too, though git doesn't see them as
     // merged (see squash.js): everything that asks the comparison with the main line then treats them so.
     await markCombined(vsDefault, remoteVsDefault, branches, remoteBranches, defaultBranch).catch(() => {});
+    // Autopilot's "done" note goes once its gathering branch is in the main line (however it got there) or gone.
+    try {
+      tasks.clearMergedDoneNote(branches.map((b) => b.name), vsDefault);
+    } catch (err) {
+      log.error(`branch-space: couldn't clear autopilot's note: ${err.message}`);
+    }
     // Branches whose work was merged into some other branch (not the default one: vsDefault already says so).
     const mergedInto = await repo
       .mergedInto(branches, Object.keys(vsDefault).filter((n) => vsDefault[n].status !== 'merged'))

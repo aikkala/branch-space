@@ -124,6 +124,10 @@ symbols:
     description: >
       The person hid autopilot's note with its ×: clears it on the server, so it stays gone after a reload and in other windows. Only while autopilot is off; the notes it shows while on go away by themselves.
     fingerprint: 9713cfe8
+  Tasks.clearMergedDoneNote:
+    description: >
+      Clears autopilot's "done" note once the gathering branch it names is merged into the main line or gone, on every branch-list refresh. Leaves "Stopped:" notes and rounds without a gathering branch (those go with the ×).
+    fingerprint: f938a352
   isDoneNote:
     description: >
       Whether autopilot's note says its tasks are done, either all of them or only the ones the person picked for it.
