@@ -58,9 +58,9 @@ symbols:
     fingerprint: f3e63ccd
   taskHowTo:
     description: >
-      Tells Claude how to put a task on the task list from the chat, by writing a task block in its reply that the app takes out and adds. When Settings lets Claude choose a model for each task, it also says how to suggest one in the block (see taskModelHowTo). When other projects are open, it also says how to put a task on one of their lists (see otherProjectHowTo). It also says how to link the task to the project's own GitHub issue it comes from (see issueLineHowTo), how to have it built right on the chat's own branch (see branchLineHowTo) and how to change a task still waiting on the list (see taskEditHowTo). It also says that the files attached in the chat go along with every task added from it, also one sent to another project, so Claude says which go along.
+      Tells Claude how to put a task on the task list from the chat, by writing a task block in its reply that the app takes out and adds. When Settings lets Claude choose a model for each task, it also says how to suggest one in the block (see taskModelHowTo). When other projects are open, it also says how to put a task on one of their lists (see otherProjectHowTo). It also says how to link the task to the project's own GitHub issue it comes from (see issueLineHowTo), how to have it built right on the chat's own branch (see branchLineHowTo), where suggested tasks start and that the card can change it (see suggestionStartHowTo) and how to change a task still waiting on the list (see taskEditHowTo). It also says that the files attached in the chat go along with every task added from it, also one sent to another project, so Claude says which go along.
     notes: Repeated in every message of a chat that continues the session that built the branch, because that session otherwise tends to answer that it can't add tasks.
-    fingerprint: "d740a28a"
+    fingerprint: "78f74e6a"
   otherProjectHowTo:
     description: >
       Tells Claude in the chat which other projects are open in Branch Space and that a "Project:" line in a task block puts the task on that project's list instead. Claude is told to do this only when the person says the task is for that project, never to pick one itself, and to say which project's list the task went on.
@@ -140,9 +140,9 @@ symbols:
     description: "The one line Claude is told about its folder in a turn: that the branch moved from one commit to another since its last reply (with how many commits, or that its history was rewritten), so files read before may have changed; or that its folder couldn't be updated, why, and where the up-to-date code can be read. Empty when there is nothing to say."
     fingerprint: d70c2f68
   taskListNote:
-    description: "What Claude in the chat is told about this project's task list in full: the tasks still waiting, with their numbers and descriptions, which it may change or remove, saved drafts, which it may remove, and the latest started or finished ones (or ones Claude only suggested, waiting for the person to accept them), which it may not; each says which GitHub issues it is linked to, and a waiting task built right on a branch says it continues that branch. A description is cut at 2,000 characters; the note then says so, with the task's number and the path of the project's tasks.json (given by the caller), where the full text is."
+    description: "What Claude in the chat is told about this project's task list in full: the tasks still waiting, with their numbers and descriptions, which it may change or remove, saved drafts, which it may remove, and the latest started or finished ones (or ones Claude only suggested, waiting for the person to accept them), which it may not; each says which GitHub issues it is linked to, and a waiting task built right on a branch says it continues that branch; a suggested one says where it starts (the main line, or a follow-up building on an earlier task's work). A description is cut at 2,000 characters; the note then says so, with the task's number and the path of the project's tasks.json (given by the caller), where the full text is."
     notes: "Sent the first time in a conversation; later turns get only what changed, see taskListTurn."
-    fingerprint: 70f9acf3
+    fingerprint: a8845c33
   discussedHowTo:
     description: >
       Tells Claude it may add a "Discussed:" line to a task block, one or two plain sentences on what was talked about that led to the task. It is never part of the task; it is kept for the handoff note that starts the chat on the task's branch.
@@ -686,6 +686,10 @@ symbols:
   Chats.rescueFiles:
     description: "Keeps finished files from being lost with their chat: however the chat goes, they move to the Console's closed tabs (open ones while Claude still works on them)."
     fingerprint: ea58e089
+  suggestionStartHowTo:
+    description: >
+      What Claude in the chat is told about where tasks start: a task Claude suggested while building starts from the main line unless it is a follow-up to that work, the person can change where a suggested or waiting task starts on its card, so it never advises merging a branch first just so a task can build on it.
+    fingerprint: 980629c0
   branchLineHowTo:
     description: >
       Tells Claude in the chat it may add a "Branch: this" line to a task block, so the task is built right on the chat's own branch (committing there, no new branch) instead of a new branch from it: only for a direct follow-up to the unmerged work there that the person wants on that branch, with the reason in the "Discussed:" line, and never for the main line or a merged branch.
@@ -750,7 +754,7 @@ symbols:
     fingerprint: e1a0b106
   taskEntry:
     description: "One task as it stands, said on its own for the task list's changes: whether Claude may change or remove it, with a waiting task's description cut like the full list's."
-    fingerprint: 1ed11645
+    fingerprint: 757f3eea
   chatSystemPrompt:
     description: "The chat's standing instructions: what the chat is for, how to add, change or remove tasks, write issues, run commands and jobs, set up a command for later and make files. It depends only on what stays put for a chat (its branch, where its commands run, the project's GitHub repository, the allowed sites, the folders outside the project it may read, named by full path), so it is the same in every turn and Claude Code's prompt cache holds from one reply to the next."
     notes: "What can change between turns is told with the message instead: see chatStandingSections."

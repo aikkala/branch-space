@@ -3992,13 +3992,14 @@ export async function openProject(repoArg, opts = {}) {
       // Work for an ended job runs once per status change: a late update of the same record must not repeat it
       // (removing a skipped branch twice, suggestions added twice).
       if (job.status !== 'running') {
+        const task = tasks.jobEnded(job);
         // Other tasks Claude suggested while it worked: on the list as suggestions, waiting for the person to accept them.
+        // They start from the main line; a follow-up to this work builds on this job's task (or its branch, without one).
         if (job.suggestions?.length) {
           currentDefault()
-            .then((base) => tasks.addSuggestions({ key: job.id ?? job.branch, from: job.branch, base, suggestions: job.suggestions }))
+            .then((base) => tasks.addSuggestions({ key: job.id ?? job.branch, from: job.branch, base, task: task?.id ?? null, suggestions: job.suggestions }))
             .catch((err) => log.error(`branch-space: couldn't add Claude's suggested tasks: ${err.message}`));
         }
-        const task = tasks.jobEnded(job);
         // How the task's work held up (see modelOutcomes.js): its record is updated, and merges are looked for soon.
         outcomes.noteJob(job, task ?? outcomeTaskFor(job))
           .then(() => outcomes.soon())

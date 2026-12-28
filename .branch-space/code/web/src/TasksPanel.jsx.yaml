@@ -26,6 +26,7 @@ description: >
   A task linked to the project's GitHub issues shows "Fixes issue #20: <its title>" under it, linking to the issue (the title filled in from GitHub's list when the task only knows the number).
   Tasks Claude suggested while working on other tasks have their own section, "Suggested by Claude", in a different
   colour (dashed edge), each with Add and No thanks buttons: they are never built, not even by autopilot, until added.
+  A follow-up to Claude's own work says which task it builds on instead of where Claude noticed it.
   Every task shows its permanent number (a faint "#166", never reused) next to its title.
   Every task shows the model it is built with: the person's choice, Claude's suggestion from planning (with its reason
   on hover), or the Settings choice.

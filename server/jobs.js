@@ -61,6 +61,8 @@ export const SKIP_MARK = 'SKIPPED:';
 export const UNFINISHED_MARK = 'UNFINISHED:';
 export const ELSEWHERE_MARK = 'OTHER-PROJECT:';
 export const SUGGEST_MARK = 'SUGGESTED-TASK:';
+/** Starts a SUGGESTED-TASK line's text when the suggestion builds on the job's own work (see suggestedTasks). */
+export const FOLLOW_UP_MARK = '[follow-up]';
 /** At most this many task suggestions are taken from one job's final message. */
 export const MAX_SUGGESTIONS = 3;
 
@@ -77,6 +79,12 @@ export const SUGGESTION_RULES = [
   'plain-language sentences>`. Suggest at most three, only ones you think are really worth it, and none at all when',
   'nothing stood out. They wait on the person\'s task list until the person accepts them. Put these lines before your',
   `summary's last line (a SKIPPED, UNFINISHED, QUESTION or ${RUN_AFTER_MARK.replace(':', '')} line, if you write one, must still be the last).`,
+  'A suggested task starts from the main line by default, without the work on this branch. Only when it really needs',
+  `this task's changes (it extends, fixes or builds on what you made here), mark it as a follow-up by starting its text with`,
+  `\`${FOLLOW_UP_MARK}\` (\`${SUGGEST_MARK} ${FOLLOW_UP_MARK} <short title> | ...\`): it then starts on top of this task's work, or from`,
+  'the main line once that work is merged there. Leave the mark out for anything that does not need this work, such as',
+  'a bug you noticed elsewhere. The person can change where any suggestion starts on its card, so never advise merging',
+  'this branch into the main line just so a suggested task can build on it.',
 ];
 
 /** Whether Settings lets Claude choose a model for each task (`models`: { planModels }, see suggestionRules). */
@@ -122,12 +130,17 @@ function modelPart(text) {
   return model || effort ? { model, effort } : null;
 }
 
+// FOLLOW_UP_MARK at the start of a suggestion's text (markdown around it allowed).
+const FOLLOW_UP_RE = /^[*_`]*\[\s*follow[\s-]?up\s*\][*_`]*\s*/i;
+
 /**
  * The tasks Claude suggested in its final message, from its `SUGGESTED-TASK:` lines (markdown allowed, as for
- * skipReason): [{ title, prompt, model? }], at most MAX_SUGGESTIONS, without repeats. `title | description`; with no
+ * skipReason): [{ title, prompt, model?, followUp? }], at most MAX_SUGGESTIONS, without repeats. `title | description`; with no
  * `|`, the whole line is the description and its start the title. `title | model, reasoning | description` also has
  * `model` ({ model, effort }, see modelPart; Tasks.addSuggestions keeps it only as Settings allows); a middle part that
- * isn't a model and reasoning level stays in the description.
+ * isn't a model and reasoning level stays in the description. Text starting with FOLLOW_UP_MARK (`[follow-up]`, any
+ * case, `followup` or `follow up` too) gives `followUp: true`: it builds on this job's work (see Tasks.addSuggestions);
+ * anything else in brackets is left in the title as it is.
  */
 export function suggestedTasks(summary) {
   if (!summary) return [];
@@ -137,7 +150,9 @@ export function suggestedTasks(summary) {
   for (const line of String(summary).split('\n')) {
     const m = line.match(mark);
     if (!m) continue;
-    const text = m[1].replace(/[*_`]+$/, '').replace(/\s+/g, ' ').trim();
+    let text = m[1].replace(/[*_`]+$/, '').replace(/\s+/g, ' ').trim();
+    const followUp = FOLLOW_UP_RE.test(text);
+    if (followUp) text = text.replace(FOLLOW_UP_RE, '').trim();
     if (!text) continue;
     const cut = text.indexOf(' | ');
     let title = cut > 0 ? text.slice(0, cut).trim() : '';
@@ -152,7 +167,7 @@ export function suggestedTasks(summary) {
     const key = title.toLowerCase();
     if (!title || seen.has(key)) continue;
     seen.add(key);
-    out.push({ title, prompt: cut > 0 && prompt !== title ? `${title}\n\n${prompt}` : prompt, ...(model ? { model } : {}) });
+    out.push({ title, prompt: cut > 0 && prompt !== title ? `${title}\n\n${prompt}` : prompt, ...(model ? { model } : {}), ...(followUp ? { followUp: true } : {}) });
     if (out.length >= MAX_SUGGESTIONS) break;
   }
   return out;

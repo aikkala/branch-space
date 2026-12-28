@@ -206,6 +206,7 @@ export function taskHowTo(branch, others = [], models = null) {
     discussedHowTo(),
     issueLineHowTo(),
     branchLineHowTo(branch),
+    suggestionStartHowTo(),
     'This works in every chat, about any branch, even though you cannot change files here.',
     ...(chatSuggestsModels(models) ? [taskModelHowTo(models)] : []),
     ...(others.length ? [otherProjectHowTo(others)] : []),
@@ -255,6 +256,20 @@ export function branchLineHowTo(branch) {
     'committing there, with no new branch. Give the reason in the "Discussed:" line. It only works for this chat\'s own',
     'branch, not the main line or a branch already merged into it (the app then ignores the line and builds it on a new',
     'branch as usual); leave it out otherwise.',
+  ].join(' ');
+}
+
+/**
+ * What Claude in the chat knows about where tasks start: a task Claude suggested while building starts from the main
+ * line unless it is a follow-up to that work (see Tasks.addSuggestions), and the person can change where any
+ * suggestion or waiting task starts on its card, so merging just to let a task build on a branch is never needed.
+ */
+export function suggestionStartHowTo() {
+  return [
+    'Tasks Claude suggested while building another task (on the list as suggested) start from the main line, except',
+    'follow-ups to that task\'s work, which start on top of it (from the main line once that work is merged). The person',
+    'can change where a suggested or waiting task starts with the Branch row on its card (a new branch from any branch,',
+    'or continuing one), so never advise merging a branch into the main line just so a task can build on its work.',
   ].join(' ');
 }
 
@@ -344,6 +359,13 @@ const fixesNote = (task) => {
   return numbers.length ? ` [Issue: ${numbers.join(', ')}]` : '';
 };
 
+// '; a follow-up that builds on task 3' or '; starts from main' after a task Claude suggested, in the task list note.
+const suggestedStart = (t) => {
+  if (t.status !== 'suggested') return '';
+  if (t.suggestedBy?.followUp && t.dependsOn) return `; a follow-up that builds on task ${t.dependsOn}'s work`;
+  return t.base ? `; starts from ${t.base}` : '';
+};
+
 // What Claude is told happened to a task-remove card, after its text (see Chats.taskRemoveMessage).
 const TASK_REMOVE_SAID = {
   asking: '; waiting for the person to press "Remove task"',
@@ -389,7 +411,7 @@ function editableTaskLines(t, tasksFile) {
 export function taskEntry(t, { tasksFile = null } = {}) {
   if (t.status === 'waiting' && !t.resumeFrom) return `${editableTaskLines(t, tasksFile).replace(/^- /, '- (still waiting, so you may change it with a task-edit block or remove it with a task-remove block when the person asks) ')}`;
   if (t.status === 'draft') return `- (a saved draft: you may remove it with a task-remove block when the person asks, but not change it) Task ${t.id}: "${t.title}"${fixesNote(t)}`;
-  return `- (already started or finished, so it can NOT be changed or removed) Task ${t.id}: "${t.title}"${fixesNote(t)} (${TASK_STATUS_WORDS[t.status] ?? t.status})`;
+  return `- (already started or finished, so it can NOT be changed or removed) Task ${t.id}: "${t.title}"${fixesNote(t)} (${TASK_STATUS_WORDS[t.status] ?? t.status}${suggestedStart(t)})`;
 }
 
 /**
@@ -416,7 +438,7 @@ export function taskListNote(tasks = [], { tasksFile = null } = {}) {
   }
   if (fixed.length) {
     lines.push('Already started or finished, so these can NOT be changed or removed:');
-    for (const t of fixed.slice(-15)) lines.push(`- Task ${t.id}: "${t.title}"${fixesNote(t)} (${TASK_STATUS_WORDS[t.status] ?? t.status})`);
+    for (const t of fixed.slice(-15)) lines.push(`- Task ${t.id}: "${t.title}"${fixesNote(t)} (${TASK_STATUS_WORDS[t.status] ?? t.status}${suggestedStart(t)})`);
   }
   return `${lines.join('\n')})\n`;
 }

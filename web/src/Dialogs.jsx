@@ -7,7 +7,7 @@ import { DepPicker } from './DepPicker.jsx';
 import { ChooseRunDeps } from './RunDeps.jsx';
 import { api } from './api.js';
 import { AttachButton, AttachedFiles, AttachmentList, useAttachments } from './Attachments.jsx';
-import { fellBackWords, taskStartBranch, taskStartNote } from './taskStart.js';
+import { fellBackWords, followUpStart, taskStartBranch, taskStartNote } from './taskStart.js';
 import { canEditTask, canPlanAndBuild, canPutBackToContinue, canSendTask, resetText, suggestedTarget } from './taskActions.js';
 import { Window, useWindow } from './Window.jsx';
 import { MarkdownField } from './MarkdownField.jsx';
@@ -1041,6 +1041,9 @@ function IssueLinks({ numbers, known, disabled, initiallyOpen, onChange }) {
   );
 }
 
+// Where a follow-up Claude suggested starts, on hover (see Tasks.baseFor).
+const FOLLOW_UP_TITLE = 'It starts on top of the earlier task\'s work: from its branch, from the main line once that branch is merged, or, while autopilot gathers work, from the gathering branch once the work is in it. Pick another branch above to start somewhere else.';
+
 export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultBranch, editing: startEditing = false, knownIssues = [], sendTargets = [], onSend = null, onBaseBlock = null, onCancel, onBuild, onPlanBuild = null, onAccept = null, onRemove, onRetry, onEdit, onModel = null, onContinue = null, onContinueLater = null, job = null, account = null, limitedModel = null, heldBy = null, onShowBranch, onOpenChat }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
@@ -1076,7 +1079,9 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
   const [title, setTitle] = useState(task.title ?? '');
   // Its model while editing (as New task has it): saved with the rest; null for the Settings one.
   const [model, setModel] = useState(modelChoice(task.model));
-  const [base, setBase] = useState(task.base);
+  // A follow-up Claude suggested starts from its earlier task's branch once that is done (see followUpStart).
+  const { followUp, startBase } = followUpStart(task, dependsOn);
+  const [base, setBase] = useState(startBase);
   // Built right on its branch (continues it) rather than on a new branch from it.
   const [onBase, setOnBase] = useState(!!task.onBase);
   const [issueText, setIssueText] = useState(issuesText(task));
@@ -1102,7 +1107,7 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
     setPrompt(task.prompt);
     setTitle(task.title ?? '');
     setModel(modelChoice(task.model));
-    setBase(task.base);
+    setBase(startBase);
     setOnBase(!!task.onBase);
     setIssueText(issuesText(task));
     setError(null);
@@ -1114,16 +1119,19 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
   const attachmentsChanged = attach.busy || attachedIds(attach.ready) !== attachedIds(task.attachments);
   const titleChanged = !!title.trim() && title.trim() !== task.title;
   const modelChanged = !sameModel(model, modelChoice(task.model));
-  const unchanged = prompt.trim() === task.prompt && !titleChanged && !modelChanged && base === task.base && !modeChanged && !issuesChanged && !attachmentsChanged;
+  const baseChanged = base !== startBase;
+  const unchanged = prompt.trim() === task.prompt && !titleChanged && !modelChanged && !baseChanged && !modeChanged && !issuesChanged && !attachmentsChanged;
+  // The branch to send with a change: a follow-up's pick always goes along, as it replaces "after its earlier task".
+  const sentBase = baseChanged || (followUp && modeChanged) ? base : undefined;
   const save = run('save', async () => {
-    await onEdit({ prompt, title: titleChanged ? title.trim() : undefined, base: base !== task.base ? base : undefined, onBase: modeChanged ? onBase : undefined, issues: issuesChanged ? issueNumbers : undefined, attachments: attachmentsChanged ? attach.ready : undefined });
+    await onEdit({ prompt, title: titleChanged ? title.trim() : undefined, base: sentBase, onBase: modeChanged ? onBase : undefined, issues: issuesChanged ? issueNumbers : undefined, attachments: attachmentsChanged ? attach.ready : undefined });
     if (modelChanged && onModel) await onModel(model);
     setBusy(null);
     setEditing(false);
   });
   // "Branch [New branch from | Continue] [branch]", for the edit view and Claude's suggestions.
   const where = (
-    <TaskFrom base={base} onBase={onBase} choices={branches.includes(task.base) ? branches : [task.base, ...branches]} defaultBranch={defaultBranch}
+    <TaskFrom base={base} onBase={onBase} choices={branches.includes(startBase) ? branches : [startBase, ...branches]} defaultBranch={defaultBranch}
               blockFor={onBaseBlock} disabled={!!busy} onChange={(next) => { setBase(next.base); setOnBase(next.onBase); }} />
   );
   // Where it would be built, in words (a draft, or a task waiting to be built).
@@ -1202,12 +1210,21 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
       <Modal onCancel={onCancel}>
         <TaskHead ask="Claude suggests this task" task={task} />
         <p className="muted small">
-          Claude noticed this{task.suggestedBy?.branch ? <> while working on <b>{task.suggestedBy.branch}</b></> : ' while working on another task'}.
+          {task.suggestedBy?.followUp
+            ? <>Claude suggests this as a follow-up to its work{task.suggestedBy.branch ? <> on <b>{task.suggestedBy.branch}</b></> : ''}.</>
+            : <>Claude noticed this{task.suggestedBy?.branch ? <> while working on <b>{task.suggestedBy.branch}</b></> : ' while working on another task'}.</>}{' '}
           It is not built, not even by autopilot, until you add it to the list.
         </p>
         <blockquote className="task-prompt"><Markdown text={task.prompt} /></blockquote>
         <AttachedFiles attachments={task.attachments} />
         {where}
+        {followUp && !baseChanged && !onBase && (
+          <p className="muted small task-start-note" title={FOLLOW_UP_TITLE}>
+            {startBase !== task.base
+              ? <>New branch from <b>{startBase}</b> (builds on task #{dependsOn.id})</>
+              : <>Builds on task #{dependsOn.id} “{dependsOn.title}” once it is finished</>}
+          </p>
+        )}
         {error && <div className="error">{error}</div>}
         <div className="actions">
           <button className="danger" onClick={run('remove', onRemove)} disabled={!!busy} title="Take Claude's suggestion off the list">
@@ -1219,7 +1236,7 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
             <button className="primary" disabled={!!busy} autoFocus title="Put it with the waiting tasks, so it can be built (also by autopilot), where picked above"
                     onClick={run('accept', async () => {
                       // The branch or way of building picked above goes with it.
-                      if (base !== task.base || modeChanged) await onEdit({ base: base !== task.base ? base : undefined, onBase: modeChanged ? onBase : undefined });
+                      if (baseChanged || modeChanged) await onEdit({ base: sentBase, onBase: modeChanged ? onBase : undefined });
                       await onAccept();
                     })}>
               {busy === 'accept' ? 'Adding…' : 'Add to the list'}

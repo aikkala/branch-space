@@ -266,7 +266,7 @@ export function planPrompt({ tasks, held = [], others = [], defaultBranch, branc
     '',
     `Tasks (id: title, then the full description; "starts from" is the branch it is made from${onBase ? ', "continues branch" the existing branch it is built right on' : ''}):`,
     tasks
-      .map((t) => `\n[${t.id}] ${t.title}\n${t.onBase ? `continues branch: ${t.base} (built right on it, no new branch)` : `starts from: ${t.base}`}${chosen(t) ? '\n(model chosen by the person)' : ''}\n${String(t.prompt).slice(0, 1500)}${t.attachments?.length ? `\n(with attached files: ${t.attachments.map((a) => a.name).join(', ')})` : ''}`)
+      .map((t) => `\n[${t.id}] ${t.title}\n${t.onBase ? `continues branch: ${t.base} (built right on it, no new branch)` : t.buildsOn ? `starts from: ${t.buildsOn} (a follow-up to that earlier task's work; it keeps that, so give it no "after")` : `starts from: ${t.base}`}${chosen(t) ? '\n(model chosen by the person)' : ''}\n${String(t.prompt).slice(0, 1500)}${t.attachments?.length ? `\n(with attached files: ${t.attachments.map((a) => a.name).join(', ')})` : ''}`)
       .join('\n'),
     '',
     'Branches that already exist:',
@@ -585,6 +585,16 @@ export function removesBranchOnSkip(task, job) {
 }
 
 /**
+ * Whether `task` is a follow-up Claude suggested (see Tasks.addSuggestions) whose earlier task has started or finished
+ * already: planning can only order waiting tasks, so it keeps that dependsOn instead of clearing it.
+ */
+export function keepsEarlier(task, tasks) {
+  if (!task?.suggestedBy?.followUp || !task.dependsOn) return false;
+  const dep = tasks.find((t) => t.id === task.dependsOn);
+  return !!dep && dep.status !== 'waiting' && dep.status !== 'suggested' && dep.status !== 'draft';
+}
+
+/**
  * Can this task be sent to another open project (added there by mistake)? Only while Claude hasn't started on it (a
  * waiting task not carrying on from earlier work), or after Claude skipped it (it changed nothing). The page has a
  * copy (canSendTask in web/src/taskActions.js).
@@ -815,6 +825,7 @@ export class Tasks extends EventEmitter {
     if (task.status === 'building') throw new Error('Claude is working on this task. Wait for it to finish first.');
     this.dropMergeProposal(task);
     this.tasks = this.tasks.filter((t) => t !== task);
+    this.keepFollowUps([task]);
     for (const t of this.tasks) if (t.dependsOn === task.id) t.dependsOn = null;
     if (Array.isArray(this.autopilot.only)) this.autopilot.only = this.autopilot.only.filter((i) => i !== task.id);
     this.changed();
@@ -837,15 +848,19 @@ export class Tasks extends EventEmitter {
    * in jobs.js), put on the list as suggestions starting from `base`: they wait for the person to accept them
    * (acceptSuggestion) or remove them, and are never built or planned before that. `key` (the job's id) makes this
    * safe to call again for the same job; a suggestion with the title of a task already on the list is left out.
-   * `from`: the branch Claude was working on. Returns the tasks added.
+   * `from`: the branch Claude was working on; `task`: the id of the task that job built, if any. Returns the tasks added.
    * A suggestion's `model` ({ model, effort }) is kept as Claude's suggestion exactly like one from the chat's task
    * block (by: 'chat', see suggestedModel), so planning revises it once it is ruled out (see ruledOutSuggestion).
+   * A `followUp` suggestion needs that job's own work: it depends on `task` (dependsOn, keeping `base`, so baseFor
+   * starts it from that task's branch, the gathering branch or the main line as the work moves on), or, with no task
+   * behind the job, starts as a new branch from `from`. `suggestedBy.followUp` marks it either way.
    */
-  addSuggestions({ key, from, base, suggestions = [] }) {
+  addSuggestions({ key, from, base, task: taskId = null, suggestions = [] }) {
     if (!base || !Array.isArray(suggestions) || !suggestions.length) return [];
     this.suggestedKeys ??= [];
     if (key != null && this.suggestedKeys.includes(String(key))) return [];
     const same = (x) => String(x ?? '').trim().toLowerCase();
+    const earlier = taskId != null ? this.tasks.find((t) => t.id === String(taskId)) : null;
     const added = [];
     for (const s of suggestions) {
       const prompt = String(s?.prompt ?? '').trim();
@@ -853,16 +868,19 @@ export class Tasks extends EventEmitter {
       const title = String(s.title ?? '').trim().slice(0, 120) || titleFor(prompt);
       if (this.tasks.some((t) => same(t.title) === same(title))) continue;
       const model = this.suggestedModel(s.model);
+      // Builds on the job's own work: after its task (see baseFor), or from its branch when no task is behind it.
+      const after = s.followUp && earlier ? earlier.id : null;
+      const start = s.followUp && !after && from ? String(from) : String(base);
       const task = {
         id: String(this.nextId++),
         title,
         prompt,
-        base: String(base),
+        base: start,
         issue: null,
         deps: null,
         focus: null,
-        suggestedBy: { branch: from ? String(from) : null, at: Date.now() },
-        dependsOn: null,
+        suggestedBy: { branch: from ? String(from) : null, at: Date.now(), ...(s.followUp && (after || from) ? { followUp: true } : {}) },
+        dependsOn: after,
         why: null,
         status: 'suggested',
         branch: null,
@@ -923,8 +941,25 @@ export class Tasks extends EventEmitter {
   /** Drop every finished task from the list (their branches stay). */
   clearFinished() {
     const before = this.tasks.length;
+    const gone = this.tasks.filter((t) => t.status === 'done');
     this.tasks = this.tasks.filter((t) => t.status !== 'done');
+    this.keepFollowUps(gone);
     if (this.tasks.length !== before) this.changed();
+  }
+
+  /**
+   * Finished tasks `gone` were taken off the list: a follow-up Claude suggested to one of them that hasn't started yet
+   * starts from that task's branch from now on (as a new branch from it; baseFor still moves it to the main line once
+   * that branch is merged), instead of losing the work it builds on. Other tasks' links to them are left to the caller.
+   */
+  keepFollowUps(gone) {
+    for (const dep of gone) {
+      if (dep.status !== 'done' || !dep.branch) continue;
+      for (const t of this.tasks) {
+        if (t.dependsOn !== dep.id || !t.suggestedBy?.followUp || !['suggested', 'waiting', 'draft'].includes(t.status) || t.resumeFrom) continue;
+        Object.assign(t, { base: dep.branch, dependsOn: null });
+      }
+    }
   }
 
   /** Forget the plan's summary (or why planning failed). The tasks keep the order Claude gave them. */
@@ -998,6 +1033,11 @@ export class Tasks extends EventEmitter {
         Object.assign(task, { prompt, title: titleFor(prompt) });
         changed = true;
       }
+    }
+    // A follow-up Claude suggested starts on top of its earlier task's work until the person picks where it starts.
+    if (task.dependsOn && task.suggestedBy?.followUp && ((base != null && String(base)) || typeof onBase === 'boolean')) {
+      task.dependsOn = null;
+      changed = true;
     }
     if (base != null && String(base) && String(base) !== task.base) {
       task.base = String(base);
@@ -2193,7 +2233,13 @@ export class Tasks extends EventEmitter {
     Object.assign(this.plan, { status: 'thinking', activity: 'Starting Claude…', error: null, startedAt: Date.now(), plannedIds: ids, picked: scope ? ids.length : null });
     this.changed();
 
-    const prompt = planPrompt({ ...context, planModels, tasks: waiting, held, others, maxParallel: this.autopilot.maxParallel, modelStats: this.modelStats() });
+    // A follow-up to a task already started or finished starts on top of that work (see keepsEarlier), whatever the plan says.
+    const told = waiting.map((t) => {
+      if (!keepsEarlier(t, this.tasks)) return t;
+      const dep = this.tasks.find((d) => d.id === t.dependsOn);
+      return { ...t, buildsOn: dep.branch ? `the branch of task "${dep.title}" (${dep.branch})` : `task "${dep.title}"` };
+    });
+    const prompt = planPrompt({ ...context, planModels, tasks: told, held, others, maxParallel: this.autopilot.maxParallel, modelStats: this.modelStats() });
     const args = ['-p', '--output-format', 'stream-json', '--verbose', '--allowedTools', READ_TOOLS, '--disallowedTools', BLOCKED_TOOLS];
     let child;
     try {
@@ -2276,7 +2322,9 @@ export class Tasks extends EventEmitter {
       const task = this.tasks.find((t) => t.id === step.id);
       if (!task || !still.has(task.id)) continue;
       task.why = step.why || null;
-      task.dependsOn = step.after && this.tasks.some((t) => t.id === step.after) ? step.after : null;
+      // A follow-up Claude suggested builds on a task already started or finished, which the plan can't name: it keeps it.
+      const keeps = keepsEarlier(task, this.tasks);
+      if (!keeps) task.dependsOn = step.after && this.tasks.some((t) => t.id === step.after) ? step.after : null;
       // The files it will probably change, so autopilot never runs it next to a task changing the same ones.
       if (step.touches?.length) task.touches = step.touches;
       else delete task.touches;
