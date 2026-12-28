@@ -1,0 +1,18 @@
+done:
+  - When Plan and build is available (planBuild), the task window's primary button is "✦ Plan and build" and is focused
+  - The menu then holds "Build now with <Settings model>" with hover text saying it skips Claude picking a model
+  - In every other case the buttons are as before
+  - The longer menu label fits on phones
+claims:
+  - claim: The task window swaps its primary and menu buttons when Claude would pick the task's model
+    done: [1, 2, 3]
+    files: [web/src/Dialogs.jsx, .branch-space/code/web/src/Dialogs.jsx.yaml]
+    evidence:
+      - { kind: command, what: Lint passes, command: npm run lint }
+      - { kind: command, what: Whole test suite (the plain-button case is unchanged), command: npm test, result: 2913 pass, 0 fail }
+      - { kind: picture, what: Task window with the menu open at 360px, file: tour/task-open-menu-360x740.png }
+  - claim: The phone tour accepts the build menu's model name wrapping to two lines
+    done: [4]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: command, what: Phone tour for the task window screens, command: "npm run phone-tour -- --out /tmp/tour --only task-open,task-open-menu --phone-only", expect: Phone tour passed }

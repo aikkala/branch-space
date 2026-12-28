@@ -28,7 +28,7 @@ symbols:
       - Gather finished work on autopilot's branch
       - Say once when autopilot stopped by itself and why (all done, stuck behind an unfinished task, the usage limit, or an error), for notifications
     notes: Saved in the project's data folder, so the list and autopilot's state survive a restart.
-    fingerprint: "8986a0d9"
+    fingerprint: "f3032de5"
   Tasks.removeKeeping:
     description: >
       Removes a task still waiting (or a draft) for a chat card's approval and returns a plain-data copy of what Undo needs: the task itself, its place in the list, the tasks that built on it, its place in autopilot's picked list and any suggestion to combine it. When the task is being sent to another project, a skipped task can be taken off too.
@@ -42,11 +42,15 @@ symbols:
     fingerprint: 8d04a62e
   Tasks.addSuggestions:
     description: >
-      Puts the tasks Claude suggested while working on another task on the list as suggestions, starting from the main line: nobody builds or plans them, not even autopilot, until the person accepts them. Each job's suggestions come only once (also after a restart), and one with the title of a task already on the list is left out.
-    fingerprint: 03e202a1
+      Puts the tasks Claude suggested while working on another task on the list as suggestions, starting from the main line: nobody builds or plans them, not even autopilot, until the person accepts them. Each job's suggestions come only once (also after a restart), and one with the title of a task already on the list is left out. A model Claude named for a suggestion is kept as its pick (see suggestedModel).
+    fingerprint: 1343a74f
+  Tasks.suggestedModel:
+    description: >
+      The model and reasoning level Claude named for a task it suggested while working, kept exactly like a chat task block's (Claude's suggestion, so the task window shows it as Claude's pick and planning revises it once it is unticked or used up). Only while Settings lets Claude choose a model for each task; a model it may not use right now is dropped.
+    fingerprint: e2553b78
   Tasks.acceptSuggestion:
     description: >
-      The person accepted a task Claude suggested: it joins the waiting tasks at the end of the queue, to be built like any other. While autopilot runs, an accepted Claude suggestion (not a draft) stays out of that run until the person switches it on.
+      The person accepted a task Claude suggested: it joins the waiting tasks at the end of the queue, to be built like any other, keeping any model Claude suggested for it. While autopilot runs, an accepted Claude suggestion (not a draft) stays out of that run until the person switches it on.
     fingerprint: 7f245e7f
   Tasks.edit:
     description: >

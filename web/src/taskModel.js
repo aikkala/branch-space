@@ -123,7 +123,11 @@ function baseModelTag(task, options) {
   const text = describeModel(run, options);
   const by = task?.model?.by;
   if (by === 'person' && (task.model.model || task.model.effort)) return { text, title: 'You chose this model for the task', own: 'person' };
-  if (by === 'chat') return { text, title: `Suggested in the chat${task.model.why ? `: ${task.model.why}` : ''}`, own: 'chat' };
+  // (A task Claude suggested while building another one keeps its model the same way, see Tasks.suggestedModel.)
+  if (by === 'chat') {
+    const where = task.suggestedBy ? `Claude suggested this while working on ${task.suggestedBy.branch ?? 'another task'}` : 'Suggested in the chat';
+    return { text, title: `${where}${task.model.why ? `: ${task.model.why}` : ''}`, own: 'chat' };
+  }
   if (by === 'plan') return { text, title: `Claude suggested this${task.model.asked ? '' : ' when planning'}${task.model.why ? `: ${task.model.why}` : ''}`, own: 'plan' };
   return { text, title: 'As in Settings → Claude models → Building branches', own: null };
 }

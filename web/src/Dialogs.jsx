@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ContinueWithModel, ModelPick, useModelOptions } from './ModelPick.jsx';
 import { useModelOutcomes } from './ModelOutcomes.jsx';
 import { issuesText, parseIssueNumbers, taskIssues } from './taskIssues.js';
-import { modelChoice, sameModel, taskModelTag } from './taskModel.js';
+import { describeModel, effective, modelChoice, sameModel, taskModelTag } from './taskModel.js';
 import { DepPicker } from './DepPicker.jsx';
 import { ChooseRunDeps } from './RunDeps.jsx';
 import { api } from './api.js';
@@ -1398,11 +1398,21 @@ export function TaskDialog({ task, dependsOn, hasBranch, branches = [], defaultB
                               onPickModel={onContinue ? () => setPickingModel(true) : null} canLater={!!onContinueLater} />
         ) : (
           <>
-            <SplitButton primary disabled={!!busy} menuLabel="Other ways to build"
-                         label={busy === 'build' ? 'Starting…' : held ? 'Carry on now' : 'Build it now'}
-                         title={held ? 'Autopilot carries on now instead of waiting (if the limit hasn\'t reset yet, it pauses again)' : 'Build it right now with the model shown above, without Claude picking a model first'}
-                         onClick={run('build', onBuild)}
-                         items={planBuild ? [{ key: 'plan', label: busy === 'plan' ? 'Claude is picking a model…' : '✦ Plan and build', title: PLAN_BUILD_TITLE, onClick: run('plan', onPlanBuild) }] : []} />
+            {planBuild ? (
+              // Nothing of its own to go on: Claude picks the model first (as autopilot would); the direct build, with
+              // the Settings model, is in the menu.
+              <SplitButton primary autoFocus disabled={!!busy} menuLabel="Other ways to build"
+                           label={busy === 'plan' ? 'Claude is picking a model…' : '✦ Plan and build'}
+                           title={PLAN_BUILD_TITLE}
+                           onClick={run('plan', onPlanBuild)}
+                           items={[{ key: 'build', label: busy === 'build' ? 'Starting…' : `Build now with ${describeModel(effective(null, modelOptions), modelOptions)}`,
+                                     title: 'Build it right now with the Settings model, without Claude picking a model for it first', onClick: run('build', onBuild) }]} />
+            ) : (
+              <SplitButton primary disabled={!!busy} menuLabel="Other ways to build"
+                           label={busy === 'build' ? 'Starting…' : held ? 'Carry on now' : 'Build it now'}
+                           title={held ? 'Autopilot carries on now instead of waiting (if the limit hasn\'t reset yet, it pauses again)' : 'Build it right now with the model shown above, without Claude picking a model first'}
+                           onClick={run('build', onBuild)} items={[]} />
+            )}
           </>
         )}
         </span>

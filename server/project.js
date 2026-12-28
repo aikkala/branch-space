@@ -336,6 +336,8 @@ export async function openProject(repoArg, opts = {}) {
   // the task model chip and the branch panel, and, while both its switches are on, told to the planner.
   const outcomes = new ModelOutcomes(repo, dataDir, { prOf: (branch) => prs.get(branch) });
   const tasks = new Tasks(repo, dataDir, { planModels: () => withUsedUp(readPlanModels(), limits()), modelStats: () => outcomes.plannerLines() });
+  // A task's Claude may name the model for the tasks it suggests, as the chat may (see suggestionRules in jobs.js).
+  jobs.taskModels = () => ({ planModels: tasks.planModels(), buildDefault: readModelChoices().build });
   // Tasks Claude was building when the app stopped didn't finish: say so once (Settings → Notifications).
   const taskTitle = (branch) => tasks.tasks.find((t) => t.branch === branch)?.title ?? titleFor(originalTask(jobs.jobs.get(branch) ?? {}) ?? branch);
   // (The time overview names its longest tasks: by the title the task had when it finished, see Jobs.recordTime.)
