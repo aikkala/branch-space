@@ -266,7 +266,7 @@ export function planPrompt({ tasks, held = [], others = [], defaultBranch, branc
     '',
     `Tasks (id: title, then the full description; "starts from" is the branch it is made from${onBase ? ', "continues branch" the existing branch it is built right on' : ''}):`,
     tasks
-      .map((t) => `\n[${t.id}] ${t.title}\n${t.onBase ? `continues branch: ${t.base} (built right on it, no new branch)` : t.buildsOn ? `starts from: ${t.buildsOn} (a follow-up to that earlier task's work; it keeps that, so give it no "after")` : `starts from: ${t.base}`}${chosen(t) ? '\n(model chosen by the person)' : ''}\n${String(t.prompt).slice(0, 1500)}${t.attachments?.length ? `\n(with attached files: ${t.attachments.map((a) => a.name).join(', ')})` : ''}`)
+      .map((t) => `\n[${t.id}] ${t.title}\n${t.onBase ? `continues branch: ${t.base} (built right on it, no new branch)` : t.buildsOn ? `starts from: ${t.buildsOn} (it builds on that earlier task's work, already started or finished; it keeps that, so give it no "after")` : `starts from: ${t.base}`}${chosen(t) ? '\n(model chosen by the person)' : ''}\n${String(t.prompt).slice(0, 1500)}${t.attachments?.length ? `\n(with attached files: ${t.attachments.map((a) => a.name).join(', ')})` : ''}`)
       .join('\n'),
     '',
     'Branches that already exist:',
@@ -585,11 +585,12 @@ export function removesBranchOnSkip(task, job) {
 }
 
 /**
- * Whether `task` is a follow-up Claude suggested (see Tasks.addSuggestions) whose earlier task has started or finished
- * already: planning can only order waiting tasks, so it keeps that dependsOn instead of clearing it.
+ * Whether `task` depends on a task that has started or finished already (an earlier plan's "after", or a follow-up
+ * Claude suggested, see Tasks.addSuggestions): planning can only order waiting tasks, so it keeps that dependsOn
+ * instead of clearing it.
  */
 export function keepsEarlier(task, tasks) {
-  if (!task?.suggestedBy?.followUp || !task.dependsOn) return false;
+  if (!task?.dependsOn) return false;
   const dep = tasks.find((t) => t.id === task.dependsOn);
   return !!dep && dep.status !== 'waiting' && dep.status !== 'suggested' && dep.status !== 'draft';
 }
@@ -2233,7 +2234,7 @@ export class Tasks extends EventEmitter {
     Object.assign(this.plan, { status: 'thinking', activity: 'Starting Claude…', error: null, startedAt: Date.now(), plannedIds: ids, picked: scope ? ids.length : null });
     this.changed();
 
-    // A follow-up to a task already started or finished starts on top of that work (see keepsEarlier), whatever the plan says.
+    // A task after one already started or finished starts on top of that work (see keepsEarlier), whatever the plan says.
     const told = waiting.map((t) => {
       if (!keepsEarlier(t, this.tasks)) return t;
       const dep = this.tasks.find((d) => d.id === t.dependsOn);
@@ -2322,7 +2323,8 @@ export class Tasks extends EventEmitter {
       const task = this.tasks.find((t) => t.id === step.id);
       if (!task || !still.has(task.id)) continue;
       task.why = step.why || null;
-      // A follow-up Claude suggested builds on a task already started or finished, which the plan can't name: it keeps it.
+      // A task after one already started or finished (an earlier plan's "after", or a follow-up Claude suggested) keeps
+      // it: the plan can only name waiting tasks.
       const keeps = keepsEarlier(task, this.tasks);
       if (!keeps) task.dependsOn = step.after && this.tasks.some((t) => t.id === step.after) ? step.after : null;
       // The files it will probably change, so autopilot never runs it next to a task changing the same ones.

@@ -265,7 +265,7 @@ test('planning keeps a follow-up on its earlier task, and is told where it start
     list.applyPlan({ summary: 'ok', order: [{ id: other.id, why: 'first', after: null }, { id: follow.id, why: 'then', after: other.id }] });
     assert.equal(follow.dependsOn, earlier.id, 'and never trades it for another task');
     const prompt = planPrompt({ tasks: [{ ...follow, buildsOn: 'the branch of task "Add the x feature" (feature/x)' }], defaultBranch: 'main' });
-    assert.match(prompt, /starts from: the branch of task "Add the x feature" \(feature\/x\) \(a follow-up/);
+    assert.match(prompt, /starts from: the branch of task "Add the x feature" \(feature\/x\) \(it builds on that earlier task's work/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

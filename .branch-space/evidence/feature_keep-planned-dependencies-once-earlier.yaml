@@ -1,0 +1,21 @@
+done:
+  - Replanning after task A has started or finished keeps task B's planned "after A", so B still starts from A's work instead of main
+  - A plan never moves such a B onto another task; dependencies on tasks still waiting stay the plan's to change
+  - Planning is told that B builds on A's work, as it already was for suggested follow-ups
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: keepsEarlier now keeps any task's dependency on a started or finished task (not only suggested follow-ups), so applyPlan no longer clears it and startPlan tells Claude where the task starts
+    done: [1, 2, 3]
+    files: [server/tasks.js, server/tasks.test.js, server/suggestedFollowUp.test.js]
+    evidence:
+      - kind: test
+        what: Replanning keeps "after A" once A is building or done, drops a link to a waiting task
+        test: server/tasks.test.js
+        result: fails on the old code ("B still builds on A, which has started"), passes now
+      - { kind: test, what: Follow-up planning still kept, with the new prompt wording, test: server/suggestedFollowUp.test.js }
+      - { kind: command, what: Full test suite, command: "npm test", result: "2974 tests, 2968 pass, 0 fail, 6 skipped" }
+  - claim: Code Space descriptions of keepsEarlier and Tasks.applyPlan describe the wider rule
+    done: [1]
+    files: [.branch-space/code/server/tasks.js.yaml, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: No stale descriptions for tasks.js, command: "node bin/branch-space.js map status", result: "nothing listed for server/tasks.js" }
