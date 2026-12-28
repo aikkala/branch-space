@@ -162,9 +162,10 @@ export function otherBranchNow(path, branch, name, depStatus = {}) {
  * linked projects ([{ path }]), for each one's colour (`colour`: the N of the --c-dep-N variables, as its chips in the
  * picture have; see depColour). `depStatus`: the page's, so a branch since merged into that project's main line or
  * removed gets a short `note` ("in bike-fit's main now", "branch removed"; see otherBranchNow). `title`: the hover
- * text, in full. [] when it ran with none.
+ * text, in full. `bare`: the label without "used" (under a "Ran with" heading, which says it already); `will`: the run
+ * hasn't started, so the hover text says what it will run with. [] when it ran with none.
  */
-export function usedTags(deps, links = [], { depStatus = {} } = {}) {
+export function usedTags(deps, links = [], { depStatus = {}, bare = false, will = false } = {}) {
   const list = (deps ?? []).filter((d) => d?.path);
   const others = list.map((d) => d.path);
   return list.map((d) => {
@@ -176,9 +177,9 @@ export function usedTags(deps, links = [], { depStatus = {} } = {}) {
       path: d.path,
       name,
       branch,
-      label: `used ${name}${which ? ` · ${which}` : ''}`,
+      label: `${bare ? '' : 'used '}${name}${which ? ` · ${which}` : ''}`,
       note: now?.note ?? null,
-      title: `This ran with ${name}: ${depWhat({ ...d, name })}.${now ? ` ${now.title}` : ''}`,
+      title: `This ${will ? 'will run' : 'ran'} with ${name}: ${depWhat({ ...d, name })}.${now ? ` ${now.title}` : ''}`,
       colour: depColour(d.path, links ?? [], others),
     };
   });

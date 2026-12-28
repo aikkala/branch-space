@@ -1,0 +1,5 @@
+description: "A started or queued run's whole environment, said once in one small card at the top of the run, the same in the Console and on a chat's command card."
+symbols:
+  RanWith:
+    description: "\"Ran with\" (\"Will run with\" while it waits, built from the project's setup now and its own variables): one summary line with what it ran in (\"+ this branch’s own packages\" for an overlay), its own variables in amber (the first few, then \"+N more\", each saying what project value it replaces) and a coloured tag for each other project it used. Under it a fold, open or closed as the person left it last (open at first when another project has a warning), lists every variable, the project's and its own merged with replaced values struck through, then each other project with ecosystem, branch, commit and warnings; no fold when it would add nothing, and nothing at all when there is nothing to say."
+    fingerprint: 2ab8a371

@@ -1,14 +1,14 @@
 // Run with: npm test
 // The chat and the Console side by side on a computer, made clearer: the send keys' hint always in sight under every box
 // where a message to Claude is typed, the chat's intro in one line (only "About this chat" once a message is sent), one
-// "Run again" whose menu says how each way differs, no slot suggestion above another job's output, and the details a
-// job's run got from the project folded under the output ("Run details"; its own variables and what it ran in are with
-// its command, the computer's load in the Console's status line, see consoleStatusLine.test.js).
+// "Run again" whose menu says how each way differs, no slot suggestion above another job's output, and a run's whole
+// environment said once, in its "Ran with" block above the output (see ranWithBlock.test.js; the computer's load is in
+// the Console's status line, see consoleStatusLine.test.js).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { chatIntroLine } from '../web/src/chatIntro.js';
-import { rememberTechOpen, runDetailsTitle, runDetailsWords, techOpenAtFirst } from '../web/src/techDetails.js';
+import { rememberTechOpen, techOpenAtFirst } from '../web/src/techDetails.js';
 
 const read = (name) => readFileSync(new URL(`../web/src/${name}`, import.meta.url), 'utf8');
 const chat = read('ChatPanel.jsx');
@@ -81,36 +81,16 @@ test('the suggestion to move a waiting job to a free slot is never a line above 
   assert.match(console_, /\{queued && <SlotOffers jobs=\{jobs\} slots=\{slots\} tabs=\{tabs\} only=\{run\.id\} onError=\{setError\} \/>\}/);
 });
 
-test('a run\'s own variables and what it ran in are with its command; the rest is folded under its output', () => {
+test('a run\'s whole environment is in one "Ran with" block above its output, and nowhere else in the tab', () => {
   const view = console_.slice(console_.indexOf('function TabView'), console_.indexOf('function RanIn'));
   const head = view.slice(view.indexOf('className="console-run-head"'), view.indexOf('<JobOutput'));
-  assert.match(head, /\{queued \? <WillEnvLine own=\{rowsFrom\(run\.jobVars\)\} \/> : <EnvLine ran=\{run\.ranWith\} \/>\}/);
-  assert.match(head, /<RanIn run=\{run\} queued=\{queued\} \/>/);
-  for (const gone of ['<RanWithLine', '<WillRunWith', '<RunDepsLine']) assert.ok(!head.includes(gone), `${gone} not above the output`);
-  assert.ok(view.indexOf('<RunDetails run={run} queued={queued} />') > view.indexOf('<JobOutput'), 'under the output');
-  const fold = console_.slice(console_.indexOf('function RunDetails'), console_.indexOf('const TabContents'));
-  assert.match(fold, /<span className="console-tech-name">\{queued \? 'What it will run with' : 'What it ran with'\}<\/span>/);
-  assert.match(fold, /<summary title=\{runDetailsTitle\(\{ overridden, will: queued \}\)\}>/);
-  assert.match(fold, /runDetailsWords\(\{ vars, own, overridden, deps, will: queued \}\)/);
-  for (const part of ['<ProjectVarList', '<RunDepsLine']) assert.ok(fold.includes(part), part);
-  for (const gone of ['<EnvLine', '<RunsIn', '<Resources']) assert.ok(!fold.includes(gone), `${gone} not in the fold`);
-  assert.match(fold, /if \(!vars && !deps\) return null;/, 'no fold when there is nothing in it');
+  assert.match(head, /\{queued \? <RanWith will own=\{rowsFrom\(run\.jobVars\)\} deps=\{run\.deps\} \/> : <RanWith ran=\{run\.ranWith\} deps=\{run\.deps\} \/>\}/);
+  for (const gone of ['<RanIn', '<EnvLine', '<WillEnvLine', '<UsedTags', '<RanWithLine', '<WillRunWith', '<RunDepsLine']) assert.ok(!view.includes(gone), `${gone} not in the run's tab`);
+  assert.doesNotMatch(console_, /RunDetails|console-tech/, 'no fold under the output any more');
   // The memory line and "Python environment" never sit above the jobs in the window, nor in any job's tab.
   const above = window_.slice(window_.indexOf('{!small && (\n        <>'), window_.indexOf('{slotsOpen && ('));
   assert.doesNotMatch(above, /<Resources /);
   assert.doesNotMatch(console_, /<Resources |<RunsIn|TechDetails/);
-});
-
-test('the fold\'s heading says what is inside', () => {
-  assert.equal(runDetailsWords(), '');
-  assert.equal(runDetailsWords({ vars: 1 }), '1 variable');
-  assert.equal(runDetailsWords({ vars: 3, deps: 1 }), '3 variables · 1 other project it used');
-  assert.equal(runDetailsWords({ vars: 3, own: 2, overridden: 1, deps: 1 }), '3 variables, 2 set by this job (1 replacing the project’s) · 1 other project it used');
-  assert.equal(runDetailsWords({ vars: 1, own: 1 }), '1 variable, 1 set by this job', 'only its own');
-  assert.equal(runDetailsWords({ deps: 2, will: true }), '2 other projects it will use');
-  // Its hover text: what it holds, and what a struck-through value means once there is one.
-  assert.equal(runDetailsTitle(), 'Every environment variable this job ran with, its own and the project\'s, and the other projects it used.');
-  assert.match(runDetailsTitle({ overridden: 1, will: true }), /will run with, .* will use\. Where the job sets a variable the project has too, the project's value is struck through and the job's follows it\.$/);
 });
 
 test('the fold stays open or folded as the person left it', () => {

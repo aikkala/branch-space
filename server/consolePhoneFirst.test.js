@@ -159,11 +159,9 @@ test('a job\'s own variables show once: on its Variables line, not again in "Ran
   assert.equal(withoutOwn(null), null);
   // Wherever the Variables line shows, the line under it leaves those out.
   assert.match(runVars, /const ran = apart \? withoutOwn\(all\) : all;/);
-  // (In the Console the run's own are with its command, and "What it ran with" lists all of them, the project's
-  // with them, see the next test.)
-  assert.match(console_, /const ran = queued \? \(setup \? previewRanWith\(setup\.env, setup\.vars, rowsFrom\(run\.jobVars\)\) : null\) : run\.ranWith;/);
-  assert.equal((chatRun.match(/<RanWithLine ran=\{job\?\.ranWith \?\? m\.ranWith\} apart \/>/g) ?? []).length, 2);
-  assert.match(chatRun, /<WillRunWith own=\{rowsFrom\(m\.jobVars \?\? job\?\.jobVars\)\} apart \/>/);
+  // (A started or queued run, in the Console and on a chat's card, says its whole environment once, in its "Ran with"
+  // block, see ranWithBlock.test.js.)
+  assert.doesNotMatch(chatRun, /<RanWithLine|<WillRunWith|<EnvLine|<UsedTags/);
   // (While a card waits, its CardVars says the variables once, with the project's own counted apart under them.)
   assert.match(runVars, /<RanWithLine ran=\{ran\} will apart \/>/);
 });
@@ -188,11 +186,7 @@ test('"What it ran with" lists the job\'s own variables with the project\'s, the
   // A queued job's preview says the same, from the project's settings now.
   const preview = previewRanWith(null, { vars: [{ name: 'WANDB_MODE', value: 'online', secret: false }] }, [{ name: 'WANDB_MODE', value: 'offline' }]);
   assert.deepEqual(ranWithList(preview), [over].map((v) => ({ ...v, note: 'for this one only' })));
-  // The fold counts all of them, its own too, so it shows even when the job only has its own.
-  const fold = console_.slice(console_.indexOf('function RunDetails'), console_.indexOf('const TabContents'));
-  assert.match(fold, /const vars = all\.length;/);
-  assert.match(fold, /const own = all\.filter\(\(v\) => v\.from === 'job'\)\.length;/);
-  assert.match(fold, /if \(!vars && !deps\) return null;/);
+  // The "Ran with" block's fold lists all of them, the project's and the run's own merged (see ranWithBlock.test.js).
   // Drawn: the project's value struck through, an arrow, then the value used; "(empty)" for an empty one.
   assert.match(runVars, /className="ran-with-was"/);
   assert.match(runVars, /v\.replaces\?\.value != null/);
