@@ -1,0 +1,11 @@
+done:
+  - Update state, the update refusal, Settings update status and top-bar note read "trying"/"customised" live from the folder's branch
+  - A stale trying entry in the record is ignored and cleared once the folder left trying-a-branch
+  - Test covers switching the folder from trying-a-branch to main
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The server decides trying/customised from the folder's current branch, not the startup value, and clears a leftover trying record
+    done: [1, 2, 3]
+    files: [server/index.js, server/myversion.js, server/myversion.test.js, .branch-space/]
+    evidence:
+      - { kind: test, what: liveInstalled follows the folder after leaving trying-a-branch, test: server/myversion.test.js }

@@ -12,7 +12,7 @@ symbols:
     fingerprint: 09b7f1ea
   updateState:
     description: What a project's page shows about updating the app, including whether it updates to releases only and what a waiting restart still waits for (Claude's work, and the jobs running in the Console), or nothing when this copy can't update itself.
-    fingerprint: c2227eba
+    fingerprint: 973820a4
   runAppFromPr:
     description: After a PR is made with "try this branch until the PR is accepted", asks the app to restart on that branch until the PR is accepted.
     fingerprint: 5004d32f

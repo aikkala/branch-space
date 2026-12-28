@@ -11,6 +11,8 @@ import {
   MY_BRANCH,
   TRY_BRANCH,
   applyRestart,
+  liveInstalled,
+  readRecord,
   myVersionState,
   runsCustomised,
   runsMyVersion,
@@ -628,6 +630,36 @@ test('releases only: a clash with the newest release is remembered until a newer
     await s.publish('other.txt', 'more\n');
     await fetchUpdates(s.app, { branch: 'main', remote: 'origin' }, { tags: true });
     assert.equal(s.state({ releasesOnly: true }).clash, true);
+  } finally {
+    s.cleanup();
+  }
+});
+
+test('when the folder leaves the tried branch while the app runs, trying is no longer reported or refused', async () => {
+  const s = await setup();
+  try {
+    await commit(s.custom, 'feature.txt', 'my feature\n');
+    await git(['checkout', '-q', '-b', 'try-me'], { cwd: s.custom });
+    await commit(s.custom, 'feature.txt', 'tried\n');
+    assert.equal(tryBranch(s.app, { customPath: s.custom, branch: 'try-me', ...s.opts }).switched, true);
+    // What the server remembers from its start: it was trying.
+    const atStart = await installedSource(s.app, { stateDir: s.stateDir });
+    assert.equal(atStart.trying, true);
+    assert.equal(liveInstalled(s.app, atStart, s.stateDir).trying, true);
+    assert.ok(readRecord(s.stateDir).trying);
+
+    // Someone moves the folder off trying-a-branch (the record still says trying).
+    await git(['checkout', '-q', 'main'], { cwd: s.app });
+    const live = liveInstalled(s.app, atStart, s.stateDir);
+    assert.equal(live.trying, undefined);
+    assert.equal(live.customised, undefined);
+    assert.equal(live.branch, 'main');
+    assert.equal(s.state().trying, null);
+    assert.equal(readRecord(s.stateDir).trying, null, 'the leftover trying entry is cleared');
+    // The update isn't refused because of trying.
+    const r = updateMyVersion(s.app, { ...s.opts, releasesOnly: false });
+    assert.notEqual(r.note?.includes('trying a branch right now'), true);
+    assert.equal(liveInstalled(s.app, null, s.stateDir), null);
   } finally {
     s.cleanup();
   }

@@ -34,7 +34,7 @@ import { launcherRouter } from './launcher.js';
 import { readRecent, rememberProject, STATE_DIR } from './projects.js';
 import { isTestCopy, keepPrivate, TEST_COPY_NOTE } from './home.js';
 import { currentCustomisation } from './customise.js';
-import { BACK_SCRIPT, TRYING_UPDATE_NOTE, myVersionState, switchBlocker } from './myversion.js';
+import { BACK_SCRIPT, TRYING_UPDATE_NOTE, liveInstalled, myVersionState, switchBlocker } from './myversion.js';
 import { fetchPr, prRef } from './review.js';
 import { git } from './git.js';
 import { Suggestions } from './contribute.js';
@@ -297,9 +297,9 @@ async function updateState(project) {
   return check && {
     branch: followBranch,
     from: installed ? 'github' : 'local',
-    customised: !!installed?.customised,
+    customised: !!liveInstalled(appDir, installed, STATE_DIR)?.customised,
     // Trying a branch of the customisation (installed copy): "Update app" waits until the person goes back.
-    trying: !!installed?.trying,
+    trying: !!liveInstalled(appDir, installed, STATE_DIR)?.trying,
     canSwitch: !!branchFile && project === home,
     // The installed copy can update to every change or to releases only (Settings → App updates).
     canChooseReleases: !!installed,
@@ -549,7 +549,7 @@ async function customisationState(project) {
   const custom = currentCustomisation();
   const isCustomisation = !!custom && !!project && project.path === custom.path;
   const all = suggestions.viewAll();
-  if (!isCustomisation && !all.length && !(custom && installed?.trying)) return null;
+  if (!isCustomisation && !all.length && !(custom && liveInstalled(appDir, installed, STATE_DIR)?.trying)) return null;
   const officialRef = installed?.remote && followBranch ? `refs/remotes/${installed.remote}/${followBranch}` : null;
   const list = await Promise.all(all.map(async (r) => ({
     ...r,
@@ -820,7 +820,7 @@ app.use('/api/launcher', launcherRouter({
     }
     close(project);
   },
-  runsCustomised: () => !!installed?.customised,
+  runsCustomised: () => !!liveInstalled(appDir, installed, STATE_DIR)?.customised,
   testCopy: testCopy ? { home: STATE_DIR } : null,
 }));
 
@@ -921,7 +921,7 @@ app.post('/api/update', wrap(async (_req, res) => {
   if (!updater) {
     throw new Error('This copy of the app was not started in a way that lets it update itself (start it with the branch-space command, or npm run self-host)');
   }
-  if (installed?.trying) throw new Error(TRYING_UPDATE_NOTE);
+  if (liveInstalled(appDir, installed, STATE_DIR)?.trying) throw new Error(TRYING_UPDATE_NOTE);
   await fetchLatest();
   await refreshTried();
   const check = await checkUpdate();
@@ -994,7 +994,7 @@ app.post('/api/update/my-version', wrap(async (req, res) => {
 app.post('/api/update/official', wrap(async (_req, res) => {
   refuseInTestCopy();
   if (!updater || !installed) throw new Error('This copy of the app cannot switch versions.');
-  if (!installed.customised) throw new Error('The app is already running the official version.');
+  if (!liveInstalled(appDir, installed, STATE_DIR)?.customised) throw new Error('The app is already running the official version.');
   if (!switchesVersions) {
     throw new Error(`Close Branch Space (Ctrl-C where it runs, or branch-space --stop) and run "branch-space --official" in a terminal instead.`);
   }
