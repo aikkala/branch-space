@@ -877,7 +877,7 @@ export function prLinePath(from, to, shape = 'curve') {
   for (let x = from.x, step = sampleStep(bendX - from.x); x < bendX; x += step) points.push({ x, y: from.y });
   const w = to.x - bendX;
   const h = to.y - from.y;
-  const steps = Math.max(1, Math.ceil(Math.max(Math.abs(w), Math.abs(h)) / 4));
+  const steps = Math.max(1, Math.ceil(Math.max(Math.abs(w), Math.abs(h)) / sampleStep(Math.max(Math.abs(w), Math.abs(h)), 4)));
   for (let i = 0; i <= steps; i++) {
     const t = i / steps;
     if (shape === 'trace' || shape === 'pipe') {
@@ -895,8 +895,8 @@ export function prLinePath(from, to, shape = 'curve') {
   return { d, points, bendX };
 }
 
-/** How far apart the points along a straight stretch of a PR line are (px): every 5 px, but at most about 40 in all. */
-const sampleStep = (length) => Math.max(5, Math.abs(length) / 40);
+/** How far apart the points along a stretch of a PR line are (px): every `min` px (5 on a straight, 4 in the bend), but at most about 40 in all. */
+const sampleStep = (length, min = 5) => Math.max(min, Math.abs(length) / 40);
 
 /**
  * Does an open PR clash with the branch it asks to go into? Any one of these is enough:

@@ -1,0 +1,47 @@
+done:
+  - A started Console run shows one "Ran with" block above its output; a queued one shows "Will run with", built from the project's setup now plus its own jobVars
+  - The block's summary line shows the Python environment (with "+ this branch's own packages" for overlays), the run's own variables in amber ("instead of the project's …"; the first 3, then "+N more") and the coloured repo chips
+  - Under it, a fold lists every variable (project and run's own merged, overridden values struck through) and each other repo with ecosystem, branch, commit and warnings; it remembers open/closed like the old fold, and is left out when it would add nothing
+  - The "What it ran with" fold under the output (RunDetails), the RanIn label on the commit line, the amber Variables line and the separate repo chips are gone, so nothing is listed twice
+  - The chat's command card (and the "run later" card) uses the same shared block and drops its own duplicates; the draft / "Run again" editor and the waiting card's own editor are untouched
+  - Descriptions in .branch-space/ updated; tests updated and added; the Console and chat card screens checked at phone sizes
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: A new shared RanWith component shows a run's whole environment once, as a small card with a summary line and a fold under it
+    done: [2, 3]
+    files: [web/src/RanWith.jsx, web/src/techDetails.js, web/src/runDeps.js, web/src/RunDeps.jsx, web/src/RunVars.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: "Summary words, fold rules, '+N more', bare repo tags and rendered markup of the block (folded, open, warning, many variables, no fold, empty, queued)", test: server/ranWithBlock.test.js }
+      - { kind: command, what: The block's tests pass, command: "node --test server/ranWithBlock.test.js", expect: "fail 0" }
+      - { kind: picture, what: "Console run on a phone: 'Ran with' with two own variables (one replacing the project's 'online') and '+ 1 project variable'", file: console-ran-with-folded.png }
+      - { kind: picture, what: "The same block opened: all three variables merged, the project's 'online' struck through", file: console-ran-with-open.png }
+  - claim: The Console shows the block above the output for started, queued and terminal runs, and no longer has the RanIn label on the commit line, the Variables line, the separate chips or the RunDetails fold under the output
+    done: [1, 4]
+    files: [web/src/Console.jsx]
+    evidence:
+      - { kind: test, what: Source checks that the run head uses RanWith and the old parts are gone; the draft keeps its own setup, test: [server/ranWithBlock.test.js, server/clearerChatConsole.test.js, server/consoleStatusLine.test.js, server/runDraft.test.js, server/consolePhoneFirst.test.js] }
+      - { kind: picture, what: "A queued job: 'Will run with SEED=3' under its branch line", file: console-will-run-with-queued.png }
+      - { kind: picture, what: "Desktop, chat beside the Console: the block opened above the output", file: desktop-ran-with-open.png }
+  - claim: The chat's command card and "run later" card use the same block once approved, queued or run, and drop the duplicate Variables line, "Ran with N variables" line, repo chips and repo lines
+    done: [5]
+    files: [web/src/ChatRun.jsx]
+    evidence:
+      - { kind: test, what: "Rendered chat cards: queued shows 'Will run with', finished shows 'Ran with', each variable and repo once; the waiting card keeps CardVars and the repo pickers", test: [server/ranWithBlock.test.js, server/chatRunEnv.test.js] }
+      - { kind: picture, what: "Finished chat command on a phone: 'Ran with NODE_ENV=test' under the command, same look as the Console", file: chat-card-ran-with.png }
+  - claim: The phone tour's sample data and screens now exercise the block (a queued job and the chat command each get one variable; the details screens open the new fold)
+    done: [6]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: command, what: "Phone tour of the touched screens passes (run 2026-12-28; reports in outputs/feature_show-run-s-whole-environment/tour1, tour2, tour3)", command: "npm run phone-tour -- --out /tmp/ran-with-tour --only console-waiting,chat-command-done,console-run-details,console-job-environment --phone-only", expect: "Phone tour passed" }
+      - { kind: text, what: Tour findings, text: "Only the usual '…' on the top bar's task summary and '+ New task' (not touched here); no failing checks." }
+  - claim: Code Space descriptions describe the new block and drop RunDetails
+    done: [6]
+    files: [.branch-space/code/web/src/RanWith.jsx.yaml, .branch-space/code/web/src/techDetails.js.yaml, .branch-space/code/web/src/Console.jsx.yaml, .branch-space/code/web/src/ChatRun.jsx.yaml, .branch-space/code/web/src/RunDeps.jsx.yaml, .branch-space/code/web/src/runDeps.js.yaml, .branch-space/code/web/src/RunVars.jsx.yaml, .branch-space/system.yaml, .branch-space/evidence/feature_show-run-s-whole-environment.yaml]
+    evidence:
+      - { kind: command, what: No description of the changed files is out of date, command: "node bin/branch-space.js map status | grep -E 'RanWith|techDetails|ChatRun|Console.jsx|UsedTags|usedTags|ProjectVarList'; test $? -eq 1" }
+  - claim: The whole test suite, lint and build pass
+    done: [6]
+    files: [server/tourWording.test.js, server/chatRunEnv.test.js, server/clearerChatConsole.test.js, server/consolePhoneFirst.test.js, server/consoleStatusLine.test.js, server/runDraft.test.js, server/ranWithBlock.test.js]
+    evidence:
+      - { kind: command, what: Full test suite, command: "npm test", expect: "fail 0" }
+      - { kind: command, what: Lint, command: "npm run lint" }

@@ -1,0 +1,11 @@
+done:
+  - The cause is found (layout slower on main, or limit too tight)
+  - The fork-PR layout test passes comfortably and npm test is green
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: PR lines' bend was sampled every 4 px with no cap, so 200 stacked fork PRs made badge placement ~540 ms (was ~25 ms); it is now capped at about 40 samples like the straight stretch, ~15 ms.
+    done: [1, 2]
+    files: [web/src/layout.js]
+    evidence:
+      - { kind: test, what: Fork PR layout test, test: server/forkPrs.test.js }
+      - { kind: text, what: Timing, text: "placePrBadges for the test's 200 fork PRs: 540 ms before, 12-20 ms after; full npm test 2909 pass, 0 fail" }

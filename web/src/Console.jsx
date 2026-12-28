@@ -18,12 +18,12 @@ import { MadeTab } from './MadeCard.jsx';
 import { lastRun, madeRuns, runWords } from './made.js';
 import { hasMadeFiles } from './otherFiles.js';
 import { RemoveAllTabsDialog, RemoveRunDialog, RemoveTabDialog } from './RemoveTab.jsx';
-import { ChooseRunDeps, RunDepsLine, UsedTags } from './RunDeps.jsx';
+import { ChooseRunDeps } from './RunDeps.jsx';
 import { rerunDepsWords } from './runDeps.js';
-import { EnvLine, JobVars, ProjectVarList, useRunSetup, WillEnvLine } from './RunVars.jsx';
+import { JobVars, useRunSetup, WillEnvLine } from './RunVars.jsx';
+import { RanWith } from './RanWith.jsx';
 import { ownEnvWords, previewRanWith, rowsBody, rowsFrom } from './runVars.js';
 import { ConsoleStatus } from './ConsoleStatus.jsx';
-import { rememberTechOpen, runDetailsTitle, runDetailsWords, techOpenAtFirst } from './techDetails.js';
 import {
   activate, activeHalf, clampShare, drawnLayout, halfTab, isSplit, loadSplit, marks, MIN_HALF, saveSplit, setShare, settle, setView, showTab,
   shownHalves, split, unsplit,
@@ -334,8 +334,9 @@ export function Console({ tabs = [], order = null, jobs: commands = [], made = [
  * One tab: a top bar with how the run on show stands and its buttons (Stop while it runs; Run again, Run again on…,
  * Edit and run again and Close once nothing runs; Expand, which lets the output fill the Console, or its own half of it), its runs as a history
  * (run 1, run 2, …, the latest on show unless the person picked another), and for the run on show its command, the
- * commit it ran on, who started it (for one from a chat, a link back to that chat's message, see RunWho), what it ran
- * in (see RanIn) and the variables set for it only (the amber "Variables" line, as on a chat's card), its live
+ * commit it ran on, who started it (for one from a chat, a link back to that chat's message, see RunWho), its whole
+ * environment once (the "Ran with" block, as on a chat's card: what it ran in, its own variables, the other projects
+ * it used, and the rest folded under them, see RanWith.jsx), its live
  * output (as a log or its live terminal screen, see ViewSwitch), the answer box when it waits for one (see JobInput)
  * and what it made. `half`: it is in one half of a split Console. `ask`: a run the person asked to see (from a commit's
  * list in the picture): it is put on show, and `onAsked(null)` says so.
@@ -581,11 +582,9 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
             {queued ? <>Will run on <b>{run.branch}</b></> : <>On <b>{versionWords(run, branches, { quiet: true }) || 'an unknown commit'}</b></>}
             {branchRemoved(run, branches) && <> <span className="console-branch-gone" title={BRANCH_REMOVED_TITLE}>({BRANCH_REMOVED})</span></>}
             {' · '}<RunWho run={run} chats={chats} archive={archive} onShowChat={onShowChat} />
-            <RanIn run={run} queued={queued} />
           </span>
-          {/* "Variables: CUDA_VISIBLE_DEVICES= …": those set for this run only, as on a chat's card, never folded away. */}
-          {queued ? <WillEnvLine own={rowsFrom(run.jobVars)} /> : <EnvLine ran={run.ranWith} />}
-          {!queued && <UsedTags deps={run.deps} />}
+          {/* Its whole environment, once: what it ran in, its own variables and the other projects it used, with the rest folded under them. */}
+          {queued ? <RanWith will own={rowsFrom(run.jobVars)} deps={run.deps} /> : <RanWith ran={run.ranWith} deps={run.deps} />}
           <TypeNote type={run.type} when={queued ? 'will' : run.status === 'running' ? 'now' : 'was'} />
           {codeWarning(run) && <span className="msg-run-warning small">{codeWarning(run)}</span>}
           {run.depWarning && <span className="msg-run-warning small">{run.depWarning}</span>}
@@ -612,16 +611,14 @@ function TabView({ tab, half = false, jobs, branches, defaultBranch, onPage, cha
           {!expanded && run.status !== 'running' && hasMadeFiles(run) && <MadeFiles jobId={run.id} pictures={run.pictures} others={run.otherFiles} more={run.otherFilesMore} stopped={run.madeFilesStopped} outside={run.outsidePictures} outsideMore={run.outsideMore} madeIn={run.madeIn} onPage={onPage} />}
         </div>
       )}
-      {/* (The variables it got from the project and the other projects it used: folded away under the output.) */}
-      {!expanded && !onDraft && <RunDetails run={run} queued={queued} />}
     </section>
   );
 }
 
 /**
- * What the run on show (`run`; `queued`: it hasn't started, so what it will run in, from the project's setup now) ran
- * in, such as conda environment “fit”, as a small label at the end of its commit line; nothing when the project has
- * none set.
+ * What a run will run in, such as conda environment “fit”, from the project's setup now (`queued`), or what `run` ran
+ * in, as a small label beside the branch in the next run's draft and the New job form (a started or queued run says it
+ * in its "Ran with" block instead, see RanWith.jsx); nothing when the project has none set.
  */
 export function RanIn({ run, queued = false }) {
   const setup = useRunSetup();
@@ -630,45 +627,6 @@ export function RanIn({ run, queued = false }) {
   const env = !queued && run.ranWith?.overlay ? `${base} + this branch’s own packages` : base;
   return (
     <span className="console-ran-in" title={`${queued ? 'It will run' : 'It ran'} in the project's Python environment: ${env}`}>{env}</span>
-  );
-}
-
-/**
- * "What it ran with", folded away under a job's or terminal's output (open or folded as the person left it last, in this
- * browser): every variable the run on show got (`run`; `queued`: it hasn't started, so those it will get, from the
- * project's setup now, with its own), its own and the project's together in one list, and which branch of each other
- * project it used. A variable the job set in place of the project's value shows the project's value struck through and
- * then the job's. (The run's own are also on their own amber line above the output, so they are not missed.) Nothing
- * when there is neither.
- */
-function RunDetails({ run, queued = false }) {
-  const setup = useRunSetup();
-  const [open, setOpen] = useState(techOpenAtFirst);
-  const ran = queued ? (setup ? previewRanWith(setup.env, setup.vars, rowsFrom(run.jobVars)) : null) : run.ranWith;
-  const all = ran?.vars ?? [];
-  const vars = all.length;
-  const own = all.filter((v) => v.from === 'job').length;
-  const overridden = all.filter((v) => v.from === 'job' && v.replaced).length;
-  const deps = run.deps?.length ?? 0;
-  if (!vars && !deps) return null;
-  return (
-    <details className="console-tech small" open={open}
-             onToggle={(e) => {
-               const now = e.currentTarget.open;
-               setOpen(now);
-               rememberTechOpen(now);
-             }}>
-      <summary title={runDetailsTitle({ overridden, will: queued })}>
-        <span className="console-tech-name">{queued ? 'What it will run with' : 'What it ran with'}</span>
-        <span className="console-tech-what"> · {runDetailsWords({ vars, own, overridden, deps, will: queued })}</span>
-      </summary>
-      {open && (
-        <div className="console-tech-body">
-          {vars > 0 && <ProjectVarList ran={ran} />}
-          <RunDepsLine deps={run.deps} ran={!queued} />
-        </div>
-      )}
-    </details>
   );
 }
 
@@ -820,8 +778,8 @@ function TerminalTab({ tab, run, half = false, branches, onPage, onMakeJob }) {
           <span className="console-version small" title={versionTitle(run, branches)}>
             Your own shell ({run.terminal}), in the folder of <b>{versionWords(run, branches, { quiet: true }) || run.branch}</b>
             {branchRemoved(run, branches) && <> <span className="console-branch-gone" title={BRANCH_REMOVED_TITLE}>({BRANCH_REMOVED})</span></>}
-            <RanIn run={run} />
           </span>
+          <RanWith ran={run.ranWith} deps={run.deps} label={running ? 'Runs with' : null} />
         </div>
       )}
       <div className={`job-card console-job${running ? ' live' : ''}${view === 'terminal' && canTerminal(run) ? ' terminal' : ''}`}>
@@ -831,8 +789,6 @@ function TerminalTab({ tab, run, half = false, branches, onPage, onMakeJob }) {
         {running && <JobInput job={run} quiet={view === 'terminal'} />}
         {!expanded && !running && hasMadeFiles(run) && <MadeFiles jobId={run.id} pictures={run.pictures} others={run.otherFiles} more={run.otherFilesMore} stopped={run.madeFilesStopped} outside={run.outsidePictures} outsideMore={run.outsideMore} madeIn={run.madeIn} onPage={onPage} />}
       </div>
-      {/* (The variables it got from the project: folded under the terminal, as for a job.) */}
-      {!expanded && <RunDetails run={run} />}
     </section>
   );
 }

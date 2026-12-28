@@ -9,8 +9,9 @@ import { addWords, busySlotLine, newSlotNumber, newSlotShort, newSlotWords, paus
 import { MoveSlot, QueuePausedNotice, SlotChoice, useQueuePaused } from './Slots.jsx';
 import { UnsavedChanges } from './UnsavedChanges.jsx';
 import { RepairedNote } from './RepairedNote.jsx';
-import { RunDepsLine, UsedTags } from './RunDeps.jsx';
-import { CardVars, EnvLine, RanWithLine, WillEnvLine, WillRunWith } from './RunVars.jsx';
+import { RunDepsLine } from './RunDeps.jsx';
+import { CardVars } from './RunVars.jsx';
+import { RanWith } from './RanWith.jsx';
 import { namedRows, rowsBody, rowsFrom } from './runVars.js';
 import { unsavedOf } from './unsavedChanges.js';
 import { JobInput, JobOutput } from './JobCard.jsx';
@@ -178,18 +179,16 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
     <div className={`msg run ${card.tone}`} data-msg={m.id}>
       <span className="msg-run-label">{numbered(card.label, n)}</span>
       <RepairedNote m={m} />
-      {/* "used bike-fit · feature/x": the other projects it ran with, once it started. */}
-      {!!m.jobId && !['asking', 'approved', 'queued'].includes(m.status) && <UsedTags deps={job?.deps ?? m.deps} />}
       {/* What will run (Claude's line about it and the command): pinned to the top of the chat while the person scrolls
           down the card's slots to pick one, so it stays in view (see .msg-run-what.pinned). */}
       <div className={`msg-run-what${asking && !editing && asJob && several ? ' pinned' : ''}`}>
         <CommandText m={m} editable={asking} editing={editing} setEditing={setEditing} onSave={(command) => onRun?.('edit', { id: m.id, command })} />
       </div>
-      {/* "Variables: CUDA_VISIBLE_DEVICES= …": its own variables (Claude's, or the person's), apart from the command, said
-          once (while it waits, with "Change", and the project's own only counted under it). */}
+      {/* While it waits for the person: its own variables (Claude's, or theirs) with "Change", the project's own counted
+          under them. Once approved or run: its whole environment once, in the "Ran with" block, as in the Console. */}
       {asking ? <CardVars rows={ownVars} onChange={setOwnVars} disabled={!!busy} what={asJob ? 'job' : 'command'} />
-        : ['asking', 'approved', 'queued'].includes(m.status) ? <WillEnvLine own={rowsFrom(m.jobVars ?? job?.jobVars)} />
-        : m.jobId ? <EnvLine ran={job?.ranWith ?? m.ranWith} /> : null}
+        : ['asking', 'approved', 'queued'].includes(m.status) ? <RanWith will own={rowsFrom(m.jobVars ?? job?.jobVars)} deps={m.deps ?? job?.deps} />
+        : m.jobId ? <RanWith ran={job?.ranWith ?? m.ranWith} deps={job?.deps ?? m.deps} /> : null}
       <TypeNote type={m.consoleType} when={typeWhen(m)} />
       {m.jobName && <span className="msg-run-where small">Named <em>{m.jobName}</em></span>}
       {runOn && (
@@ -217,16 +216,13 @@ export function RunMessage({ m, n = null, job = null, jobs = [], branch, default
       )}
       {switched && <span className="muted small">{switched}</span>}
       {codeNote && <span className={`msg-run-warning small${m.status === 'asking' || m.status === 'approved' ? '' : ' after'}`}>{codeNote}</span>}
-      {/* Which branch of each other project installed in the environment it runs against: changeable before it runs. */}
-      {/* (Only while it waits to run, or once it ran: one skipped or that failed to start ran with nothing.) */}
-      {!m.checking && (['asking', 'approved', 'queued'].includes(m.status) || !!m.jobId) && (
-        <RunDepsLine deps={m.deps ?? job?.deps} ran={!['asking', 'approved', 'queued'].includes(m.status)} branch={on} disabled={!!busy}
-                     onChoose={asking ? (path, use, remember) => onRun?.('deps', { id: m.id, path, use, remember }) : null} />
+      {/* Which branch of each other project installed in the environment it runs against: changeable while it waits for
+          the person (afterwards it is in the "Ran with" block's fold). */}
+      {asking && (
+        <RunDepsLine deps={m.deps ?? job?.deps} branch={on} disabled={!!busy}
+                     onChoose={(path, use, remember) => onRun?.('deps', { id: m.id, path, use, remember })} />
       )}
       {(m.depWarning ?? job?.depWarning) && <span className="msg-run-warning small after">{m.depWarning ?? job?.depWarning}</span>}
-      {/* What it runs in and with: before it runs, with variables for this command only; once it ran, what it ran with. */}
-      {(m.status === 'approved' || queued) && <WillRunWith own={rowsFrom(m.jobVars ?? job?.jobVars)} apart />}
-      {!!m.jobId && !['asking', 'approved', 'queued'].includes(m.status) && <RanWithLine ran={job?.ranWith ?? m.ranWith} apart />}
       {m.auto && (
         <span className="muted small">
           Ran without asking, because you chose “Always allow this command” for it.{' '}
@@ -467,9 +463,10 @@ export function LaterMessage({ m, job = null, branch, defaultBranch, onRun, onKe
     <div className={`msg run later ${card.tone}`} data-msg={m.id}>
       <span className="msg-run-label">{card.label}</span>
       <RepairedNote m={m} />
-      {!!m.jobId && <UsedTags deps={job?.deps ?? m.deps} />}
       <CommandText m={m} editable={m.status === 'asking'} editing={editing} setEditing={setEditing} onSave={(command) => onRun?.('later-edit', { id: m.id, command })} />
-      {!!m.jobId && <EnvLine ran={job?.ranWith ?? m.ranWith} />}
+      {/* Its whole environment once: what it will run in and with until it runs, then what it ran with (see RanWith.jsx). */}
+      {!m.jobId && (m.status === 'asking' || m.status === 'waiting') && <RanWith will />}
+      {!!m.jobId && <RanWith ran={job?.ranWith ?? m.ranWith} deps={job?.deps ?? m.deps} />}
       <TypeNote type={m.consoleType} when={typeWhen(m)} />
       {(m.status === 'asking' || m.status === 'waiting') && <span className="msg-run-where small">{runWhere(m, branch, defaultBranch)}</span>}
       {folderWarning(m, branch) && (
@@ -478,10 +475,7 @@ export function LaterMessage({ m, job = null, branch, defaultBranch, onRun, onKe
       {codeWarning(m) && (
         <span className={`msg-run-warning small${m.status === 'asking' || m.status === 'waiting' ? '' : ' after'}`}>{codeWarning(m)}</span>
       )}
-      {!!m.jobId && <RunDepsLine deps={m.deps ?? job?.deps} ran />}
       {(m.depWarning ?? job?.depWarning) && <span className="msg-run-warning small after">{m.depWarning ?? job?.depWarning}</span>}
-      {(m.status === 'asking' || m.status === 'waiting') && <WillRunWith />}
-      {!!m.jobId && <RanWithLine ran={job?.ranWith ?? m.ranWith} apart />}
       {card.state && (
         <span className={`msg-run-state small${running ? ' live' : ''}`}>
           {running && <span className="spinner" />}

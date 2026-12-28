@@ -25,12 +25,13 @@ export const OtherBranches = createContext({});
  * The small coloured tags naming each other project a run used and which branch: "used bike-fit · feature/x", in that
  * project's colour (the same as its chips in the picture), with "· in bike-fit's main now" or "· branch removed" when
  * the page knows that branch has moved on so. `deps`: what the run recorded; `dots`: only a coloured dot for each, with
- * the words on hover (for a Console tab's narrow button). Nothing when it ran with none.
+ * the words on hover (for a Console tab's narrow button); `bare`: without "used" (under a "Ran with" heading); `will`:
+ * the run hasn't started yet. Nothing when it ran with none.
  */
-export function UsedTags({ deps, dots = false }) {
+export function UsedTags({ deps, dots = false, bare = false, will = false }) {
   const links = useContext(LinkedProjects);
   const depStatus = useContext(OtherBranches);
-  const tags = usedTags(deps, links, { depStatus });
+  const tags = usedTags(deps, links, { depStatus, bare, will });
   if (!tags.length) return null;
   return (
     <span className={dots ? 'used-dots' : 'used-tags'}>

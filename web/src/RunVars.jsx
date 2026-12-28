@@ -69,9 +69,9 @@ export function RanWithLine({ ran: all, will = false, apart = false }) {
 
 /**
  * The variables in `ran` (see ranWithList), one to a line: each name, its value (dots for a secret, "(empty)" for none)
- * and where it came from. For the list under RanWithLine, and in the Console's folded "What it ran with" (all of the
- * run's variables, its own with the project's): a variable the run set itself in place of the project's value shows the
- * project's value struck through, an arrow, and the value the run used instead.
+ * and where it came from. For the list under RanWithLine, and in the fold of a run's "Ran with" block (all of the
+ * run's variables, its own with the project's, see RanWith.jsx): a variable the run set itself in place of the
+ * project's value shows the project's value struck through, an arrow, and the value the run used instead.
  */
 export function ProjectVarList({ ran }) {
   const list = ranWithList(ran);

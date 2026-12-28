@@ -1,16 +1,19 @@
 description: >
-  The words and remembered state of the Console's "What it ran with" fold under a job's output.
+  The words and remembered state of a run's "Ran with" block (RanWith.jsx): what its summary line shows and whether its fold holds anything more.
 symbols:
-  runDetailsWords:
+  ranWithParts:
     description: >
-      The short line after "What it ran with" saying what is inside: how many variables the run got, how many of those the job set itself (and how many replace the project's value), and how many other projects it used.
-    fingerprint: 54fc6d18
-  runDetailsTitle:
-    description: The fold's hover text - that it holds every variable the job ran with, its own and the project's, and the other projects it used, and, where the job replaced a project value, that the project's value is struck through with the job's after it.
-    fingerprint: f1a63798
+      From what a run ran with and the other projects it used, what the summary line shows (what it ran in, how many of its own variables and how many left to the fold) and whether a fold is worth drawing, or anything at all.
+    fingerprint: 1a91f097
+  ranWithRestWords:
+    description: The muted end of the summary line for the variables only the fold lists ("+ 4 project variables").
+    fingerprint: fa1bf57c
+  ranWithTitle:
+    description: The summary line's hover text - what it says, and when it opens, what the fold holds and what a struck-through value means.
+    fingerprint: 66d6d1da
   techOpenAtFirst:
-    description: Whether the person left "What it ran with" open last time, remembered in this browser for every job's tab.
+    description: Whether the person left the "Ran with" fold open last time, remembered in this browser for every run.
     fingerprint: 74c0f589
   rememberTechOpen:
-    description: Remembers whether "What it ran with" is open.
+    description: Remembers whether the "Ran with" fold is open.
     fingerprint: 8b9cb5fb
