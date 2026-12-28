@@ -101,6 +101,31 @@ export const runsTriedBranch = (appDir) => currentBranch(appDir) === TRY_BRANCH;
 /** Is the installed copy running anything but the official version (the customised version, or a tried branch)? */
 export const runsCustomised = (appDir) => [MY_BRANCH, TRY_BRANCH].includes(currentBranch(appDir));
 
+/**
+ * What the installed copy is doing now, as `installed` (from installedSource) said at startup but with `customised` and
+ * `trying` taken from the folder's current branch, so they follow it when someone switches it while the app runs
+ * (the same check the top bar's "Back to the official version" uses). A leftover `trying` entry in the record, from
+ * when the folder has left the tried branch, is dropped. Returns null when `installed` is null.
+ */
+export function liveInstalled(appDir, installed, stateDir = STATE_DIR) {
+  if (!installed) return null;
+  const branch = currentBranch(appDir);
+  const trying = branch === TRY_BRANCH;
+  const customised = trying || branch === MY_BRANCH;
+  if (!trying) {
+    const record = readRecord(stateDir);
+    if (record.trying) {
+      try {
+        writeRecord(stateDir, { ...record, trying: null });
+      } catch {
+        // can't tidy it: it is ignored anyway when the folder isn't on the tried branch
+      }
+    }
+  }
+  const { customised: _c, trying: _t, ...rest } = installed;
+  return { ...rest, ...(customised ? { customised } : {}), ...(trying ? { trying } : {}) };
+}
+
 /** Why "Update app" doesn't happen while a branch is being tried. */
 export const TRYING_UPDATE_NOTE =
   'Branch Space is trying a branch right now, so it was not updated. Go back to your version (or the official version) ' +
