@@ -1,0 +1,57 @@
+done:
+  - Builder Claude can mark a suggested task as a follow-up to its own work ("[follow-up]" on its SUGGESTED-TASK line); unmarked suggestions start from the main line as before, and a missing or malformed mark is ignored
+  - A marked suggestion from a task's job depends on that task (dependsOn, base stays the main line); with no task behind the job it starts as a new branch from the job's branch
+  - Where a follow-up starts follows Tasks.baseFor - the earlier task's branch, the main line once merged, the gathering branch under autopilot gathering - and stays so through planning, edits and clearing the earlier task
+  - The suggestion's card says where it starts ("New branch from feature/x (builds on task #N)"), and its Branch row can still switch it to main, another branch or Continue
+  - Builder and chat Claude are told where suggestions start, that the card can change it, and never to advise merging into main just so a suggestion can build on the work
+  - Autopilot behaviour stays the same - an accepted suggestion stays out of the run until switched on, then joins the batch on top of the earlier work; later runs start it from the main line or the still-open gathering branch
+  - Docs and Code Space descriptions describe it
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: SUGGESTED-TASK lines may start with "[follow-up]" (any case, followup / follow up, markdown around it); it gives followUp true, and any other or malformed bracket stays in the title
+    done: [1]
+    files: [server/jobs.js]
+    evidence:
+      - { kind: test, what: Parsing the mark, malformed ones and with a model part, test: server/suggestedFollowUp.test.js }
+  - claim: The builder prompt says suggestions start from the main line, how to mark a follow-up that needs this task's work, that the card can change the start, and never to advise merging for it
+    done: [5]
+    files: [server/jobs.js]
+    evidence:
+      - { kind: test, what: System prompt text, test: server/suggestedFollowUp.test.js }
+  - claim: A follow-up from a task's job gets dependsOn on that task with base main; without a task it gets base = the job's branch (a new branch, not onBase); project.js passes the job's task to addSuggestions
+    done: [2]
+    files: [server/tasks.js, server/project.js]
+    evidence:
+      - { kind: test, what: addSuggestions with and without a task, test: server/suggestedFollowUp.test.js }
+  - claim: Without gathering a follow-up starts from the earlier task's branch, or the main line once merged; with gathering from the gathering branch with gatherInto set; accepted on autopilot it stays out until switched on and then joins the batch; later runs use main or the still-open gathering branch
+    done: [3, 6]
+    files: [server/tasks.js]
+    evidence:
+      - { kind: test, what: baseFor and tick in real git repos, test: server/suggestedFollowUp.test.js }
+      - { kind: command, what: Whole suite still passes, command: "npm test", result: "2973 tests, 2967 pass, 0 fail (the rest skip themselves)" }
+  - claim: Planning keeps a follow-up's link to a started or finished task (it can only name waiting ones) and is told where it starts; picking a branch on the card replaces the link; clearing or removing the earlier task keeps its branch as the start
+    done: [3, 4]
+    files: [server/tasks.js]
+    evidence:
+      - { kind: test, what: applyPlan, edit and clearFinished, test: server/suggestedFollowUp.test.js }
+  - claim: The suggestion card shows "New branch from feature/x (builds on task #N)" with its Branch row starting there; the task list row says which task it builds on; switching the row to main and adding drops the link, adding it unchanged keeps it
+    done: [4]
+    files: [web/src/Dialogs.jsx, web/src/TasksPanel.jsx, web/src/taskStart.js]
+    evidence:
+      - { kind: test, what: followUpStart, test: server/suggestedFollowUp.test.js }
+      - { kind: picture, what: Follow-up suggestion card (desktop), file: follow-up-card.png }
+      - { kind: picture, what: Follow-up suggestion card (phone), file: follow-up-card-phone.png }
+      - { kind: picture, what: A plain suggestion's card, unchanged, file: plain-suggestion-card.png }
+      - { kind: picture, what: Task list with both suggestions, file: task-list-suggestions.png }
+      - { kind: text, what: Live accept in a sealed-off test copy, text: "Switched to main then added - task 2 waiting, base main, dependsOn none. Added unchanged - task 2 waiting, base main, dependsOn 1." }
+  - claim: Chat Claude is told where suggested tasks start, that the Branch row on a card changes it, and never to advise merging first; the task list note says where each suggestion starts
+    done: [5]
+    files: [server/chat.js]
+    evidence:
+      - { kind: test, what: taskHowTo and taskListNote text, test: server/suggestedFollowUp.test.js }
+  - claim: docs/running.md has a section on suggested tasks and follow-ups, and the Code Space descriptions of the changed functions are updated and confirmed
+    done: [7]
+    files: [docs/running.md, .branch-space/code/]
+    evidence:
+      - { kind: file, what: The new docs section, file: docs/running.md }
+      - { kind: command, what: Lint and page build, command: "npm run lint && npx vite build", result: passes }

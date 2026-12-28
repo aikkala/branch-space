@@ -55,6 +55,18 @@ export function taskWhereWords(task) {
   return task?.onBase ? `continues ${task.base}` : `new branch from ${task?.base}`;
 }
 
+/**
+ * Where a follow-up Claude suggested to its own work starts (`task.suggestedBy.followUp`, built after `dependsOn`, the
+ * earlier task; see Tasks.addSuggestions): { followUp, startBase }. Once the earlier task is done, `startBase` is its
+ * branch (the Branch row starts there); before that, and for any other task, the task's own `base`. The server may
+ * still start it from the main line or the gathering branch when that work is in there (see Tasks.baseFor).
+ */
+export function followUpStart(task, dependsOn) {
+  const followUp = !!task?.suggestedBy?.followUp && !!dependsOn && task.dependsOn === dependsOn.id;
+  const startBase = followUp && dependsOn.status === 'done' && dependsOn.branch ? dependsOn.branch : task?.base;
+  return { followUp, startBase };
+}
+
 /** What the task list says when a task meant to continue a branch was built on a new branch instead, or null. */
 export function fellBackWords(task) {
   const f = task?.fellBack;

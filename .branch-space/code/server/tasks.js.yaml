@@ -28,7 +28,7 @@ symbols:
       - Gather finished work on autopilot's branch
       - Say once when autopilot stopped by itself and why (all done, stuck behind an unfinished task, the usage limit, or an error), for notifications
     notes: Saved in the project's data folder, so the list and autopilot's state survive a restart.
-    fingerprint: "f3032de5"
+    fingerprint: "290a44fe"
   Tasks.removeKeeping:
     description: >
       Removes a task still waiting (or a draft) for a chat card's approval and returns a plain-data copy of what Undo needs: the task itself, its place in the list, the tasks that built on it, its place in autopilot's picked list and any suggestion to combine it. When the task is being sent to another project, a skipped task can be taken off too.
@@ -43,19 +43,29 @@ symbols:
   Tasks.addSuggestions:
     description: >
       Puts the tasks Claude suggested while working on another task on the list as suggestions, starting from the main line: nobody builds or plans them, not even autopilot, until the person accepts them. Each job's suggestions come only once (also after a restart), and one with the title of a task already on the list is left out. A model Claude named for a suggestion is kept as its pick (see suggestedModel).
-    fingerprint: 1343a74f
+    notes: >
+      A suggestion Claude marked as a follow-up to its own work depends on the job's task (dependsOn, keeping the main line as its base), so baseFor starts it from that task's branch, the gathering branch or the main line as the work moves on; never a base on the feature branch, which would keep it out of autopilot's batch. Only when no task is behind the job does it start as a new branch from the job's branch. suggestedBy.followUp marks it either way.
+    fingerprint: 111a94d0
   Tasks.suggestedModel:
     description: >
       The model and reasoning level Claude named for a task it suggested while working, kept exactly like a chat task block's (Claude's suggestion, so the task window shows it as Claude's pick and planning revises it once it is unticked or used up). Only while Settings lets Claude choose a model for each task; a model it may not use right now is dropped.
     fingerprint: e2553b78
+  keepsEarlier:
+    description: >
+      Whether a task is a follow-up Claude suggested whose earlier task has started or finished already, so planning keeps that link instead of clearing it.
+    fingerprint: 6143b964
+  Tasks.keepFollowUps:
+    description: >
+      When finished tasks are taken off the list (removed, or "Clear finished"), a follow-up Claude suggested to one of them that hasn't started yet starts from that task's branch from now on, instead of losing the work it builds on.
+    fingerprint: 1d62a983
   Tasks.acceptSuggestion:
     description: >
       The person accepted a task Claude suggested: it joins the waiting tasks at the end of the queue, to be built like any other, keeping any model Claude suggested for it. While autopilot runs, an accepted Claude suggestion (not a draft) stays out of that run until the person switches it on.
     fingerprint: 7f245e7f
   Tasks.edit:
     description: >
-      Changes a waiting (or Claude-suggested) task's description, title, the branch it starts from whether it is built right on that branch, or its attached files (also when Claude was asked to in the chat), but not once Claude has started on it (a task waiting to carry on after a usage limit); the changed task is planned in again before autopilot starts it, and any suggestion to combine it with other tasks is dropped, as is the plan's list of the files it changes (so it runs alone until planned again). A new title alone changes nothing else. The GitHub issues the task is linked to stay as they are unless the change names new ones (none unlinks them); changing only those doesn't plan it in again either.
-    fingerprint: "941314b1"
+      Changes a waiting (or Claude-suggested) task's description, title, the branch it starts from whether it is built right on that branch, or its attached files (also when Claude was asked to in the chat), but not once Claude has started on it (a task waiting to carry on after a usage limit); the changed task is planned in again before autopilot starts it, and any suggestion to combine it with other tasks is dropped, as is the plan's list of the files it changes (so it runs alone until planned again). A new title alone changes nothing else. The GitHub issues the task is linked to stay as they are unless the change names new ones (none unlinks them); changing only those doesn't plan it in again either. Picking where a follow-up Claude suggested starts (any branch, or the way it is built) replaces its link to the earlier task.
+    fingerprint: "67b813b5"
   Tasks.hasWorkForAutopilot:
     description: >
       Whether autopilot, switched on now for every task, would have a task it can start.
@@ -78,12 +88,12 @@ symbols:
     fingerprint: 50721d5c
   planPrompt:
     description: >
-      The request Claude gets when it plans the tasks, saying which tasks continue an existing branch (built right on it) and that two on the same branch must run one after the other; it asks for the files (or folders) each task will probably change, so autopilot can keep overlapping tasks apart, and for a model and reasoning level for each task only when Settings lets Claude choose them, naming only the models it may use. Tasks stopped by the usage limit are only mentioned as already in progress and going first, never given to Claude to order; when autopilot plans only picked tasks, the other waiting tasks are listed by title as not part of this run, so Claude can mention overlap but never orders, combines or picks models for them.
-    fingerprint: "97fcc812"
+      The request Claude gets when it plans the tasks, saying which tasks continue an existing branch (built right on it) and that two on the same branch must run one after the other; it asks for the files (or folders) each task will probably change, so autopilot can keep overlapping tasks apart, and for a model and reasoning level for each task only when Settings lets Claude choose them, naming only the models it may use. Tasks stopped by the usage limit are only mentioned as already in progress and going first, never given to Claude to order; when autopilot plans only picked tasks, the other waiting tasks are listed by title as not part of this run, so Claude can mention overlap but never orders, combines or picks models for them. A follow-up Claude suggested to a task already started or finished is shown as starting from that task's branch, with no "after" to give.
+    fingerprint: "3e347c96"
   Tasks.applyPlan:
     description: >
-      Puts the plan into the list (suggestions to combine tasks only for tasks from the same branch, built the same way) - the order, the reasons, which tasks build on others, the files each will probably change and Claude's model suggestions (replacing an earlier one from planning or the chat) - never over a model the person picked, never with a model Claude may not use, and changing no model while suggesting is switched off (earlier suggestions then stay). For a plan of autopilot's picked tasks, any other task Claude names is ignored (its place, model and suggestions to combine it), and earlier suggestions among the other tasks stay.
-    fingerprint: 4a4036a2
+      Puts the plan into the list (suggestions to combine tasks only for tasks from the same branch, built the same way) - the order, the reasons, which tasks build on others, the files each will probably change and Claude's model suggestions (replacing an earlier one from planning or the chat) - never over a model the person picked, never with a model Claude may not use, and changing no model while suggesting is switched off (earlier suggestions then stay). For a plan of autopilot's picked tasks, any other task Claude names is ignored (its place, model and suggestions to combine it), and earlier suggestions among the other tasks stay. A follow-up Claude suggested keeps its link to an earlier task that has started or finished (see keepsEarlier), which the plan can't name.
+    fingerprint: "5e913895"
   Tasks.needsPlan:
     description: >
       Whether autopilot should have Claude plan before starting more tasks - when tasks arrived since the last plan, or a task is still on a model Claude suggested that is now unticked in Settings. With picked tasks only those (and what they build on) count, and a single one still needs Claude to pick its model when Settings lets it and the task has none of its own yet. Tasks stopped by the usage limit don't count.
@@ -91,7 +101,7 @@ symbols:
   Tasks.startPlan:
     description: >
       Has Claude plan the waiting tasks, reading only. With autopilot on picked tasks only those (and what they build on) are planned and go into the plan's list of covered tasks, the rest only named to Claude; a single picked task only gets its model picked (the quick suggestModel run), or nothing at all when Settings doesn't let Claude choose or it has its own. By hand, with exactly one waiting task, it only has Claude pick that task's model, which needs Claude choosing models switched on and a task without a model of its own. A task on a suggested model that is now unticked first goes back to Settings, so it never keeps that model even if the plan fails. Tasks stopped by the usage limit are left out of the plan. Asked again while a plan is being started (autopilot and "Plan tasks" at the same moment), it waits for that one instead of running Claude twice.
-    fingerprint: de4a65c8
+    fingerprint: 67b516a4
   Tasks.tick:
     description: >
       Autopilot's step, safe to call often: carries on tasks stopped by the usage limit, has Claude plan new tasks, starts as many waiting tasks as allowed (never one started by hand or switched off for autopilot meanwhile, and a task started by hand is never marked as failed to start), waits while Claude's sign-in is out, a question is open or a branch a task continues is busy, and switches autopilot off once nothing is left, with a note that says which tasks of the run didn't finish or couldn't be added to its gathering branch.

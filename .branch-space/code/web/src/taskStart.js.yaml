@@ -16,6 +16,10 @@ symbols:
   onBaseBlockIn:
     description: The same check from the page's state (comparison with the main line, branches merged elsewhere, running jobs and tasks being built).
     fingerprint: ddd81be5
+  followUpStart:
+    description: >
+      Where a follow-up Claude suggested to its own work starts on its card: the earlier task's branch once that task is done, else the task's own branch. The server may still start it from the main line or the gathering branch when that work is in there.
+    fingerprint: 29f8c6a2
   taskWhereWords:
     description: Where a task is built in a few words, "continues X" or "new branch from X", for the task list, its details and the chat's card.
     fingerprint: 5b1a2a87

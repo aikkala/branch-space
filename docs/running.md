@@ -107,6 +107,28 @@ offers **Continue this task** (now, outside autopilot), **Put back to continue**
 branch when autopilot gets to it), **Put back in the list** (start over on a new branch) and **Remove task**. A task
 that continued an existing branch has no **Put back to continue**: putting it back in the list already runs it there.
 
+### Tasks Claude suggests while building
+
+Claude building a task may suggest up to three other tasks in its final message (`SUGGESTED-TASK: <title> |
+<description>`). They wait on the task list as suggestions, not built or planned, not even by autopilot, until you add
+them to the list. Accepting one while autopilot runs keeps it out of that run until you switch it on on its card.
+
+A suggestion starts from the main line. One that needs the work Claude just did is marked as a follow-up
+(`SUGGESTED-TASK: [follow-up] <title> | …`): it is linked to that task (like a task planned to come after another),
+and its card says "New branch from `feature/x` (builds on task #N)". Where it really starts is decided when it is
+built:
+
+- without gathering, from the earlier task's branch, or from the main line once that branch has been merged;
+- while autopilot gathers work, from the gathering branch once the earlier task's work is in it, and it goes into the
+  same batch. In a later run, it starts from the main line if the first batch was merged, or from the still-open
+  gathering branch if not.
+
+When the suggestion came from work with no task behind it (for example a job started from a branch's chat), it
+starts as a new branch from that work's branch instead. The **Branch** row on the card can always change where a
+suggestion starts (back to the main line, another branch, or **Continue**); that replaces the follow-up link. Taking
+the earlier task off the list (**Clear finished**, or removing it) keeps its branch as the follow-up's start. There
+is no need to merge a branch into the main line first just so a suggestion can build on it.
+
 ## Claude's sign-in
 
 A Claude sign-in has a fixed end (about a month) that using it doesn't move, and only you can renew it, in a browser.

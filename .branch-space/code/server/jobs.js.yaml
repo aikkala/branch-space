@@ -160,11 +160,11 @@ symbols:
   suggestedTasks:
     description: The other tasks Claude suggested in its final message (things it noticed while working, even ones unrelated to its task), each with a short title and what to do, at most three.
     notes: >
-      A line may have an optional middle part with the model and reasoning level to build it with ("title | sonnet, low | description"). It only counts as one when it is one or two short words and at least one is a known model id or reasoning level; otherwise it stays in the description, so two-part lines and descriptions containing " | " read as before. Unknown words are dropped.
-    fingerprint: e4788a8e
+      A line may have an optional middle part with the model and reasoning level to build it with ("title | sonnet, low | description"). It only counts as one when it is one or two short words and at least one is a known model id or reasoning level; otherwise it stays in the description, so two-part lines and descriptions containing " | " read as before. Unknown words are dropped. Text starting with "[follow-up]" (also "[followup]" or "[follow up]", any case) marks a suggestion that builds on this job's own work (see Tasks.addSuggestions); a malformed or other bracketed word stays in the title and the suggestion starts from the main line.
+    fingerprint: 6df54255
   suggestionRules:
     description: >
-      The suggestion rules a plain task's Claude gets. While Settings lets Claude choose a model for each task, they also explain the optional model part of a SUGGESTED-TASK line, with planning's model rules (allowed models, used-up ones, reasoning levels, Settings' default) and when to leave it out; otherwise they are exactly the plain rules.
+      The suggestion rules a plain task's Claude gets. While Settings lets Claude choose a model for each task, they also explain the optional model part of a SUGGESTED-TASK line, with planning's model rules (allowed models, used-up ones, reasoning levels, Settings' default) and when to leave it out; otherwise they are exactly the plain rules. The plain rules say suggestions start from the main line, how to mark a follow-up that needs this task's work ("[follow-up]"), that the person can change where a suggestion starts on its card, and never to advise merging just so a suggestion can build on the work.
     fingerprint: 85713d29
   Jobs.suggestionModels:
     description: What a task's Claude is told about the models its suggested tasks may name (Settings' model choices from the project, as the chat gets them), or nothing while Settings doesn't let Claude choose a model for each task.

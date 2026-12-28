@@ -188,7 +188,8 @@ export function TasksPanel({ tasks: view, open, onOpen, onMinimize, chatOpen, on
           : STATUS_TEXT[t.status];
     const continues = <span className="task-continues" title={CONTINUES_TITLE}>continues {t.base}</span>;
     const place = t.status === 'draft' ? (t.onBase ? continues : <>from {t.base}</>)
-      : t.status === 'suggested' ? (t.suggestedBy?.branch ? <>noticed while working on {t.suggestedBy.branch}</> : null)
+      : t.status === 'suggested' ? (dep && t.suggestedBy?.followUp ? <>builds on <i>{dep.title}</i></> : t.suggestedBy?.followUp ? <>from {t.base}</>
+        : t.suggestedBy?.branch ? <>noticed while working on {t.suggestedBy.branch}</> : null)
         : t.status === 'waiting'
           ? dep ? <>builds on <i>{dep.title}</i></> : t.onBase ? continues : t.resumeFrom ? <>carries on from {t.resumeFrom}</> : <>from {t.base}</>
           : t.status === 'skipped' ? null
