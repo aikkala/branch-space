@@ -1065,8 +1065,44 @@ function seedAttachments(dataDir) {
   put(TOUR_FILES.notes, 'Big title, a picture on the left, the greeting on the right.\n');
 }
 
-/** The sample history the test copy starts with: a chat, a finished, a failed and a still running piece of Claude's work. */
-function seedProject(dataDir) {
+/**
+ * The sample branches whose jobs didn't finish: feature/excited ran out of usage, STOPPED_BRANCH was stopped by the
+ * person. The tour's screens check those states; the README's picture shows them as finished (see withoutFailures).
+ */
+export const FAILED_SAMPLE_BRANCHES = ['feature/excited', STOPPED_BRANCH];
+
+/**
+ * The sample's jobs and tasks with FAILED_SAMPLE_BRANCHES' work finished instead: their jobs done with every plan step
+ * ticked and a summary (no usage limit, nothing stopped), their tasks done on their branch. Everything else is
+ * returned as it was. For the README's picture (startTestCopy's `noFailures`), so it shows no failure notes.
+ */
+export function withoutFailures({ jobs, tasks }) {
+  const failed = new Set(FAILED_SAMPLE_BRANCHES);
+  const summaries = { 'feature/excited': 'The greeting now ends with three exclamation marks. The tests pass.', [STOPPED_BRANCH]: 'Added `shout(text)` in shout.js, with a test. The tests pass.' };
+  return {
+    jobs: jobs.map((j) => {
+      if (!failed.has(j.branch)) return j;
+      const { usageLimit, account, sessionId, ...rest } = j;
+      const steps = (j.plan?.steps ?? []).map((s) => ({ ...s, done: true }));
+      return {
+        ...rest, status: 'done', activity: 'Finished', summary: summaries[j.branch],
+        ...(j.plan ? { plan: { ...j.plan, steps, done: steps.length, total: steps.length } } : {}),
+      };
+    }),
+    tasks: tasks.map((t) => {
+      const branch = t.branch ?? t.resumeFrom;
+      if (!failed.has(branch)) return t;
+      const { resumeFrom, ...rest } = t;
+      return { ...rest, status: 'done', branch, note: null };
+    }),
+  };
+}
+
+/**
+ * The sample history the test copy starts with: a chat, a finished, a failed and a still running piece of Claude's work.
+ * `noFailures`: the failed ones finished instead (see withoutFailures), for the README's picture.
+ */
+export function seedProject(dataDir, { noFailures = false } = {}) {
   fs.mkdirSync(dataDir, { recursive: true });
   seedAttachments(dataDir);
   const now = Date.now();
@@ -1163,7 +1199,7 @@ function seedProject(dataDir) {
   };
   fs.writeFileSync(path.join(dataDir, 'chat-archive.json'), JSON.stringify(archive, null, 2));
   fs.writeFileSync(path.join(dataDir, 'chats.json'), JSON.stringify({ main: chat, ...others }, null, 2));
-  const jobs = [
+  let jobs = [
     {
       id: 'tour-job-1', branch: 'feature/farewell', base: 'main', kind: 'task', prompt: 'Add farewell(name) next to greet(name), with a test.',
       status: 'done', startedAt: at(120), endedAt: at(100), activity: 'Finished',
@@ -1195,17 +1231,9 @@ function seedProject(dataDir) {
     },
     seedWorkingJob(dataDir, at),
   ];
-  fs.writeFileSync(path.join(dataDir, 'jobs.json'), JSON.stringify(jobs, null, 2));
-  // Untracked files kept from the finished branch's copy (see server/outputs.js), for its panel's card of them: a folder
-  // of results with a subfolder, and a loose file.
-  const farewellKept = path.join(dataDir, 'outputs', branchSlug('feature/farewell')); // (as outputsDir in server/outputs.js)
-  fs.mkdirSync(path.join(farewellKept, 'results', 'plots'), { recursive: true });
-  fs.writeFileSync(path.join(farewellKept, 'results', 'farewells.csv'), 'name,farewell\nAda,Goodbye Ada\nGrace,Goodbye Grace\n');
-  fs.writeFileSync(path.join(farewellKept, 'results', 'plots', 'lengths.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>\n');
-  fs.writeFileSync(path.join(farewellKept, 'run.log'), 'Tried farewell() on 2 names: both fine.\n');
   // Finished and set-aside tasks, so the end of the task list has its "Done" and "Skipped by Claude" sections.
   const taskBase = { base: 'main', deps: null, dependsOn: null, why: null, note: null, createdAt: at(200) };
-  const tasks = [
+  let tasks = [
     { ...taskBase, id: '1', title: 'Add a goodbye message', prompt: 'Print a goodbye message when the program ends.', status: 'done', branch: 'feature/old-greeting' },
     { ...taskBase, id: '2', title: 'Make it better', prompt: 'Make it better.', status: 'skipped', branch: null, note: 'This is too vague to build: it does not say what should be better.' },
     // The task of feature/excited's job, which the usage limit stopped: as Tasks.jobEnded leaves it (with autopilot off),
@@ -1218,7 +1246,16 @@ function seedProject(dataDir) {
     { ...taskBase, id: '4', title: 'Add a shout function', prompt: 'Add shout(text), which returns the text in capitals.', status: 'failed', branch: STOPPED_BRANCH,
       model: { model: 'opus', effort: 'high', by: 'person' }, createdAt: at(75), endedAt: at(65), note: 'You stopped Claude before it finished.' },
   ];
+  if (noFailures) ({ jobs, tasks } = withoutFailures({ jobs, tasks }));
+  fs.writeFileSync(path.join(dataDir, 'jobs.json'), JSON.stringify(jobs, null, 2));
   fs.writeFileSync(path.join(dataDir, 'tasks.json'), JSON.stringify({ tasks, nextId: 5 }, null, 2));
+  // Untracked files kept from the finished branch's copy (see server/outputs.js), for its panel's card of them: a folder
+  // of results with a subfolder, and a loose file.
+  const farewellKept = path.join(dataDir, 'outputs', branchSlug('feature/farewell')); // (as outputsDir in server/outputs.js)
+  fs.mkdirSync(path.join(farewellKept, 'results', 'plots'), { recursive: true });
+  fs.writeFileSync(path.join(farewellKept, 'results', 'farewells.csv'), 'name,farewell\nAda,Goodbye Ada\nGrace,Goodbye Grace\n');
+  fs.writeFileSync(path.join(farewellKept, 'results', 'plots', 'lengths.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>\n');
+  fs.writeFileSync(path.join(farewellKept, 'run.log'), 'Tried farewell() on 2 names: both fine.\n');
   // Finished tasks' times, for Settings → Project → "Where build time goes" (see Jobs.recordTime).
   const titles = ['Add a farewell function', 'Dark mode and the settings window, with a very long title that goes on', 'Faster tests', 'Greeting for people who come back',
     'Logo on the start screen', 'Formal greeting', 'Fix the typo in the README', 'Show the date in the greeting', 'Translate the greeting', 'Plot the greetings'];
@@ -1303,8 +1340,10 @@ async function api(base, route, body) {
 
 /**
  * Start the sealed-off test copy (also used by readme-shot.mjs). Resolves to { url, projectUrl, base, root, stop, … }.
+ * `noFailures`: the demo's out-of-usage and stopped branches (FAILED_SAMPLE_BRANCHES) start as finished instead, for
+ * the README's picture; the tour leaves it off, as its screens check those states.
  */
-export async function startTestCopy({ log, appDir = ownAppDir }) {
+export async function startTestCopy({ log, appDir = ownAppDir, noFailures = false }) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'phone-tour-')));
   const home = path.join(root, 'branch-space-home');
   const fakeHome = path.join(root, 'home');
@@ -1333,7 +1372,7 @@ export async function startTestCopy({ log, appDir = ownAppDir }) {
   addWorkingBranch(demoPath, commitTime(env, 'working'));
   addStoppedBranch(demoPath, commitTime(env, 'shout'));
   const prSha = githubStandIn({ demoPath, root, binDir, env });
-  seedProject(path.join(home, tourProjectId(demoPath)));
+  seedProject(path.join(home, tourProjectId(demoPath)), { noFailures });
   // Settings → Project → Folders chat Claude may read: ~/datasets, and a folder since removed (shown as left out).
   fs.writeFileSync(path.join(home, tourProjectId(demoPath), 'chat-read-folders.json'), JSON.stringify({ folders: [path.join(fakeHome, 'datasets'), path.join(fakeHome, 'old-checkout')] }));
   // The last folder something was copied to in the demo ("Copy to…" starts there, see server/copyTo.js).

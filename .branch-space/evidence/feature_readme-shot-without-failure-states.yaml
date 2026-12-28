@@ -1,0 +1,33 @@
+done:
+  - "The README shot shows feature/excited and feature/shout as plain finished branches that merge cleanly (no out-of-usage or unfinished note); everything else in it stays the same (PRs incl. #9, feature/time-of-day with Claude working, feature/license, ada's clashing fork PR #7, feature/farewell's panel)"
+  - It is an option of the test copy (startTestCopy's noFailures) that readme-shot.mjs passes; the shared sample data and normal tour runs are unchanged
+  - The phone tour still has the out-of-usage and unfinished states its screens check
+  - docs/images/branch-space.png is retaken with npm run readme-shot (including the shorter fork-PR titles and the dropped fork tag, both already on main), and the README alt text still fits
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: startTestCopy takes a noFailures option that seeds feature/excited and feature/shout (and their tasks) as finished, leaving the default sample as it was
+    done: [2, 3]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: test, what: Default sample keeps limit/stopped; noFailures finishes only those two, test: server/readmeShot.test.js }
+      - { kind: command, what: README shot and tour-seed tests, command: "node --test server/readmeShot.test.js", expect: "fail 0" }
+      - { kind: command, what: Full test suite, command: "npm test", result: "2954 tests, 2948 pass, 0 fail, 6 skipped" }
+  - claim: The phone tour's out-of-usage and unfinished screens still show those states
+    done: [3]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - kind: command
+        what: Short tour of the failure-state screens at phone sizes
+        command: "npm run phone-tour -- --out /tmp/readme-noFailures-tour --only branch-failed,branch-failed-end,merge-unfinished,continue-menu,task-unfinished,task-failed-continue --phone-only"
+        expect: "Phone tour passed"
+        result: "All 7 screens (incl. task-unfinished-menu) reached, with their texts found, e.g. 'Claude ran out of usage on the account Default', \"Claude didn't finish\", 'Put back in the list'. Only the older '…' findings on the Tasks pill."
+  - claim: readme-shot.mjs starts the test copy with noFailures, and the retaken README picture has no failure notes, readable labels and the PR and clash entries in the legend
+    done: [1, 4]
+    files: [scripts/readme-shot.mjs, docs/images/branch-space.png]
+    evidence:
+      - { kind: picture, what: The new README picture (same as docs/images/branch-space.png), file: readme-new.png, result: "feature/excited and feature/shout are green with just '1 new commit'; PR #9, #10, #6, the clashing fork PR #7 (shorter title, no fork tag), feature/time-of-day 'Claude working', feature/license and the farewell panel are all there; the legend shows 'PR clashes with where it goes in' and 'PR from a fork'" }
+  - claim: Docs and Code Space descriptions explain the option
+    done: [2]
+    files: [docs/development.md, .branch-space/system.yaml, .branch-space/code/scripts/*, .branch-space/evidence/*]
+    evidence:
+      - { kind: command, what: No outdated descriptions for the two scripts, command: "node bin/branch-space.js map status | grep -c 'scripts/\\(phone-tour\\|readme-shot\\)' ; test $? -eq 1" }

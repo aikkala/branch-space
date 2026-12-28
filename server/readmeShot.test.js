@@ -1,7 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { parseReadmeArgs, frameStep, README_BRANCH } from '../scripts/readme-shot.mjs';
+import { seedProject, withoutFailures, FAILED_SAMPLE_BRANCHES, STOPPED_BRANCH, WORKING_BRANCH } from '../scripts/phone-tour.mjs';
 
 test('the README picture defaults to the dark theme at 1280x800, twice as sharp, over docs/images/branch-space.png', () => {
   const o = parseReadmeArgs([]);
@@ -60,4 +63,68 @@ test('a picture too big for the room is zoomed out into it; the page\'s zoom lim
 test('a picture of the right size but in the wrong place asks to be moved some other way', () => {
   const room = { left: 0, top: 0, right: 800, bottom: 600 };
   assert.deepEqual(frameStep({ left: 100, top: 0, right: 900, bottom: 300 }, room), { f: null, p: null, done: false });
+});
+
+// The README's picture uses the tour's test copy with `noFailures` (startTestCopy): the branches the tour shows out of
+// usage or stopped are plain finished ones there; the tour's own sample keeps those states, as its screens check them.
+
+function seeded(opts) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'readme-seed-'));
+  try {
+    seedProject(dir, opts);
+    const jobs = JSON.parse(fs.readFileSync(path.join(dir, 'jobs.json'), 'utf8'));
+    const { tasks } = JSON.parse(fs.readFileSync(path.join(dir, 'tasks.json'), 'utf8'));
+    return { job: (b) => jobs.find((j) => j.branch === b), task: (b) => tasks.find((t) => t.branch === b || t.resumeFrom === b), jobs, tasks };
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('the tour sample keeps its out-of-usage and stopped branches', () => {
+  assert.deepEqual(FAILED_SAMPLE_BRANCHES, ['feature/excited', STOPPED_BRANCH]);
+  const s = seeded();
+  assert.equal(s.job('feature/excited').status, 'limit');
+  assert.ok(s.job('feature/excited').usageLimit);
+  assert.equal(s.job(STOPPED_BRANCH).status, 'stopped');
+  assert.equal(s.task('feature/excited').status, 'waiting');
+  assert.equal(s.task('feature/excited').resumeFrom, 'feature/excited');
+  assert.equal(s.task(STOPPED_BRANCH).status, 'failed');
+  assert.equal(s.job(WORKING_BRANCH).status, 'running');
+});
+
+test('with noFailures those two are finished, and the rest of the sample is the same', () => {
+  const tour = seeded();
+  const readme = seeded({ noFailures: true });
+  for (const b of FAILED_SAMPLE_BRANCHES) {
+    const job = readme.job(b);
+    assert.equal(job.status, 'done', b);
+    assert.equal(job.activity, 'Finished');
+    assert.ok(job.summary, `${b} has a summary`);
+    assert.equal(job.usageLimit, undefined);
+    assert.equal(job.plan.done, job.plan.total);
+    assert.ok(job.plan.steps.every((st) => st.done));
+    const task = readme.task(b);
+    assert.equal(task.status, 'done', b);
+    assert.equal(task.branch, b);
+    assert.equal(task.resumeFrom, undefined);
+    assert.equal(task.note, null);
+  }
+  // Claude is still working on WORKING_BRANCH, feature/farewell is finished, and the other tasks are untouched.
+  const others = (list, key) => list.filter((x) => !FAILED_SAMPLE_BRANCHES.includes(x.branch ?? x.resumeFrom)).map((x) => ({ ...x, [key]: undefined }));
+  assert.equal(readme.job(WORKING_BRANCH).status, 'running');
+  assert.equal(readme.job('feature/farewell').status, 'done');
+  assert.deepEqual(others(readme.tasks, 'createdAt').map((t) => [t.id, t.status]), others(tour.tasks, 'createdAt').map((t) => [t.id, t.status]));
+  assert.equal(readme.jobs.length, tour.jobs.length);
+});
+
+test('withoutFailures leaves other branches and its input alone', () => {
+  const jobs = [{ branch: 'feature/a', status: 'limit' }, { branch: STOPPED_BRANCH, status: 'stopped', plan: { steps: [{ text: 'x', done: false }], done: 0, total: 1 } }];
+  const tasks = [{ id: '1', branch: null, resumeFrom: 'feature/excited', status: 'waiting', note: 'n' }];
+  const out = withoutFailures({ jobs, tasks });
+  assert.equal(out.jobs[0], jobs[0]);
+  assert.equal(out.jobs[1].status, 'done');
+  assert.deepEqual(out.jobs[1].plan, { steps: [{ text: 'x', done: true }], done: 1, total: 1 });
+  assert.equal(jobs[1].status, 'stopped');
+  assert.equal(out.tasks[0].branch, 'feature/excited');
+  assert.equal(tasks[0].status, 'waiting');
 });
