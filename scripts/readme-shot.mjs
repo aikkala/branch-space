@@ -4,7 +4,8 @@
 //   npm run readme-shot [-- --out <file.png>] [--theme <id>] [--width 1280] [--height 800] [--scale 2]
 //
 // It starts the phone tour's sealed-off test copy (startTestCopy in phone-tour.mjs: a temporary home, the demo project
-// with its sample branches, PRs from forks and the clashing fork PR, stand-ins for claude and gh, a spare port), opens
+// with its sample branches, PRs from forks and the clashing fork PR, stand-ins for claude and gh, a spare port; with
+// `noFailures`, so the branches the tour shows out of usage or stopped are plain finished ones here), opens
 // the demo in the dark "space" theme at 1280x800 with a device scale factor of 2, opens feature/farewell's panel on the
 // right, and zooms and pans the picture (through the page's own wheel zoom) so the branches and their labels fill the
 // room left of the panel and above the legend. The screenshot is taken with screenshot.mjs (a headless browser of its
@@ -134,7 +135,9 @@ async function main() {
     console.log('Building the page first (npx vite build)…');
     execFileSync('npx', ['vite', 'build'], { cwd: appDir, stdio: 'inherit' });
   }
-  const copy = await startTestCopy({ log: (s) => console.log(s) });
+  // Without the tour's out-of-usage and stopped branches: in the README they would read as failures (and
+  // "Out of usage" next to "Claude working" contradicts itself), so those two show as finished there.
+  const copy = await startTestCopy({ log: (s) => console.log(s), noFailures: true });
   let frame = null;
   try {
     const file = await screenshot({

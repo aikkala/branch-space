@@ -89,7 +89,9 @@ most wants there.
 `npm run readme-shot` takes `docs/images/branch-space.png` again, for when the look changes. It starts the phone tour's
 sealed-off test copy (the same demo, with its PRs and the clashing PR from a fork), opens it in the dark `space` theme at
 1280x800 with a device scale factor of 2, opens `feature/farewell`'s panel on the right, and zooms the picture so the
-branches and their labels fill the room left of the panel and above the legend. The screenshot is taken with
+branches and their labels fill the room left of the panel and above the legend. It starts the copy with `noFailures`,
+so `feature/excited` (out of usage in the tour) and `feature/shout` (stopped in the tour) are plain finished branches
+in the picture; the tour itself keeps those states, as its screens check them. The screenshot is taken with
 `scripts/screenshot.mjs`, then the test copy is stopped.
 
 ```bash
