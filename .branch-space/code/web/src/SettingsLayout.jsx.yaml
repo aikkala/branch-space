@@ -1,11 +1,11 @@
 description: >
-  The one layout every part of the Settings window uses, whichever file it is in: the card, the setting row and the on/off row. Spacing between a card's parts is one gap in styles.css, and every row's control sits in a slot of one width, so hints wrap at the same edge and controls line up from card to card (on a phone the control goes under the words).
+  The one layout every part of the Settings window uses, whichever file it is in: the card, the setting row and the on/off row. Spacing between a card's parts is one gap in styles.css, and every row's words take the free width with its control pinned to the right edge at its own width; only pickers and number boxes share one width, so stacked ones line up (on a phone a picker or box to type in goes under the words).
 symbols:
   SettingsSection:
     description: One part of the Settings window as its own card, with its heading, a small tag saying where the choice is kept, and optionally one short explanation of the whole part right under the heading.
     fingerprint: 0d2d8361
   SettingRow:
-    description: One setting, its name in bold with a short muted hint under it on the left and its control (button, picker, box with its button, switch or number box) in the fixed-width slot on the right. Small controls such as a switch stay beside the words on a phone.
+    description: One setting, its name in bold with a short muted hint under it on the left and its control (button, picker, box with its button, switch or number box) pinned to the right edge, only as wide as it needs. Switches, number boxes and buttons stay beside the words on a phone while they fit.
     fingerprint: 405dd9e1
   SettingSwitch:
     description: An on/off choice in Settings, a setting row with a sliding switch, which can be greyed out when the choice is not available.

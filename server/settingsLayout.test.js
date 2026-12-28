@@ -1,6 +1,6 @@
 // Run with: npm test — every part of the Settings window has one layout (web/src/SettingsLayout.jsx): a card whose parts
-// are spaced by one gap, and rows with a bold name and a short hint on the left and one control slot of one width on
-// the right, whichever file the part is in.
+// are spaced by one gap, and rows with a bold name and a short hint on the left and the control at the right edge,
+// whichever file the part is in.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -63,11 +63,14 @@ test('one note style: a card\'s explanation goes right under its heading', () =>
   }
 });
 
-test('on a phone the control goes under the words at full width; a switch or number box stays beside them', () => {
+test('on a phone a picker or box to type in goes under the words at full width; switches, number boxes and buttons stay at their own width', () => {
   const phone = css.slice(css.indexOf('/* Settings: the tabs share the width'));
   assert.match(phone, /\.settings \.setting-row \{ flex-wrap: wrap;/);
-  assert.match(phone, /\.settings \.setting-control \{ flex: 1 1 100%; width: 100%; \}/);
-  assert.match(phone, /\.settings \.setting-control\.compact \{ flex: none; width: auto; \}/);
+  assert.match(phone, /\.settings \.setting-control:not\(\.compact\):has\(> :is\(select, input:not\(\.switch\), textarea[^)]*\)\) \{ flex: 1 1 100%; align-items: stretch; \}/);
+  assert.match(phone, /\.settings \.setting-control:not\(\.compact\) > :is\(select, input:not\(\.switch\), textarea\),/);
+  assert.match(phone, /\.settings \.setting-control:not\(\.compact\) > :is\(button, \.leftover-hours\) \{ align-self: flex-start; \}/);
+  // Nothing makes every control full width any more.
+  assert.doesNotMatch(phone, /\.settings \.setting-control \{ flex: 1 1 100%; width: 100%; \}/);
 });
 
 test('the shared row: name and hint on the left, the control in the slot; switches and number boxes are compact', async (t) => {

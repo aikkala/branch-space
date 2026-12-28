@@ -1,0 +1,32 @@
+done:
+  - Builds on feature/give-settings-sections-one-consistent (already in this branch, so no merge was needed)
+  - In every Settings row the words take the free width and the control is only as wide as its content, pinned to the right edge (switches flush right)
+  - Buttons keep their natural width at the branch panel's compact size; the 190px slot rules are gone
+  - Only pickers and number boxes keep one width (160px; the Claude models pair 190px so "Claude Code's default" fits) and line up
+  - Vertical spacing unchanged; on a phone pickers and boxes go full width under the words, switches stay right, buttons keep their width
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The control slot is content-width and right-aligned; buttons are compact and natural width; pickers and number boxes share one width
+    done: [2, 3, 4]
+    files: [web/src/styles.css, web/src/SettingsLayout.jsx, .branch-space/code/web/src/SettingsLayout.jsx.yaml]
+    evidence:
+      - { kind: test, what: CSS rules for the new row layout, test: [server/uiReview.test.js, server/settingsLayout.test.js] }
+      - { kind: picture, what: Settings → Project at 1280x800 (switches flush right, compact Change… buttons), file: tour-settings/settings-project-uses-1280x800.png }
+      - { kind: picture, what: Settings → App at 1280x800, file: tour-settings/settings-app-1280x800.png }
+      - { kind: picture, what: Claude models pair of pickers aligned at 190px, file: tour-settings2/settings-claude-1280x800.png }
+      - { kind: picture, what: Chats and Console number boxes and sites list, file: tour-settings/settings-claude-end-1280x800.png }
+      - { kind: text, what: Screenshots of every Settings screen (desktop 1280x800/1920x1080 and phone 390x844/360x740), text: "Folders tour-settings and tour-settings2 in the evidence folder, each with index.html; taken with npm run phone-tour --only <settings screens>", result: "Tour checks passed (one 360x740 shot of settings-claude-outcomes failed to load once, and passed on the rerun)" }
+  - claim: Phone layout still works - pickers and text boxes full width under the words, the Add button beside its box, switches right-aligned
+    done: [5]
+    files: [web/src/styles.css, server/settingsLayout.test.js]
+    evidence:
+      - { kind: picture, what: Folders not looked in, phone, file: tour-settings2/settings-project-skip-folders-add-390x844.png }
+      - { kind: picture, what: Project tab, phone, file: tour-settings/settings-project-390x844.png }
+      - { kind: picture, what: App tab, phone, file: tour-settings/settings-app-390x844.png }
+  - claim: Lint, the full test suite and the vite build pass
+    done: [1, 2, 3, 4, 5]
+    files: [server/uiReview.test.js]
+    evidence:
+      - { kind: command, what: Settings layout tests, command: "node --test server/settingsLayout.test.js server/uiReview.test.js", result: 13 pass }
+      - { kind: command, what: Lint, command: "npm run lint" }
+      - { kind: text, what: Full suite, text: "npm test: 2959 tests, 2953 pass, 0 fail, 6 skipped" }
