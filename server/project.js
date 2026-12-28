@@ -4391,6 +4391,8 @@ export async function openProject(repoArg, opts = {}) {
       // Terminals open in the Console aren't work going on, so they may still be open: their shells end too, rather
       // than keep running with no page to show or stop them.
       chatJobs.endAll();
+      // (Nor does Claude reply by itself in a chat any more, see Chats.replyByItself.)
+      chats.cancelAutoReplies();
       changes.removeAllListeners();
       for (const t of timers) clearInterval(t);
       outcomes.cancelSoon();

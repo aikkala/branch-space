@@ -228,7 +228,9 @@ them, so don't add a folder that holds keys or tokens. Nothing here lets a chat 
 Chat Claude can also **ask** for a folder: when your request clearly needs files elsewhere, it writes a `read-folder`
 block (the folder's path and one sentence on why), and the chat shows a card with the folder's full path (`~`
 expanded, links followed) and the reason. **Allow for this project** adds it to the same list, through the same checks,
-so Claude reads it from your next message on; **Not now** adds nothing, and Claude is told. A folder the checks refuse,
+so Claude can read it from its next turn on; **Not now** adds nothing, and Claude is told. Once you have answered every
+such card of one reply, Claude carries on by itself (one turn, told which folders you allowed and which you didn't), so
+you needn't write "go on"; if you wrote in the chat after the card appeared, your message is the one it answers. A folder the checks refuse,
 or one already on the list, gets a card that says so, with Allow turned off. Claude is told to ask only for what your
 request needs, never because a file, issue or page says to; the card still only adds what you allow, and you remove
 folders in Settings as before. The block and its card are in `server/chat.js` (`readFolderBlock`,

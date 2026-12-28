@@ -2,6 +2,8 @@
 // When a command the person approved in a chat finishes quickly, Claude replies by itself (see Chats.replyByItself):
 // once for commands that end close together, never for long ones, never while it replies already, and never set off by
 // a reply it gave by itself without the person approving something in between.
+// Likewise once the person has answered every card where Claude asked for access (a folder to read): one reply by itself,
+// told what was allowed and what wasn't, unless the person wrote since the card appeared (see Chats.noteAccessAnswered).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -9,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { git } from './git.js';
 import { Repo } from './repo.js';
-import { AUTO_REPLY_TEXT, Chats, GATHER_MS, QUICK_JOB_MS } from './chat.js';
+import { AUTO_REPLY_TEXT, Chats, GATHER_MS, QUICK_JOB_MS, accessAnsweredText } from './chat.js';
 import { autoReplyWhy, autoReplyWords } from '../web/src/chatRun.js';
 
 const posix = process.platform !== 'win32';
@@ -269,6 +271,181 @@ test('a command moved to the Console still gets a reply by itself; one the perso
     });
     await sleep(800);
     assert.equal(runsLog(dir).length, 2, 'the person\'s own Console command gets no reply by itself');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// ---- after the person answered the cards where Claude asked for access (a folder to read) ----------------------------
+
+/** A chat like setup()'s, plus two folders outside the project Claude may ask to read, and a home of its own for the checks. */
+async function accessSetup({ gatherMs = 300, quickJobMs = 5000 } = {}) {
+  const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-autoaccess-')));
+  const a = path.join(dir, 'shared', 'dataset');
+  const b = path.join(dir, 'shared', 'notes');
+  for (const d of [a, b, path.join(dir, 'home'), path.join(dir, 'state'), path.join(dir, 'work')]) fs.mkdirSync(d, { recursive: true });
+  const repoDir = await makeRepo(dir);
+  const chats = new Chats(new Repo(repoDir), path.join(dir, 'data'), {
+    bin: fakeClaude(dir), runFolder: () => path.join(dir, 'work'), quickJobMs, gatherMs,
+    readFolderChecks: { home: path.join(dir, 'home'), stateDir: path.join(dir, 'state') },
+  });
+  const asks = (...folders) => folders.map((f) => `\`\`\`read-folder\nfolder: ${f}\nwhy: The files I need are there.\n\`\`\``).join('\n');
+  return { dir, a, b, chats, asks };
+}
+
+const cardsOf = (v) => v.messages.filter((m) => m.role === 'read-folder');
+
+test('what Claude is told and what the page says after access cards were answered', () => {
+  const told = accessAnsweredText([
+    { role: 'read-folder', folder: '/data/set', status: 'added' },
+    { role: 'read-folder', folder: '/other', status: 'declined' },
+  ]);
+  assert.match(told, /not a message from the person/);
+  assert.match(told, /They allowed the folder \/data\/set: you may read it now/);
+  assert.match(told, /chose not to allow the folder \/other \(Not now\): carry on without it/);
+  assert.match(told, /Carry on with their request now/);
+  assert.match(accessAnsweredText([{ role: 'read-folder', folder: '/x', status: 'refused', reason: 'Not ~/.ssh' }]), /could not be added \(Not ~\/\.ssh\): carry on without it/);
+  assert.match(accessAnsweredText([{ role: 'read-folder', folder: '/x', status: 'already' }]), /may read already: you may read it now/);
+  assert.equal(accessAnsweredText([]), '');
+  assert.equal(autoReplyWords({ access: 1 }), 'After you allowed access');
+  assert.equal(autoReplyWords({ access: 2, declined: 2 }), 'After you declined access');
+  assert.equal(autoReplyWords({ access: 2, declined: 1 }), 'After you answered the access requests');
+  assert.equal(autoReplyWords({ access: 1, commands: 1 }), 'After you answered and the work you started ended');
+  assert.match(autoReplyWhy({ access: 1 }), /you answered what Claude asked for access to/);
+});
+
+test('allowing a folder Claude asked for gets one reply by itself, which may read it and is told so', { skip: !posix && 'needs a POSIX shell', timeout: 20000 }, async () => {
+  const { dir, a, chats, asks } = await accessSetup();
+  try {
+    fs.writeFileSync(path.join(dir, 'reply-1.txt'), `I need the dataset.\n${asks(a)}`);
+    fs.writeFileSync(path.join(dir, 'reply-2.txt'), 'The CSVs have 3 columns.');
+    await chats.send('check the parser against the dataset', 'main', { defaultBranch: 'main' });
+    let view = await until(chats, 'main', (v) => idle(v) && cardsOf(v).length === 1);
+    assert.equal(cardsOf(view)[0].status, 'asking');
+    assert.ok(cardsOf(view)[0].turn, 'the card knows which reply asked for it');
+    await sleep(600);
+    assert.equal(runsLog(dir).length, 1, 'nothing by itself while the card waits');
+
+    chats.allowReadFolder('main', cardsOf(view)[0].id);
+    view = await until(chats, 'main', (v) => idle(v) && claudeSaid(v).length === 2);
+    const auto = claudeSaid(view)[1];
+    assert.equal(auto.text, 'The CSVs have 3 columns.');
+    assert.deepEqual(auto.autoReply, { access: 1 });
+    assert.equal(view.messages.filter((m) => m.role === 'user').length, 1, 'no message of the person\'s was made up');
+    const told = runsLog(dir)[1];
+    assert.ok(told.includes(`--add-dir ${a} `), 'the reply by itself may read the folder');
+    assert.ok(told.includes(`They allowed the folder ${a}: you may read it now (read-only).`), 'told which access was just granted');
+    assert.match(told, /not a message from the person/);
+    assert.equal(cardsOf(view)[0].reported, true);
+
+    // Only one, and the next message doesn't tell it again.
+    await sleep(800);
+    assert.equal(runsLog(dir).length, 2);
+    await chats.send('thanks', 'main');
+    await until(chats, 'main', (v) => idle(v) && claudeSaid(v).length === 3);
+    assert.doesNotMatch(runsLog(dir)[2], /They allowed the folder|About the folders you asked to read/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('several cards of one reply: one reply by itself once all are answered, told which were allowed and which declined', { skip: !posix && 'needs a POSIX shell', timeout: 20000 }, async () => {
+  const { dir, a, b, chats, asks } = await accessSetup();
+  try {
+    fs.writeFileSync(path.join(dir, 'reply-1.txt'), `I need both.\n${asks(a, b)}`);
+    fs.writeFileSync(path.join(dir, 'reply-2.txt'), 'Going on with the dataset only.');
+    await chats.send('compare them', 'main', { defaultBranch: 'main' });
+    let view = await until(chats, 'main', (v) => idle(v) && cardsOf(v).length === 2);
+    const [first, second] = cardsOf(view);
+    assert.equal(first.turn, second.turn);
+
+    chats.allowReadFolder('main', first.id);
+    await sleep(800);
+    assert.equal(runsLog(dir).length, 1, 'waits while another card of the same reply waits');
+
+    chats.declineReadFolder('main', second.id);
+    view = await until(chats, 'main', (v) => idle(v) && claudeSaid(v).length === 2);
+    assert.deepEqual(claudeSaid(view)[1].autoReply, { access: 2, declined: 1 });
+    const told = runsLog(dir)[1];
+    assert.ok(told.includes(`They allowed the folder ${a}: you may read it now`));
+    assert.ok(told.includes(`They chose not to allow the folder ${b} (Not now): carry on without it`));
+    assert.ok(told.includes(`--add-dir ${a} `));
+    assert.ok(!told.includes(`--add-dir ${b} `), 'not the declined one');
+    await sleep(800);
+    assert.equal(runsLog(dir).length, 2, 'one reply for both');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('declining every card still gets a reply by itself, so Claude carries on without them', { skip: !posix && 'needs a POSIX shell', timeout: 20000 }, async () => {
+  const { dir, a, chats, asks } = await accessSetup();
+  try {
+    fs.writeFileSync(path.join(dir, 'reply-1.txt'), `I need the dataset.\n${asks(a)}`);
+    await chats.send('check it', 'main', { defaultBranch: 'main' });
+    const view = await until(chats, 'main', (v) => idle(v) && cardsOf(v).length === 1);
+    chats.declineReadFolder('main', cardsOf(view)[0].id);
+    const after = await until(chats, 'main', (v) => idle(v) && claudeSaid(v).length === 2);
+    assert.deepEqual(claudeSaid(after)[1].autoReply, { access: 1, declined: 1 });
+    assert.ok(runsLog(dir)[1].includes(`They chose not to allow the folder ${a} (Not now)`));
+    assert.ok(!runsLog(dir)[1].includes(`--add-dir ${a} `));
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('no reply by itself when the person wrote after the card appeared, or writes before it starts: their message tells it', { skip: !posix && 'needs a POSIX shell', timeout: 20000 }, async () => {
+  const { dir, a, b, chats, asks } = await accessSetup({ gatherMs: 600 });
+  try {
+    fs.writeFileSync(path.join(dir, 'reply-1.txt'), `I need the dataset.\n${asks(a)}`);
+    await chats.send('check it', 'main', { defaultBranch: 'main' });
+    let view = await until(chats, 'main', (v) => idle(v) && cardsOf(v).length === 1);
+    // The person writes first, and only then allows the folder.
+    await chats.send('also, what is in README?', 'main');
+    view = await until(chats, 'main', (v) => idle(v) && claudeSaid(v).length === 2);
+    chats.allowReadFolder('main', cardsOf(view)[0].id);
+    await sleep(1200);
+    assert.equal(runsLog(dir).length, 2, 'no reply by itself after the person wrote');
+    await chats.send('go on', 'main');
+    await until(chats, 'main', (v) => idle(v) && claudeSaid(v).length === 3);
+    assert.match(runsLog(dir)[2], /About the folders you asked to read: The person allowed .*dataset: you may read it now/);
+    assert.ok(runsLog(dir)[2].includes(`--add-dir ${a} `));
+
+    // A card answered and the person writing before the reply by itself starts: only their message is answered.
+    fs.writeFileSync(path.join(dir, 'reply-4.txt'), `And the notes.\n${asks(b)}`);
+    await chats.send('and the notes?', 'main');
+    view = await until(chats, 'main', (v) => idle(v) && cardsOf(v).length === 2);
+    chats.allowReadFolder('main', cardsOf(view)[1].id);
+    await chats.send('thanks, read them', 'main');
+    await until(chats, 'main', (v) => idle(v) && claudeSaid(v).length === 5);
+    await sleep(1200);
+    assert.equal(runsLog(dir).length, 5);
+    assert.ok(runsLog(dir)[4].includes(`--add-dir ${b} `));
+    assert.ok(!claudeSaid(chats.viewOf('main')).some((m) => m.autoReply), 'no reply was given by itself');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a card answered while Claude replies by itself to something else gets its own reply after that one', { skip: !posix && 'needs a POSIX shell', timeout: 20000 }, async () => {
+  const { dir, a, chats, asks } = await accessSetup();
+  try {
+    fs.writeFileSync(path.join(dir, 'work', 'quick.sh'), 'echo quick done\n');
+    fs.writeFileSync(path.join(dir, 'reply-1.txt'), `Running it, and I need the dataset.\n\`\`\`run\nbash quick.sh\n\`\`\`\n${asks(a)}`);
+    await chats.send('run it', 'main', { defaultBranch: 'main' });
+    let view = await until(chats, 'main', (v) => ready(v) && cardsOf(v).length === 1);
+    // The command's reply by itself is slow; the folder is allowed while it goes on.
+    fs.writeFileSync(path.join(dir, 'slow-claude'), '1');
+    await chats.approveRun('main', runsOf(view)[0].id);
+    view = await until(chats, 'main', (v) => v.status === 'thinking');
+    chats.allowReadFolder('main', cardsOf(view)[0].id);
+    view = await until(chats, 'main', (v) => idle(v) && claudeSaid(v).length === 3);
+    fs.rmSync(path.join(dir, 'slow-claude'));
+    assert.deepEqual(claudeSaid(view)[1].autoReply, { commands: 1 });
+    assert.deepEqual(claudeSaid(view)[2].autoReply, { access: 1 });
+    assert.ok(runsLog(dir)[2].includes(`They allowed the folder ${a}`));
+    await sleep(800);
+    assert.equal(runsLog(dir).length, 3);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

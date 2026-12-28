@@ -103,13 +103,56 @@ export const AUTO_REPLY_TEXT =
   'without having to ask. Tell them briefly what happened and what it means, and what you suggest doing next, if anything. ' +
   'If another command should run, ask for it with a run block as usual: the person approves it first.)';
 
-/** What Claude is told when it replies by itself after the commands `ids` and the runs that made `files` ended (see Chats.replyByItself). */
-const byItselfText = ({ ids, files }) => [ids.length ? AUTO_REPLY_TEXT : '', files.length ? filesEndedText(files) : ''].filter(Boolean).join('\n\n');
+/**
+ * The chat cards where Claude asks for access it needs (a folder to read, see Chats.readFolderMessage). Once the person
+ * has answered every such card of one reply, Claude replies by itself (see Chats.noteAccessAnswered). A card asking for
+ * another kind of access (a site to open, say) is one more role here, with its words in accessSaid.
+ */
+const ACCESS_ROLES = new Set(['read-folder']);
 
-/** How a reply Claude gives by itself is marked: how many commands and how many files it is about (`unfinished`: files that didn't get finished). */
-const byItselfMark = ({ ids, files }) => {
+/** What the person's answer to access card `m` (see ACCESS_ROLES) means for Claude, in a sentence. */
+function accessSaid(m) {
+  if (m.role === 'read-folder') {
+    if (m.status === 'added') return `They allowed the folder ${m.folder}: you may read it now (read-only).`;
+    if (m.status === 'already') return `They allowed the folder ${m.folder}, which this project's chats may read already: you may read it now (read-only).`;
+    if (m.status === 'refused') return `They allowed the folder ${m.folder}, but it could not be added (${m.reason ?? 'refused'}): carry on without it.`;
+    if (m.status === 'declined') return `They chose not to allow the folder ${m.folder} (Not now): carry on without it, and do not ask for it again unless they bring it up.`;
+  }
+  return '';
+}
+
+/**
+ * What Claude is told in place of the person's message when it replies by itself because the person answered every card
+ * of one reply where it asked for access (`cards`, see ACCESS_ROLES): which access was granted, so it may use it now, and
+ * which was declined.
+ */
+export function accessAnsweredText(cards = []) {
+  const said = cards.map(accessSaid).filter(Boolean);
+  if (!said.length) return '';
+  return '(This is not a message from the person. They have just answered what you asked for access to. ' + said.join(' ') +
+    ' Branch Space asked you to reply by itself so you can carry on with what you needed it for, without the person having to ask. ' +
+    'Carry on with their request now, using what was allowed and without what was declined.)';
+}
+
+/**
+ * What Claude is told when it replies by itself after the commands `ids` and the runs that made `files` ended, or the
+ * person answered the access cards `access` (see Chats.replyByItself).
+ */
+const byItselfText = ({ ids, files, access = [] }) => [ids.length ? AUTO_REPLY_TEXT : '', files.length ? filesEndedText(files) : '', accessAnsweredText(access)].filter(Boolean).join('\n\n');
+
+/**
+ * How a reply Claude gives by itself is marked: how many commands and how many files it is about (`unfinished`: files
+ * that didn't get finished), and how many access cards the person answered (`declined`: how many of those didn't give it).
+ */
+const byItselfMark = ({ ids, files, access = [] }) => {
   const unfinished = files.filter((f) => f.status !== 'done').length;
-  return { autoReply: { ...(ids.length ? { commands: ids.length } : {}), ...(files.length ? { files: files.length } : {}), ...(unfinished ? { unfinished } : {}) } };
+  const declined = access.filter((m) => m.status === 'declined' || m.status === 'refused').length;
+  return {
+    autoReply: {
+      ...(ids.length ? { commands: ids.length } : {}), ...(files.length ? { files: files.length } : {}), ...(unfinished ? { unfinished } : {}),
+      ...(access.length ? { access: access.length } : {}), ...(declined ? { declined } : {}),
+    },
+  };
 };
 
 /**
@@ -985,12 +1028,17 @@ const READ_FOLDER_SAID = {
 export function readFolderReport(messages = []) {
   const said = messages.map((m) => (m.status === 'added'
     ? `The person allowed ${m.folder}: you may read it now (read-only).`
-    : m.status === 'declined' ? `The person chose not to allow ${m.folder} (Not now): do not ask for it again unless they bring it up.` : '')).filter(Boolean);
+    : m.status === 'declined' ? `The person chose not to allow ${m.folder} (Not now): do not ask for it again unless they bring it up.`
+      : m.status === 'already' ? `The person allowed ${m.folder}, which this project's chats may read already: you may read it now (read-only).`
+        : m.status === 'refused' ? `The person allowed ${m.folder}, but it could not be added: ${m.reason ?? 'refused'}` : '')).filter(Boolean);
   return said.length ? `(About the folders you asked to read: ${said.join(' ')})\n` : '';
 }
 
-/** A read-folder card whose outcome Claude hasn't been told yet (see readFolderReport). */
-const folderAskNews = (m) => m.role === 'read-folder' && !m.reported && (m.status === 'added' || m.status === 'declined');
+/**
+ * A read-folder card whose outcome Claude hasn't been told yet (see readFolderReport): allowed or turned down, or one
+ * the person pressed Allow on that turned out to be on the list already or couldn't be added (`answeredAt`).
+ */
+const folderAskNews = (m) => m.role === 'read-folder' && !m.reported && (m.status === 'added' || m.status === 'declined' || (!!m.answeredAt && (m.status === 'already' || m.status === 'refused')));
 
 /**
  * Take the task removals Claude asked for (```task-remove blocks, see taskRemoveBlock) out of a reply. Returns
@@ -1162,7 +1210,8 @@ export function turnPrompt({ text, branch, fromBuild = false, build = null, hist
       return `${m.text}${files}${askedAbout(m)}`;
     };
     // (What was said while Claude was still building came from a separate helper that saw the work half-done.)
-    const who = (m) => (m.role === 'user' ? 'Person' : m.role === 'question' ? 'Builder' : m.role === 'handoff' ? 'Branch Space' : m.duringBuild ? 'Helper' : 'You') + (m.duringBuild ? ' (while the work was still going on)' : m.autoReply ? ` (by yourself, after ${m.autoReply.files ? 'work you started' : 'commands'} finished)` : '');
+    const byYourself = (a) => (a.access && !a.files && !a.commands ? 'after the person answered what you asked for access to' : `after ${a.files ? 'work you started' : 'commands'} finished`);
+    const who = (m) => (m.role === 'user' ? 'Person' : m.role === 'question' ? 'Builder' : m.role === 'handoff' ? 'Branch Space' : m.duringBuild ? 'Helper' : 'You') + (m.duringBuild ? ' (while the work was still going on)' : m.autoReply ? ` (by yourself, ${byYourself(m.autoReply)})` : '');
     let transcript = history.map((m) => `${who(m)}: ${said(m)}`).join('\n\n');
     if (transcript.length > MAX_TRANSCRIPT) transcript = `…${transcript.slice(-MAX_TRANSCRIPT)}`;
     parts.push(`Our conversation so far:\n\n${transcript}\n\n---\n`);
@@ -1339,7 +1388,8 @@ export class Chats extends EventEmitter {
     this.quickJobMs = quickJobMs;
     this.gatherMs = gatherMs;
     // branch -> { ids: the quick jobs that ended there and may get a reply, since: when the first did, files: likewise the
-    // runs that made files ('<id>:<run>' -> { id, run }), timer }
+    // runs that made files ('<id>:<run>' -> { id, run }), access: the ids of the access cards the person answered (see
+    // noteAccessAnswered), timer }
     this.autoPending = new Map();
     // branch -> { auto, cancelled } while a reply is being got ready to start (the person's message, or one by itself)
     this.sending = new Map();
@@ -2203,7 +2253,8 @@ export class Chats extends EventEmitter {
 
   /**
    * One turn of Claude in the chat about `branch`: the person's message (`text`, `attachments`), or (`auto`: { ids,
-   * files, cancelled }) a reply Claude gives by itself after the quick commands `ids` or `files` finished (see replyByItself), which adds
+   * files, access, cancelled }) a reply Claude gives by itself after the quick commands `ids` or `files` finished, or the
+   * person answered the access cards `access` (see replyByItself), which adds
    * no message of the person's and leaves the commands still waiting for them as they are. One by itself isn't started
    * when the person's message came first (`cancelled`), Claude is already replying or is building the branch. Resolves
    * once Claude has started (null when it didn't).
@@ -2531,7 +2582,8 @@ export class Chats extends EventEmitter {
       ...of(...Object.keys(MAKE_BLOCKS)).map((b) => mark(b, this.filesMessage(branch, b))),
       ...issues.map((it) => mark(it, { role: 'issue', title: it.title, body: it.body, text: `Wrote an issue for Branch Space: "${it.title}"`, branch, at: Date.now() })),
       ...projectIssues.map((it) => mark(it, this.projectIssueMessage(branch, it, { github }))).filter(Boolean),
-      ...folderAsks.map((f) => mark(f, this.readFolderMessage(branch, f))),
+      // (Each with its reply's `turn`: Claude replies by itself once every one of them is answered, see noteAccessAnswered.)
+      ...folderAsks.map((f) => mark(f, { ...this.readFolderMessage(branch, f), turn })),
       // (A block the app couldn't read stays in the reply as text; a card says so, with the raw text to copy.)
       ...unreadable.map((u) => ({ role: 'unreadable', name: u.name, raw: u.raw, text: `Couldn't read a ${u.name} block`, ...(u.cutShort != null ? { cutShort: true, cutOff: u.cutShort } : u.unclosed ? { cutShort: true, unclosed: true } : {}), branch, at: Date.now() })),
     ];
@@ -4236,7 +4288,7 @@ export class Chats extends EventEmitter {
 
   /** What waits for Claude to reply by itself in the chat about `branch`, made when there is nothing yet. */
   pendingFor(branch) {
-    const p = this.autoPending.get(branch) ?? { ids: new Set(), files: new Map(), since: Date.now(), timer: null };
+    const p = this.autoPending.get(branch) ?? { ids: new Set(), files: new Map(), access: new Set(), since: Date.now(), timer: null };
     this.autoPending.set(branch, p);
     return p;
   }
@@ -4273,6 +4325,54 @@ export class Chats extends EventEmitter {
     });
   }
 
+  /**
+   * The access cards (see ACCESS_ROLES) of `chat` that Claude asked for in the same reply as card `m`, `m` among them
+   * (by the reply's `turn`; a card without one, made before cards had it, stands alone).
+   */
+  accessGroup(chat, m) {
+    return m.turn ? chat.messages.filter((x) => ACCESS_ROLES.has(x.role) && x.turn === m.turn) : [m];
+  }
+
+  /**
+   * Whether access card `m` of `chat` may get Claude to reply by itself (see noteAccessAnswered): the person pressed one
+   * of its buttons, Claude hasn't been told the answer yet, the person hasn't written in the chat since the card appeared
+   * (their message then tells it), and no other card of the same reply still waits for an answer.
+   */
+  accessWaiting(chat, m) {
+    if (!chat || !m || !ACCESS_ROLES.has(m.role) || !m.answeredAt || m.reported) return false;
+    const at = chat.messages.indexOf(m);
+    if (at < 0 || chat.messages.slice(at + 1).some((x) => x.role === 'user')) return false;
+    return !this.accessGroup(chat, m).some((x) => x.status === 'asking');
+  }
+
+  /**
+   * The person answered access card `id` in the chat about `branch` (allowed or declined a folder Claude asked to read):
+   * once every card of that reply is answered, Claude replies by itself in a moment (see replyByItself), told what was
+   * allowed, so it may use it now, and what wasn't, so it carries on without it. Not when the person has written since the
+   * card appeared: their message is the one Claude answers. While Claude replies, it comes after that reply (as for files),
+   * unless that reply told it already.
+   */
+  noteAccessAnswered(branch, id) {
+    if (!this.quickJobMs) return;
+    const chat = this.chats.get(branch);
+    const m = chat?.messages.find((x) => ACCESS_ROLES.has(x.role) && x.id === id);
+    if (!this.accessWaiting(chat, m)) return;
+    const p = this.pendingFor(branch);
+    for (const x of this.accessGroup(chat, m)) if (x.answeredAt) p.access.add(x.id);
+    this.gatherLater(branch, p);
+  }
+
+  /** The answered access cards waiting in `p` that may still get Claude to reply by itself in `chat` (see accessWaiting). */
+  accessReady(p, chat) {
+    return (chat?.messages ?? []).filter((m) => p.access?.has(m.id) && this.accessWaiting(chat, m));
+  }
+
+  /** Nothing gets Claude to reply by itself any more, in any chat here (the project is being closed). */
+  cancelAutoReplies() {
+    for (const p of this.autoPending.values()) clearTimeout(p.timer);
+    this.autoPending.clear();
+  }
+
   /** Look again in gatherMs whether Claude should reply by itself in the chat about `branch` (`p`: what waits for it). */
   gatherLater(branch, p) {
     clearTimeout(p.timer);
@@ -4290,20 +4390,22 @@ export class Chats extends EventEmitter {
 
   /**
    * No command waits for Claude to reply by itself in the chat about `branch` any more (it was told, or won't be now). Files
-   * it hasn't heard about yet keep waiting, for after the reply going on.
+   * and answered access cards it hasn't heard about yet keep waiting, for after the reply going on.
    */
   dropAutoPending(branch) {
     const p = this.autoPending.get(branch);
     if (!p) return;
     clearTimeout(p.timer);
     p.ids.clear();
-    if (this.filesReady(p, this.chats.get(branch)).length) this.gatherLater(branch, p);
+    const chat = this.chats.get(branch);
+    if (this.filesReady(p, chat).length || this.accessReady(p, chat).length) this.gatherLater(branch, p);
     else this.autoPending.delete(branch);
   }
 
   /**
    * Claude replies by itself in the chat about `branch` because commands approved there finished quickly (see
-   * noteQuickJob) or files it had made are finished (see noteFiles), so the person needn't ask how they went: one reply for all that ended close together. While another
+   * noteQuickJob), files it had made are finished (see noteFiles) or the person answered the cards where it asked for
+   * access (see noteAccessAnswered), so the person needn't ask how they went or write "go on": one reply for all that ended close together. While another
    * command of the same reply is about to start or still runs within the time, it waits for that (up to quickJobMs).
    * Not when Claude is replying already or the person's message is on its way: commands are then told with that one, and files
    * it doesn't tell yet get their note after it. While Claude builds the branch, the separate Claude of the side chat writes
@@ -4317,16 +4419,20 @@ export class Chats extends EventEmitter {
     const runs = this.runs(branch);
     const ready = [...p.ids].filter((id) => this.quickJob(this.jobs.get(id), runs.find((r) => r.jobId === id), chat));
     const files = this.filesReady(p, chat);
-    if (!ready.length && !files.length) return this.dropAutoPending(branch) ?? null;
+    const access = this.accessReady(p, chat);
+    if (!ready.length && !files.length && !access.length) return this.dropAutoPending(branch) ?? null;
     const turns = new Set(runs.filter((r) => ready.includes(r.jobId)).map((r) => r.turn ?? ''));
     const now = Date.now();
     const more = runs.some((r) => turns.has(r.turn ?? '') && (r.status === 'approved' || r.status === 'queued' || (r.status === 'running' && !(r.fromAutoReply && r.auto) && now - (r.startedAt ?? now) < this.quickJobMs)));
     if (more && now - p.since < this.quickJobMs) return this.gatherLater(branch, p) ?? null;
+    // (The access cards are told in this reply: none sets off another one.)
+    for (const m of access) p.access.delete(m.id);
     this.dropAutoPending(branch);
-    const me = { auto: true, cancelled: false, ids: ready, files };
+    const me = { auto: true, cancelled: false, ids: ready, files, access };
     this.sending.set(branch, me);
     try {
-      const live = files.length ? await this.liveWork(branch) : null;
+      // (While Claude builds the branch, the side chat's Claude replies: it reads folders too.)
+      const live = files.length || access.length ? await this.liveWork(branch) : null;
       if (live) return await this.sendDuringBuild(byItselfText(me), branch, { live, auto: me });
       return await this.turn(branch, { auto: me });
     } finally {
@@ -4925,31 +5031,39 @@ export class Chats extends EventEmitter {
    * The person pressed "Allow for this project" on card `id`: the folder is added to the project's list (Settings →
    * Project → Folders chat Claude may read), checked again first exactly as Settings checks one (changeReadFolders),
    * so a folder swapped for a link to somewhere refused meanwhile isn't added; the card then says why. Chats read it
-   * from the next message on (see the readFolders getter). Returns the chat.
+   * from the next turn on (see the readFolders getter), which Claude may take by itself (see noteAccessAnswered).
+   * Returns the chat.
    */
   allowReadFolder(branch, id) {
     const m = this.readFolderCard(branch, id);
     if (m.status !== 'asking') throw new Error('That was already dealt with');
     const list = readReadFolders(this.dataDir);
     const ask = readFolderAsk(m.folder, list, this.readFolderChecks);
+    // (Pressed: Claude is told how it went, see folderAskNews, and may carry on by itself.)
+    const answered = { answeredAt: Date.now(), reported: false };
     if (ask.status === 'already') {
-      this.patchReadFolder(branch, id, { status: 'already', text: `Asked to read the folder ${m.folder}, which this project's chats may read already` });
-      return this.viewOf(branch);
+      this.patchReadFolder(branch, id, { status: 'already', text: `Asked to read the folder ${m.folder}, which this project's chats may read already`, ...answered });
+    } else {
+      try {
+        saveReadFolders(this.dataDir, changeReadFolders(list, { add: m.folder }, this.readFolderChecks));
+        this.patchReadFolder(branch, id, { status: 'added', addedAt: Date.now(), ...answered });
+      } catch (err) {
+        this.patchReadFolder(branch, id, { status: 'refused', reason: err.message, text: `Asked to read the folder ${m.folder}, which could not be allowed: ${err.message}`, ...answered });
+      }
     }
-    try {
-      saveReadFolders(this.dataDir, changeReadFolders(list, { add: m.folder }, this.readFolderChecks));
-      this.patchReadFolder(branch, id, { status: 'added', addedAt: Date.now(), reported: false });
-    } catch (err) {
-      this.patchReadFolder(branch, id, { status: 'refused', reason: err.message, text: `Asked to read the folder ${m.folder}, which could not be allowed: ${err.message}` });
-    }
+    this.noteAccessAnswered(branch, id);
     return this.viewOf(branch);
   }
 
-  /** The person pressed "Not now" on card `id`: nothing is added, and Claude is told with the next message. */
+  /**
+   * The person pressed "Not now" on card `id`: nothing is added, and Claude is told, by itself once the other cards of
+   * its reply are answered too (see noteAccessAnswered), or with the next message.
+   */
   declineReadFolder(branch, id) {
     const m = this.readFolderCard(branch, id);
     if (m.status !== 'asking') throw new Error('That was already dealt with');
-    this.patchReadFolder(branch, id, { status: 'declined', reported: false });
+    this.patchReadFolder(branch, id, { status: 'declined', answeredAt: Date.now(), reported: false });
+    this.noteAccessAnswered(branch, id);
     return this.viewOf(branch);
   }
 

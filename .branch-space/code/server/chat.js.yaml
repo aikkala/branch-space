@@ -101,8 +101,8 @@ symbols:
     description: Takes the read-folder blocks Claude wrote out of its reply, one entry per folder, without allowing anything.
     fingerprint: 0fd89a04
   readFolderReport:
-    description: The note Claude gets with the next message about the folders it asked to read that the person allowed or turned down since, so it knows the outcome once; empty when there is none.
-    fingerprint: 4cf77c2f
+    description: The note Claude gets with its next turn about the folders it asked to read that the person allowed or turned down since (or pressed Allow on that turned out to be allowed already or couldn't be added), so it knows the outcome once; empty when there is none.
+    fingerprint: "02857860"
   Chats.readFolderMessage:
     description: Makes the chat card for a folder Claude asked to read, with its full path (~ expanded, links followed) and the reason, checked now as Settings checks a folder being added; one that can't be allowed says why, one the chats may read already says so. Taken from the replies of both the normal chat and the side chat while Claude builds.
     fingerprint: a416d696
@@ -110,11 +110,11 @@ symbols:
     description: Finds a read-folder card in a branch's chat by its id, or says it is gone.
     fingerprint: 029ed975
   Chats.allowReadFolder:
-    description: '"Allow for this project": adds the card''s folder to the project''s list of folders chats may read (the one Settings → Project shows), checked again exactly as Settings checks one, so chats read it from the next message on; a folder refused meanwhile marks the card refused with the reason.'
-    fingerprint: 1b6c2884
+    description: '"Allow for this project": adds the card''s folder to the project''s list of folders chats may read (the one Settings → Project shows), checked again exactly as Settings checks one, so chats read it from the next turn on; a folder refused meanwhile marks the card refused with the reason. The answer may get Claude to carry on by itself (see Chats.noteAccessAnswered).'
+    fingerprint: 527ec96b
   Chats.declineReadFolder:
-    description: '"Not now": marks a read-folder card as declined, adds nothing, and Claude is told with the next message.'
-    fingerprint: 8d211573
+    description: '"Not now": marks a read-folder card as declined and adds nothing; Claude is told, by itself once the other cards of its reply are answered (see Chats.noteAccessAnswered), or with the next message.'
+    fingerprint: cf1eb66d
   folderNews:
     description: "The one line Claude is told about its folder in a turn: that the branch moved from one commit to another since its last reply (with how many commits, or that its history was rewritten), so files read before may have changed; or that its folder couldn't be updated, why, and where the up-to-date code can be read. Empty when there is nothing to say."
     fingerprint: d70c2f68
@@ -183,7 +183,7 @@ symbols:
   Chats.replyParts:
     description: "Takes what the app acts on out of Claude's reply in the chat (tasks to add or change, issues to check and send, folders Claude asks to read, files to make for the person, commands set up to run later and, outside the side chat, commands and jobs to run, marked as coming from the same reply, and requests to stop, close, remove or take a job off the queue, told apart from jobs to run by the first line of their job block) and makes their chat messages. Commands asked for in a reply Claude gave by itself are marked so (see Chats.quickJob)."
     notes: All kinds of block are found in one pass over the reply (see takeBlocks in server/chatBlocks.js), so a block mentioned or quoted inside another one, such as a run block in a task's description, stays that block's text and is never acted on by itself. A message made from a block whose uneven code fences were repaired is marked repaired, so its card says to check where the block ends.
-    fingerprint: "3a4c60e7"
+    fingerprint: "e8940060"
   Chats.usesFolder:
     description: Whether Claude is replying in the chat in a checkout of the branch, which a new job there must wait for. The side chat held while Claude builds doesn't count, as it only reads the builder's folder.
     fingerprint: eef90831
@@ -533,18 +533,37 @@ symbols:
     description: "Looks again a moment later (GATHER_MS) whether Claude should reply by itself in a chat, so commands that end close together get one reply."
     fingerprint: 3188ba28
   Chats.dropAutoPending:
-    description: "Forgets the quick commands waiting for Claude to reply by itself in a chat, once Claude was told them or won't be now. Finished files it hasn't told about keep waiting, for after the reply going on."
-    fingerprint: 1e99ce05
+    description: "Forgets the quick commands waiting for Claude to reply by itself in a chat, once Claude was told them or won't be now. Finished files and answered access cards it hasn't told about keep waiting, for after the reply going on."
+    fingerprint: eb8368f7
   Chats.replyByItself:
-    description: "Claude replies by itself in a chat because commands the person approved there finished quickly, or files it had made are finished, so the person needn't ask how they went: one reply for all that ended close together, waiting (up to the time limit) for other commands of the same reply still about to start, waiting in the queue or running."
+    description: "Claude replies by itself in a chat because commands the person approved there finished quickly, files it had made are finished, or the person answered the cards where it asked for access, so the person needn't ask how they went or write \"go on\": one reply for all that ended close together, waiting (up to the time limit) for other commands of the same reply still about to start, waiting in the queue or running."
     notes: "Not while Claude is replying already or the person's message is on its way: commands are then told with that one, and files it doesn't tell yet get their note after it. While Claude builds the branch, the side chat's separate Claude writes the note about files. One that can't be started isn't tried again."
-    fingerprint: 6dc6502f
+    fingerprint: aee001d4
   Chats.pendingFor:
-    description: "What waits for Claude to reply by itself in a chat: the quick commands and the finished files it hasn't told about yet."
-    fingerprint: 598cdc6b
+    description: "What waits for Claude to reply by itself in a chat: the quick commands, the finished files and the answered access cards it hasn't told about yet."
+    fingerprint: 98ca95be
   Chats.noteFiles:
     description: "A run that made files has ended: Claude writes a short note about it by itself in the open chat it was asked for in, however long it took. A change the person asked for in the Console belongs to no chat, so it gets none."
     fingerprint: ea68d922
+  Chats.noteAccessAnswered:
+    description: "The person answered a card where Claude asked for access (a folder to read): once every such card of that reply is answered, allowed or declined, Claude replies by itself in a moment, told what was allowed (so it may use it now) and what wasn't (so it carries on without it)."
+    notes: "Not when the person has written in the chat since the card appeared: their message is the one Claude answers, and it tells the outcome. A card answered while Claude replies gets its reply after that one, unless that reply told it already."
+    fingerprint: 658b00a9
+  Chats.accessWaiting:
+    description: "Whether an answered access card may still get Claude to reply by itself: Claude hasn't been told the answer, the person hasn't written since the card appeared, and no other card of the same reply still waits."
+    fingerprint: d1524705
+  Chats.accessGroup:
+    description: "The access cards Claude asked for in the same reply as a given card (by the reply's turn id), so the reply by itself waits until all of them are answered."
+    fingerprint: fc2b2baa
+  Chats.accessReady:
+    description: "The answered access cards waiting for Claude to reply by itself in a chat that still may (see Chats.accessWaiting)."
+    fingerprint: 0c88f437
+  Chats.cancelAutoReplies:
+    description: "Stops every reply Claude was about to give by itself in this project's chats, when the project is closed."
+    fingerprint: 141f9aa7
+  accessAnsweredText:
+    description: "What Claude is told in place of the person's message when it replies by itself after the person answered its access cards: which folder was allowed, so it may read it now, and which was declined, so it carries on without it."
+    fingerprint: "16928312"
   Chats.filesReady:
     description: "The finished files Claude still has to tell about in a chat: not those it heard of meanwhile, removed, or gone on with in another run."
     fingerprint: 7accf793
