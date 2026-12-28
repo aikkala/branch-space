@@ -1,0 +1,11 @@
+done:
+  - Job slots, Bring along (both), Leftover allowance and Folders-not-looked-in cards each show one sentence under the heading
+  - The removed detail is still available as hover text on the note
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The four long Settings notes are one sentence each, with the rest in the note's hover text.
+    done: [1, 2]
+    files: [web/src/Slots.jsx, web/src/BringAlong.jsx, web/src/Leftover.jsx, web/src/Settings.jsx, server/settingsLayout.test.js, server/settingsRealValues.test.js]
+    evidence:
+      - { kind: test, what: Settings layout and real-values tests (updated for the new wording), test: [server/settingsLayout.test.js, server/settingsRealValues.test.js] }
+      - { kind: command, what: Full suite passes, command: "npm test", result: "2953 pass, 0 fail" }
