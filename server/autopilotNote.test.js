@@ -192,3 +192,57 @@ test("without gathering, the closing note still says when a task of the run didn
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+// A "done" note about a gathering branch goes once that branch is merged into the main line or gone.
+const GB = 'autopilot/2026-12-28-3';
+const DONE = `The tasks you picked for autopilot are done. The finished work is together on ${GB}.`;
+function doneNoteList(dir, note) {
+  const { list } = setup(dir);
+  Object.assign(list.autopilot, { note, gatherBranch: GB, gather: true });
+  return list;
+}
+
+test('the note clears once the gathering branch is merged', () => {
+  const dir = tmp();
+  try {
+    const list = doneNoteList(dir, DONE);
+    assert.equal(list.clearMergedDoneNote(['main', GB], { [GB]: { status: 'merged' } }), true);
+    assert.equal(list.autopilot.note, null);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the note clears once the gathering branch is deleted', () => {
+  const dir = tmp();
+  try {
+    const list = doneNoteList(dir, DONE);
+    assert.equal(list.clearMergedDoneNote(['main'], {}), true);
+    assert.equal(list.autopilot.note, null);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('the note stays while the gathering branch is not merged', () => {
+  const dir = tmp();
+  try {
+    const list = doneNoteList(dir, DONE);
+    assert.equal(list.clearMergedDoneNote(['main', GB], { [GB]: { status: 'clean' } }), false);
+    assert.equal(list.autopilot.note, DONE);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a "Stopped:" note stays even after the branch is merged', () => {
+  const dir = tmp();
+  try {
+    const note = "Stopped: the task left builds on a task that didn't finish.";
+    const list = doneNoteList(dir, note);
+    assert.equal(list.clearMergedDoneNote(['main', GB], { [GB]: { status: 'merged' } }), false);
+    assert.equal(list.autopilot.note, note);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

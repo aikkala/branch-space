@@ -1287,6 +1287,23 @@ export class Tasks extends EventEmitter {
     return true;
   }
 
+  /**
+   * Autopilot's "done" note points at the gathering branch; once that branch is merged into the main line (by the app,
+   * a GitHub PR or git outside it) or gone, the person has dealt with the round and the note goes. `branches`: the
+   * local branch names; `vsDefault`: each one's comparison with the main line (status 'merged'). "Stopped: …" and other
+   * notes stay. With no gathering branch (each task on its own branch) the note names none, so it is left to the ×
+   * (hideNote): telling which branches belong to the round reliably isn't possible. Returns whether it was cleared.
+   */
+  clearMergedDoneNote(branches, vsDefault) {
+    const a = this.autopilot;
+    if (a.on || !isDoneNote(a.note) || !a.gatherBranch || !a.note.includes(` ${a.gatherBranch}`)) return false;
+    const exists = branches.includes(a.gatherBranch);
+    if (exists && vsDefault?.[a.gatherBranch]?.status !== 'merged') return false;
+    a.note = null;
+    this.changed();
+    return true;
+  }
+
   /** Whether autopilot, switched on now for every task, would have a task it can start (see startable). */
   hasWorkForAutopilot() {
     return startable(this.tasks, 1, null).length > 0;
