@@ -27,7 +27,7 @@ symbols:
       - Stop Claude's task together with autopilot in one request (autopilot off first, then the jobs), from a branch ("Stop Claude and autopilot", stopping that branch's task) or from the task list (stopping every task autopilot builds, no chats, commands or reviews); either way the stopped tasks go back on the list to carry on from their branches when autopilot starts again
       - Switch autopilot on by itself when Claude allowance would otherwise go unused (Settings → Use leftover Claude allowance), telling the person
       - Post a new issue on this project's GitHub page or on another open project's, with its linked task on that project's list
-      - Follow the open PRs on GitHub, including ones from someone else's copy of the project
+      - Follow the open PRs on GitHub, including ones from someone else's fork of the project
       - Notice changes made outside the app, and keep a downloaded project in step with GitHub (opened again later, it opens at once from its earlier clone and the first download runs in the background)
       - Check GitHub on request in one go (download the latest branches, which for a downloaded project is its full "get latest", and ask about the PRs), saying separately which part failed
       - For a project opened from a folder, download GitHub's branches in the background every few minutes (only the origin/… lines), remembering when that last worked or failed

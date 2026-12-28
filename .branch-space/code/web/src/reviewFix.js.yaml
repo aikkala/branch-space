@@ -3,7 +3,7 @@ description: >
 symbols:
   reviewFix:
     description: >
-      Puts together the PR, Claude's review of it and the branch here the PR is followed on (with the latest job there) into what the fix box should say, including whether the PR changed since the review and whether it comes from someone else's copy.
+      Puts together the PR, Claude's review of it and the branch here the PR is followed on (with the latest job there) into what the fix box should say, including whether the PR changed since the review and whether it comes from someone else's fork.
     fingerprint: 7894f591
   isReviewFix:
     description: Whether a job on a branch is Claude fixing the findings of its review of the branch's PR.

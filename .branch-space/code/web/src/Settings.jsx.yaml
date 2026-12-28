@@ -1,5 +1,5 @@
 description: >
-  The Settings window, opened from the top bar. It holds the theme choice, with a small preview of each theme, whether to show changes suggested from other people's copies, which branch is the project's main line, which files and folders not saved with the project are brought along into branch copies (see BringAlong.jsx), notifications (in the browser and as phone alerts), using leftover Claude allowance (autopilot starting by itself in ticked projects, see Leftover.jsx), which Claude model and reasoning level each kind of work uses, how many closed chats are kept and how many days make a chat old, the place to look for a newer version of the app and choose between every change and releases only, the switch to start Branch Space when the person logs in (see LoginStart.jsx), logging in a phone or another browser with a one-time QR code (see DeviceLogin.jsx), and the way to report a problem or idea.
+  The Settings window, opened from the top bar. It holds the theme choice, with a small preview of each theme, whether to show changes suggested from other people's forks, which branch is the project's main line, which files and folders not saved with the project are brought along into branch copies (see BringAlong.jsx), notifications (in the browser and as phone alerts), using leftover Claude allowance (autopilot starting by itself in ticked projects, see Leftover.jsx), which Claude model and reasoning level each kind of work uses, how many closed chats are kept and how many days make a chat old, the place to look for a newer version of the app and choose between every change and releases only, the switch to start Branch Space when the person logs in (see LoginStart.jsx), logging in a phone or another browser with a one-time QR code (see DeviceLogin.jsx), and the way to report a problem or idea.
 symbols:
   SkipFoldersSection:
     description: "Settings → Project → \"Folders not looked in for files a run made\": the folder names skipped when a finished run's files are listed, as a wrapping row of small chips (a × to remove one; .git/ marked \"always\", with why in the note; a \"Cargo only\" mark on target/; names added for this project bordered apart). A labelled box of its own adds a name (with or without a trailing slash); \"Restore defaults\" brings back defaults taken off and \"Reset all\" drops added names too. Each change is saved at once."
@@ -14,7 +14,7 @@ symbols:
     description: Gives a view the theme in use and keeps it up to date when it is changed in Settings.
     fingerprint: aa0b08fb
   useShowForkPrs:
-    description: Gives the picture the Settings choice of whether to show changes suggested from other people's copies of the project.
+    description: Gives the picture the Settings choice of whether to show changes suggested from other people's forks of the project.
     fingerprint: 9785fe8c
   useShowPrLines:
     description: Gives the picture the choice of whether to draw the dashed lines for open PRs.

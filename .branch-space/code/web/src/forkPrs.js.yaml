@@ -1,9 +1,9 @@
 description: >
-  Words and choices for open PRs from someone else's copy of the project, each drawn as a row of its own (see layout.js): the row's label ("ada's copy · <title>", the title shortened to fit the screen), its hover text and its "from someone's copy" tag, and which rows are shown. Also whether the dashed lines of open PRs are shown at all (turning them off hides these rows too) and which ones are hidden one by one.
+  Words and choices for open PRs from someone else's fork of the project, each drawn as a row of its own (see layout.js): the row's label ("ada's fork · <title>", the title shortened to fit the screen), its hover text and its "from someone's fork" tag, and which rows are shown. Also whether the dashed lines of open PRs are shown at all (turning them off hides these rows too) and which ones are hidden one by one.
 symbols:
   forkPrText:
     description: >
-      The label at the end of such a PR's row ("alice's copy · <title>", the title shortened to a number of characters, its PR number left to its dashed line so it shows once), the hover text with the whole title, and the small "from someone's copy" tag.
+      The label at the end of such a PR's row ("alice's fork · <title>", the title shortened to a number of characters, its PR number left to its dashed line so it shows once), the hover text with the whole title, and the small "from someone's fork" tag.
     fingerprint: 45546cc6
   loadShowForkPrs:
     description: Whether the rows of other people's PRs are shown; on unless turned off in Settings.
@@ -39,5 +39,5 @@ symbols:
     fingerprint: cc082497
   shownForkPrs:
     description: >
-      Which PRs from someone else's copy get a row: none when their own switch or "Show lines for open PRs" is off, and not those hidden one by one.
+      Which PRs from someone else's fork get a row: none when their own switch or "Show lines for open PRs" is off, and not those hidden one by one.
     fingerprint: 1cee79ad

@@ -63,7 +63,7 @@ symbols:
     description: The single message a PR combined into one step gets.
     fingerprint: a39621e2
   GithubOverview.combinedRecord:
-    description: After a PR was combined into one step, which step on GitHub holds it, for Branch Space's record. A branch in someone else's copy is recorded with its owner's name in front, so it is never mixed up with a branch here of the same name.
+    description: After a PR was combined into one step, which step on GitHub holds it, for Branch Space's record. A branch in someone else's fork is recorded with its owner's name in front, so it is never mixed up with a branch here of the same name.
     fingerprint: b00a1ce4
   GithubOverview.mergedRecord:
     description: What Branch Space's record of an already accepted PR would be if it was combined into one step, for PRs accepted on GitHub's website.

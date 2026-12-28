@@ -22,7 +22,7 @@ import { SuggestBranch } from './Suggest.jsx';
 import { Window } from './Window.jsx';
 import { StopAsk } from './StopAsk.jsx';
 import { autopilotBuilds as buildsThis, stopClaudeArgs, stopClaudeAsk } from './stopAsk.js';
-import { copyName, saveShowForkPrs } from './forkPrs.js';
+import { forkName, saveShowForkPrs } from './forkPrs.js';
 import { cantSendTo } from './reviewClash.js';
 import { offersPr } from './mergeAdvice.js';
 import { BuildSteps } from './BuildSteps.jsx';
@@ -1016,11 +1016,11 @@ function StartOver({ job, branch, branches, defaultBranch, onRestart, onClose })
   );
 }
 
-// What a PR from someone else's copy is, in its panel's hover text (it used to be a note under the header).
+// What a PR from someone else's fork is, in its panel's hover text (it used to be a note under the header).
 const FORK_PR_HINT = "It isn't one of your branches, so you can't build on it or merge it here. You can look at it, have Claude review it, and accept it on GitHub if you like it.";
 
 /**
- * A PR from someone else's copy of the project (drawn as a faint line from space): what it is, who sent it, a link
+ * A PR from someone else's fork of the project (drawn as a faint line from space): what it is, who sent it, a link
  * to GitHub and Claude's review. It isn't one of the person's branches, so nothing here builds on it or merges it.
  */
 function ForkPrPanel({ pr, state, onClose, onReview }) {
@@ -1028,9 +1028,9 @@ function ForkPrPanel({ pr, state, onClose, onReview }) {
   return (
     <Window as="aside" className="panel" id="side-panel" layer="panel" restoreKey={`fork-pr-${pr.number}`} onClose={onClose}>
       <PanelHead title={`PR #${pr.number}: ${pr.title || 'untitled'}`}
-                 chip={<div className="chip fork-pr" title={FORK_PR_HINT}>From {copyName(pr)}</div>} />
+                 chip={<div className="chip fork-pr" title={FORK_PR_HINT}>From {forkName(pr)}</div>} />
       <p className="muted small">
-        <b>{who}</b> suggested this change from their own copy of the project on GitHub
+        <b>{who}</b> suggested this change from their own fork of the project on GitHub
         {pr.base ? <>, to go into <b>{pr.base}</b></> : null}. Its work started from the point on{' '}
         <b>{state.defaultBranch}</b> where its row leaves that line.
       </p>
@@ -1053,7 +1053,7 @@ function ForkPrPanel({ pr, state, onClose, onReview }) {
         <h3>In the picture</h3>
         <div className="card-row" data-tour-stack>
           <button onClick={() => { saveShowForkPrs(false); onClose(); }}
-                  title="Stops drawing the rows for PRs from other people's copies. You can turn them back on in Settings, under Look.">
+                  title="Stops drawing the rows for PRs from other people's forks. You can turn them back on in Settings, under Look.">
             Hide these rows
           </button>
         </div>
@@ -1061,7 +1061,7 @@ function ForkPrPanel({ pr, state, onClose, onReview }) {
       <section className="side-card">
         <h3>Details</h3>
         <p className="small">
-          From: {copyName(pr)}{pr.branch ? <> (their branch <b>{pr.branch}</b>)</> : null}
+          From: {forkName(pr)}{pr.branch ? <> (their branch <b>{pr.branch}</b>)</> : null}
           {pr.sha ? <><br />Newest change: <code>{pr.sha.slice(0, 7)}</code></> : null}
         </p>
       </section>
@@ -1452,7 +1452,7 @@ function CombinedStep({ sha, state, onSelectBranch }) {
   const mark = state.combined.find((c) => c.commit === sha);
   const r = data?.record ?? mark;
   const steps = data?.steps ?? null;
-  // A PR from someone else's copy of the project is remembered as "owner:branch": no branch here goes by that name.
+  // A PR from someone else's fork of the project is remembered as "owner:branch": no branch here goes by that name.
   const elsewhere = r.branch.includes(':');
   return (
     <section className="side-card combined-step">
@@ -1476,7 +1476,7 @@ function CombinedStep({ sha, state, onSelectBranch }) {
       )}
       {steps?.length > 0 && (
         <>
-          <p className="muted small combined-steps">Its original commits{data?.branchHere ? '' : elsewhere ? ' (the branch is in someone else\'s copy of the project)' : ' (the branch itself has been removed)'}:</p>
+          <p className="muted small combined-steps">Its original commits{data?.branchHere ? '' : elsewhere ? ' (the branch is in someone else\'s fork of the project)' : ' (the branch itself has been removed)'}:</p>
           <ul className="commits">
             {steps.map((c) => (
               <li key={c.sha} title={`Commit ${c.sha}`}>{c.subject} <span className="muted">· {c.when}</span></li>
@@ -1763,7 +1763,7 @@ function PullRequest({ branch, pr, githubPr = null, canCreate = true, head, defa
         <div className="pr-cant-send">
           <p className="small">
             {pr.fromFork || !pr.remote
-              ? <>This PR comes from someone else's copy of the project, so changes made here can't be sent to it.</>
+              ? <>This PR comes from someone else's fork of the project, so changes made here can't be sent to it.</>
               : <>GitHub didn't let the newest changes be sent to this PR ({pr.sendError}).</>}
           </p>
           {canCreate && !busy && (

@@ -167,7 +167,7 @@ function Item({ item, kind, stage, now, oldest, branchHere, onShowBranch, task, 
         {item.author && <span>by {item.author}</span>}
         {kind === 'pr' && item.branch && (
           <span>
-            {item.fromFork ? 'from a copy of the project' : <>branch <code>{item.branch}</code></>}
+            {item.fromFork ? 'from a fork' : <>branch <code>{item.branch}</code></>}
             {item.base && <> → {item.base}</>}
           </span>
         )}

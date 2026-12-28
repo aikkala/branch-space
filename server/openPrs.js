@@ -1,7 +1,7 @@
 import { fetchPr, prRef } from './review.js';
 
 /**
- * The project's open PRs on GitHub, for the picture. PRs from someone else's copy of the project (a fork) have a
+ * The project's open PRs on GitHub, for the picture. PRs from someone else's fork of the project have a
  * branch that isn't here, so their code is downloaded into the hidden PR refs (`prRef`, as for reviews) and each is
  * drawn as a row of its own, out of the commit its work started from (`from`) to an end placed by when its newest commit
  * was made (`headTime`). PRs whose branch is in the project's own GitHub copy are already drawn (as
@@ -17,7 +17,7 @@ const EMPTY = Object.freeze({ forks: [], own: [] });
 
 /**
  * How many open PRs are asked for: enough for every open PR of all but the busiest projects, as each PR from someone
- * else's copy gets its own row in the picture (the "Hide all PR lines" setting is how to turn them off).
+ * else's fork gets its own row in the picture (the "Hide all PR lines" setting is how to turn them off).
  */
 export const OPEN_PR_LIMIT = 100;
 

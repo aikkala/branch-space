@@ -38,7 +38,7 @@ export function prStatus(githubPr, base = 'main', { cleanHere = false } = {}) {
   return { stage, label, parts };
 }
 
-/** GitHub's list entry for this branch's PR, found by its number (a branch name may be shared with someone else's copy). */
+/** GitHub's list entry for this branch's PR, found by its number (a branch name may be shared with someone else's fork). */
 export function githubPrFor(record, githubPrs) {
   if (!record?.number || record.state !== 'open' || !Array.isArray(githubPrs)) return null;
   return githubPrs.find((p) => p.number === record.number) ?? null;

@@ -1,4 +1,4 @@
-// Fixing a clashing PR whose branch is only on GitHub (or in someone else's copy), end to end with stand-ins for
+// Fixing a clashing PR whose branch is only on GitHub (or in someone else's fork), end to end with stand-ins for
 // GitHub (`gh`) and Claude. Run with: npm test
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -33,7 +33,7 @@ async function commit(cwd, file, text, message) {
  * A project whose "GitHub" is a bare repository on disk (its address looks like GitHub's, and git is told to use the
  * folder instead). PR #13 changes a.txt on the branch `prBranch`, which is only on GitHub; the main line changed the
  * same line after it, so the two clash. With `fromFork`, the PR's work is only in GitHub's PR refs (it came from
- * someone else's copy), not on a branch there.
+ * someone else's fork), not on a branch there.
  */
 async function setup(dir, { prBranch, fromFork = false }) {
   const bare = path.join(dir, 'origin.git');
@@ -154,7 +154,7 @@ test('a clashing PR whose branch is only on GitHub gets a branch here, Claude fi
   });
 });
 
-test("a clashing PR from someone else's copy is fixed on a branch here, but says the fix can't be sent to it", async () => {
+test("a clashing PR from someone else's fork is fixed on a branch here, but says the fix can't be sent to it", async () => {
   await withProject({ prBranch: 'main', fromFork: true }, async ({ repoDir, project, call }) => {
     const fix = await call('/prs/13/fix-clash', {});
     assert.equal(fix.status, 200, fix.data.error);
@@ -166,7 +166,7 @@ test("a clashing PR from someone else's copy is fixed on a branch here, but says
 
     const sent = await call('/prs/update', { branch: 'pr-13-main' });
     assert.equal(sent.status, 400);
-    assert.match(sent.data.error, /someone else's copy.*make a new PR from this branch instead/s);
+    assert.match(sent.data.error, /someone else's fork.*make a new PR from this branch instead/s);
   });
 });
 
@@ -263,7 +263,7 @@ test('a branch here that is behind the PR (newer work made elsewhere) takes the 
   });
 });
 
-test("the findings of a PR from someone else's copy are fixed on a branch here, but can't be sent to it", async () => {
+test("the findings of a PR from someone else's fork are fixed on a branch here, but can't be sent to it", async () => {
   await withProject({ prBranch: 'main', fromFork: true }, async ({ repoDir, prSha, project, call }) => {
     reviewed(project, prSha);
     const fix = await call('/prs/13/fix-review', { findings: [0] });
@@ -275,7 +275,7 @@ test("the findings of a PR from someone else's copy are fixed on a branch here, 
     assert.equal((await git(['rev-parse', '-q', '--verify', 'main:fixed.txt'], { cwd: repoDir, allowFail: true })).code, 1, 'the main line is left alone');
     const sent = await call('/prs/update', { branch: 'pr-13-main' });
     assert.equal(sent.status, 400);
-    assert.match(sent.data.error, /someone else's copy.*make a new PR from this branch instead/s);
+    assert.match(sent.data.error, /someone else's fork.*make a new PR from this branch instead/s);
   });
 });
 

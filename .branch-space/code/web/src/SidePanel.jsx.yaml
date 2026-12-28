@@ -1,5 +1,5 @@
 description: >
-  The panel on the right with details and actions for whatever is picked in the picture: a branch here, a branch on the remote, a single commit, or a change suggested from someone else's copy of the project.
+  The panel on the right with details and actions for whatever is picked in the picture: a branch here, a branch on the remote, a single commit, or a change suggested from someone else's fork of the project.
 symbols:
   statusText:
     description: >
@@ -65,7 +65,7 @@ symbols:
     fingerprint: bcc89a62
   ForkPrPanel:
     description: >
-      Details for a PR from someone else's copy of the project (what clicking its row shows), in cards like the branch panel: Claude's review and a link to GitHub, a way to hide these rows, and its details. It offers no building or merging, since it isn't one of the person's branches (the header's hover text says so).
+      Details for a PR from someone else's fork of the project (what clicking its row shows), in cards like the branch panel: Claude's review and a link to GitHub, a way to hide these rows, and its details. It offers no building or merging, since it isn't one of the person's branches (the header's hover text says so).
     fingerprint: "12f2d70f"
   PlanProgress:
     description: The progress bar of Claude's work while it builds the branch - how many of its planned steps are done and which comes next - unfolding to the whole list of steps.

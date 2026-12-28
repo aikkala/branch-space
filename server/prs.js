@@ -15,7 +15,7 @@ import { scrubCredentials } from './remote.js';
  * Records are kept in DATA_DIR/prs.json: { [branch]: { url, number, title, base, state, remote, headSha, runApp,
  * createdAt, checkedAt } } where state is 'open' | 'merged' | 'closed'. A PR made elsewhere and taken in here (see
  * `adopt`) also has `adopted`, `headBranch` (its branch's name on GitHub, when that differs from the one here) and
- * `fromFork` (it comes from someone else's copy, so nothing can be sent to it from here). `sendError` says why the
+ * `fromFork` (it comes from someone else's fork, so nothing can be sent to it from here). `sendError` says why the
  * last try to send newer changes to the PR was refused. `mergeable` is GitHub's last word on whether the PR clashes,
  * `mergeableSha` the PR tip that word was about, and `sentAt` when newer changes were last sent to the PR.
  */
@@ -62,7 +62,7 @@ export function withClosingLines(body, issues = []) {
   return text ? `${text}\n\n${lines}` : lines;
 }
 
-/** Nothing can be sent to this PR from here: it is from someone else's copy, or GitHub refused the last try. */
+/** Nothing can be sent to this PR from here: it is from someone else's fork, or GitHub refused the last try. */
 export function cantSendTo(pr) {
   return !!pr && (!!pr.fromFork || !pr.remote || !!pr.sendError);
 }
@@ -181,7 +181,7 @@ export class PullRequests extends EventEmitter {
   /**
    * Send `branch` to GitHub and open a PR into `base`. Resolves to the stored record (with `branch`).
    * If the branch already has an open PR, its newest commits are sent instead (see `sendUpdate`), unless nothing can
-   * be sent to that PR (it is from someone else's copy, or GitHub refused): then a new PR is made in its place.
+   * be sent to that PR (it is from someone else's fork, or GitHub refused): then a new PR is made in its place.
    */
   async create({ branch, base, title, body, runApp = false }) {
     if (!(await this.repo.branchExists(branch))) throw new Error(`There is no branch called '${branch}'`);
@@ -246,7 +246,7 @@ export class PullRequests extends EventEmitter {
   }
 
   /**
-   * Take in an open PR that was made elsewhere (on GitHub, or from someone else's copy of the project), whose work
+   * Take in an open PR that was made elsewhere (on GitHub, or from someone else's fork of the project), whose work
    * is now on the local `branch`, so the app follows it like its own: { url, number, title, base, headSha (the PR's
    * newest commit on GitHub), headBranch (its branch's name there), fromFork }. Resolves to the record (with `branch`).
    */
@@ -277,7 +277,7 @@ export class PullRequests extends EventEmitter {
     if (pr.state !== 'open') throw new Error(`The PR for '${branch}' is ${pr.state} and can't take new changes`);
     if (pr.fromFork || !pr.remote) {
       throw new Error(
-        "This PR comes from someone else's copy of the project, so changes can't be sent to it from here. " +
+        "This PR comes from someone else's fork of the project, so changes can't be sent to it from here. " +
           'You can make a new PR from this branch instead.',
       );
     }

@@ -42,7 +42,7 @@ test('warns when the PR has newer work than the version Claude reviewed', () => 
   assert.equal(reviewFix({ pr: { ...pr, headSha: 'bbb' }, entry: { ...entry, headSha: null } }).outdated, false, 'unknown is not outdated');
 });
 
-test("a PR from someone else's copy says so", () => {
+test("a PR from someone else's fork says so", () => {
   assert.equal(reviewFix({ pr: { ...pr, fromFork: true }, entry }).fromFork, true);
   assert.equal(reviewFix({ pr, entry, here: { branch: 'pr-13-main', record: { ...record, fromFork: true }, head: 'aaa', job: null } }).fromFork, true);
 });

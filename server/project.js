@@ -323,7 +323,7 @@ export async function openProject(repoArg, opts = {}) {
       log.error(`branch-space: couldn't look into how PRs went in on GitHub: ${err.message}`);
     }
   }
-  // Open PRs on GitHub, including ones from someone else's copy of the project (drawn as faint lines).
+  // Open PRs on GitHub, including ones from someone else's fork of the project (drawn as faint lines).
   const openPrs = new OpenPullRequests(repo, prs);
   // Code Space's model of a commit's code and its descriptions (see docs/code-space.md).
   const codeSpace = new CodeSpace(repo);
@@ -802,7 +802,7 @@ export async function openProject(repoArg, opts = {}) {
   router.get('/combined', wrap(async (req, res) => {
     const r = squashes.find(String(req.query.sha ?? ''));
     if (!r) return res.json({ record: null });
-    // (A ':' is in the name of a branch in someone else's copy, see followedHere; never in one here.)
+    // (A ':' is in the name of a branch in someone else's fork, see followedHere; never in one here.)
     const current = r.branch.includes(':') ? null : await repo.resolve(`refs/heads/${r.branch}`).catch(() => null);
     const steps = r.base ? await repo.details(r.head, r.base).then((d) => d.commits).catch(() => null) : null;
     res.json({ record: r, branchHere: current ? (current === r.head ? 'same' : 'moved') : null, steps });
@@ -3135,7 +3135,7 @@ export async function openProject(repoArg, opts = {}) {
   }
 
   // A PR clashes with the branch it should go into, wherever it was made: let Claude sort out the clash on a branch
-  // here. When the PR's branch isn't here yet (it is only on GitHub, or in someone else's copy), it is made first,
+  // here. When the PR's branch isn't here yet (it is only on GitHub, or in someone else's fork), it is made first,
   // with the PR's own branch name when that is free, and followed as that PR. Nothing is sent by itself: afterwards
   // the person checks the result and presses "Send the newest changes" (or, when that can't reach the PR, makes a
   // new PR from the branch). Answers { branch, job, made, fromFork }.
@@ -3170,7 +3170,7 @@ export async function openProject(repoArg, opts = {}) {
 
   // Claude fixes the findings the person ticked in Claude's review of PR `number` (`findings`: their positions in the
   // review's list), on the PR's branch here, or, when that isn't here yet (the PR was made elsewhere, such as in a
-  // cloud session, or in someone else's copy), on a branch made here from the PR's work on GitHub, like fix-clash.
+  // cloud session, or in someone else's fork), on a branch made here from the PR's work on GitHub, like fix-clash.
   // A branch here that is only behind the PR on GitHub takes its newest version first, so Claude works on what the PR
   // has now. Claude gets the ticked findings with the PR's title and description, fixes them and commits; nothing is
   // sent by itself: afterwards "Send the newest changes" updates the PR. Answers { branch, job, made, fromFork }.
