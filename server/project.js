@@ -1942,6 +1942,16 @@ export async function openProject(repoArg, opts = {}) {
     refuseWhileUpdating();
     res.json({ branch, chat: await chats.undoTaskRemove(branch, String(req.body.id ?? '')) });
   }));
+  // A folder Claude asked to read (a ```read-folder block): "Allow for this project" adds it to the list Settings shows
+  // (Settings → Project → Folders chat Claude may read, with the same checks), "Not now" leaves it out.
+  router.post('/chat/read-folder/allow', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    res.json({ branch, chat: chats.allowReadFolder(branch, String(req.body.id ?? '')) });
+  }));
+  router.post('/chat/read-folder/decline', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    res.json({ branch, chat: chats.declineReadFolder(branch, String(req.body.id ?? '')) });
+  }));
   router.post('/chat/files/decline', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
     res.json({ branch, chat: await chats.declineFiles(branch, String(req.body.id ?? '')) });

@@ -26,6 +26,7 @@ import { FilesMessage } from './MadeCard.jsx';
 import { RepairedNote } from './RepairedNote.jsx';
 import { UnreadableBlock } from './UnreadableBlock.jsx';
 import { TaskRemoveMessage } from './TaskRemove.jsx';
+import { ReadFolderMessage } from './ReadFolder.jsx';
 import { TaskFiles } from './TaskFiles.jsx';
 import { tabState } from './consoleTabs.js';
 import { cardMessage, makingIn } from './made.js';
@@ -196,7 +197,7 @@ function ChatPanelBody({ open, branch, chats, archive = [], chatSettings = null,
   const thinking = chat?.status === 'thinking';
   const building = job?.status === 'running';
   // (A command Claude asked to run runs as a job of its own: the chat stays open meanwhile, see JobCard.jsx.)
-  const runStep = messages.filter((m) => m.role === 'run' || m.role === 'later' || m.role === 'files' || m.role === 'job-action' || m.role === 'task-remove').map((m) => m.status).join(',');
+  const runStep = messages.filter((m) => m.role === 'run' || m.role === 'later' || m.role === 'files' || m.role === 'job-action' || m.role === 'task-remove' || m.role === 'read-folder').map((m) => m.status).join(',');
   // (Files Claude makes for this chat: their card grows when a run ends.)
   const filesStep = made.filter((d) => d.chat?.id === chat?.id).map((d) => `${d.runs.length}${d.runs.at(-1).status}`).join(',');
   // Claude stopped its work here to ask something: the question is in the chat, and the chat stays open meanwhile.
@@ -805,6 +806,8 @@ function ChatPanelBody({ open, branch, chats, archive = [], chatSettings = null,
                 </div>
               ) : m.role === 'task-remove' ? (
                 <TaskRemoveMessage key={m.id ?? i} m={m} branch={current} />
+              ) : m.role === 'read-folder' ? (
+                <ReadFolderMessage key={m.id ?? i} m={m} branch={current} />
               ) : m.role === 'unreadable' ? (
                 <UnreadableBlock key={i} m={m} />
               ) : m.role === 'handoff' ? (

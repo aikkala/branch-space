@@ -3,6 +3,7 @@ description: >
 notes:
   - "The guard keeps text in an issue or a page from having Claude read a secret and send it out, so a folder is checked strictly when added and again before each chat message (links followed): it must exist and be a folder, and may not be /, the home folder, a parent of it, or anything that is, holds or sits in ~/.ssh, ~/.config, ~/.claude and the like or Branch Space's own data. At most 20."
   - "Kept per project in chat-read-folders.json in the project's data folder; a change counts from the next chat message."
+  - "Chat Claude can also ask for a folder with a read-folder block; its card's \"Allow for this project\" adds it to this same list through the same checks (readFolderAsk, changeReadFolders)."
 symbols:
   tildePath:
     description: A path written with ~ for the home folder, for what the person reads.
@@ -28,3 +29,9 @@ symbols:
   changeReadFolders:
     description: The list changed by one step (add a path as typed, or remove a saved one), refusing with a reason a folder that fails the checks, is on the list already, is inside one on it, or one too many.
     fingerprint: d0724697
+  resolvedFolder:
+    description: Where a path as written really is, for showing it on a card, with ~ expanded, made normal and links followed when it exists; a relative path is given back as written.
+    fingerprint: 7d3001ec
+  readFolderAsk:
+    description: Checks a folder Claude asked to read against the project's list as Settings checks one being added, giving its full path and whether it may be allowed, is allowed already (on the list or inside a folder on it), or is refused with the reason.
+    fingerprint: 4d041ac8
