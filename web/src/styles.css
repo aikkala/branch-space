@@ -239,9 +239,8 @@
   --c-dep-4: #5eead4;  --c-dep-4-text: rgba(153, 246, 228, 0.72);
   --c-dep-5: #fda4af;  --c-dep-5-text: rgba(254, 205, 211, 0.72);
   --c-dep-6: #e2e8f0;  --c-dep-6-text: rgba(226, 232, 240, 0.72);
-  --c-fork-line: #f0abfc; /* the row of a PR from someone else's fork of the project, its hollow end-dot and tag */
+  --c-fork-line: #f0abfc; /* the row of a PR from someone else's fork of the project, and its hollow end-dot */
   --c-fork-line-start: 0.12; /* how faint its line is where it leaves the main line (it comes in from space) */
-  --c-fork-text: rgba(245, 208, 254, 0.9); /* the "from someone's fork" tag's words */
   --c-idea-feature: #8fb4ff;
   --c-idea-fix: #f87171;
   --c-idea-test: #4ade80;
@@ -672,7 +671,7 @@ label.setup-card-row { cursor: pointer; }
 .dep-menu .problem { margin: 4px 10px; }
 .console-tab-menu .menu-heading code { display: block; margin-top: 3px; max-height: 4.5em; overflow: hidden; overflow-wrap: anywhere; }
 /* A PR from someone else's fork of the project: a row like a branch's, faint where it leaves the main line (it comes
-   in from space) and solid toward its hollow end-dot, with a small "from someone's fork" tag under its label. */
+   in from space) and solid toward its hollow end-dot, with its label at the end-dot. */
 .fork-row { cursor: pointer; }
 .fork-row .hit { fill: none; stroke: transparent; stroke-width: 22; }
 .fork-row .core { fill: none; stroke-width: var(--line-core-width); stroke-linecap: round; pointer-events: none; }
@@ -683,8 +682,6 @@ label.setup-card-row { cursor: pointer; }
 .fork-head .handle { fill: var(--bg); stroke: var(--c-fork-line); stroke-width: 3; }
 .fork-head:hover .handle, .fork-head.selected .handle { stroke-width: 4.5; }
 .fork-head .name { fill: var(--text); font-size: 13.5px; font-weight: 600; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; }
-.fork-head .fork-tag rect { fill: var(--bg); stroke: var(--c-fork-line); stroke-width: 1; }
-.fork-head .fork-tag text { fill: var(--c-fork-text); font-size: 10.5px; font-weight: 600; }
 .chip.fork-pr { color: var(--c-fork-line); }
 .modal .link-list { max-height: 50vh; overflow: auto; margin-top: 8px; }
 .modal .link-list label.check { margin-top: 10px; }
@@ -3968,7 +3965,6 @@ button.cs-review-button { margin-top: 6px; }
   --c-dep-6: #334155;
   --c-dep-6-text: rgba(51, 65, 85, 0.72);
   --c-fork-line: #a21caf;
-  --c-fork-text: rgba(134, 25, 143, 0.9);
   --c-idea-feature: #1d4ed8;
   --c-idea-fix: #b91c1c;
   --c-idea-test: #167034;

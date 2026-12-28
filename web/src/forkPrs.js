@@ -1,12 +1,10 @@
 // Open PRs on GitHub that come from someone else's fork of the project: their branch isn't in this project, so each
 // is drawn like a branch of its own on a row below the others (see placeForkRows in layout.js): out of the commit on
 // the main line where its work started, faint at first and coming in from space, solid toward its hollow end-dot, with
-// its label there and a small "from someone's fork" tag, and its dashed PR line on to where it would go in.
+// its label there, and its dashed PR line on to where it would go in.
 // The server sends them as `openPrs.forks`: [{ number, title, owner, author, branch, base, sha, from, headTime, url }]
 // (server/openPrs.js). PRs from the project's own GitHub copy (`openPrs.own`) are drawn on their own branch's line.
 // Also the choices about the dashed lines of open PRs: all of them on or off, and single ones hidden one by one.
-
-import { textWidth } from './layout.js';
 
 const SHOW_KEY = 'branch-space:show-fork-prs';
 const SHOW_EVENT = 'branch-space-show-fork-prs';
@@ -21,9 +19,6 @@ export function forkName(pr) {
   return pr?.owner ? `${pr.owner}'s fork` : "someone's fork";
 }
 
-/** The small tag beside the label of a PR's row from someone else's fork. */
-export const FORK_TAG = "from someone's fork";
-
 /**
  * How many characters of a PR's title its row's label shows, so the label fits the screen: few on a phone, where the
  * picture is narrow, more on a computer. The whole title is always in the hover text.
@@ -31,9 +26,9 @@ export const FORK_TAG = "from someone's fork";
 export const forkTitleMax = (phone = false) => (phone ? 16 : 30);
 
 /**
- * The words for one PR's row: { label, title, tag }. `label` ("ada's fork · Greet people in more languages") goes at
+ * The words for one PR's row: { label, title }. `label` ("ada's fork · Greet people in more languages") goes at
  * the row's end-dot, its title shortened to `maxTitle` characters; the PR number is on the row's dashed line instead,
- * so it is shown once. `title` is the hover text, with the whole title; `tag` the small "from someone's fork".
+ * so it is shown once. `title` is the hover text, with the whole title.
  */
 export function forkPrText(pr, { defaultBranch = 'the main line', maxTitle = forkTitleMax(false) } = {}) {
   const label = `${forkName(pr)}${pr.title ? ` · ${clip(pr.title, maxTitle)}` : ` · PR #${pr.number}`}`;
@@ -43,25 +38,21 @@ export function forkPrText(pr, { defaultBranch = 'the main line', maxTitle = for
     `Its work started from where its line leaves ${defaultBranch}. It isn't one of your branches, so it can't be built on or merged here.`,
     'Click to look at it, or have Claude review it.',
   ].join('\n');
-  return { label, title, tag: FORK_TAG };
+  return { label, title };
 }
 
-/** Font sizes of a fork row's label and tag (px), as styles.css draws them. */
+/** Font size of a fork row's label (px), as styles.css draws it. */
 const LABEL_SIZE = 13.5;
-const TAG_SIZE = 10.5;
 
 /**
- * About how wide a fork row's label is on screen (px): the wider of its label and the tag under it. A title is mostly
+ * About how wide a fork row's label is on screen (px): its label's. A title is mostly
  * narrow lower-case letters and spaces, so it is counted narrower than branch names (textWidth errs wide for those),
  * keeping the row's dashed PR line, which turns only after the label, from reaching needlessly far right.
  */
 export function forkLabelWidth(pr, opts = {}) {
   const { label } = forkPrText(pr, opts);
-  return Math.max(label.length * LABEL_SIZE * 0.58, forkTagWidth());
+  return label.length * LABEL_SIZE * 0.58;
 }
-
-/** How wide the "from someone's fork" tag's pill is (px). */
-export const forkTagWidth = () => textWidth(FORK_TAG, TAG_SIZE) + 10;
 
 /**
  * The PRs from someone else's fork that get a row in the picture: none when either "Show changes suggested from other

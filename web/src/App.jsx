@@ -46,7 +46,7 @@ import { TOAST_EVENT } from './copyTo.js';
 import { addToast, badgeToastId, fillToasts, leaveToast, removeToast, TOAST_LEAVE_MS, toastLimit, waitingCount } from './toastQueue.js';
 import { placePrBadges, pictureObstacles, prBadgeText, pillWidth, badgeRow } from './prBadges.js';
 import { claudeReviewSummary, prHere, prHeadFor } from './reviewedBy.js';
-import { forkPrText, forkLabelWidth, forkTitleMax, forkTagWidth, shownForkPrs, prLineKey, visiblePrLinks, saveShowPrLines } from './forkPrs.js';
+import { forkPrText, forkLabelWidth, forkTitleMax, shownForkPrs, prLineKey, visiblePrLinks, saveShowPrLines } from './forkPrs.js';
 import { githubButtonInfo, githubCheckResult, describeSync, ago } from './githubCheck.js';
 import { BranchChips, DepChipsMenu, DepLineMenu, LinkSuggestion, useShowDepChips } from './Linked.jsx';
 import { LinkedProjects, OtherBranches } from './RunDeps.jsx';
@@ -2261,7 +2261,7 @@ export default function App() {
             })}
 
             {/* the ends of the rows of PRs from someone else's fork: a hollow dot, the label (the title shortened, all of it
-                in the hover text) and the "from someone's fork" tag under it */}
+                in the hover text) */}
             {forkRows.map((f) => (
               <g key={`fork-head-${f.number}`} className={`fork-head ${selectedForkPr === f.number ? 'selected' : ''}`}
                  style={{ transform: `translate(${f.tip.x}px,${f.tip.y}px)` }}
@@ -2270,10 +2270,6 @@ export default function App() {
                 <circle className="handle" r={9} />
                 <g className="label" transform={`translate(18,${labelOffsetY(f.lane)})`}>
                   <text className="name">{f.text.label}</text>
-                  <g className="fork-tag" transform="translate(0,8)">
-                    <rect width={forkTagWidth()} height={15} rx={7.5} />
-                    <text x={5} y={11}>{f.text.tag}</text>
-                  </g>
                 </g>
                 <title>{f.text.title}</title>
               </g>
