@@ -1,0 +1,30 @@
+done:
+  - Switching actions (try a branch, use my version / latest, update your version, go back to official) check first whether the app's folder is an open or known project, or has uncommitted tracked changes, and refuse without touching git, with a clear reason.
+  - Going back to the official version is refused only for uncommitted changes, never just because the folder is a project.
+  - The buttons are disabled with the reason in their hover text; the routes refuse too.
+  - branch-space --official and back-to-official.sh are unchanged emergency paths.
+  - docs/customising.md and the .branch-space descriptions say so; tests with temporary git repos cover the cases.
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The server-side switching functions refuse from a project folder or over uncommitted tracked changes, leave git as it was, and still work in the normal case.
+    done: [1, 2, 4]
+    files: [server/myversion.js, bin/branch-space.js]
+    evidence:
+      - { kind: test, what: Guard tests with temporary git repos (project, open project, linked worktree, dirty, normal, update, going back, --official), test: server/myversion-guard.test.js }
+      - { kind: test, what: Existing customisation tests still pass, test: server/myversion.test.js }
+  - claim: The page's state carries the reasons and the routes for trying a branch, using my version and going back refuse with them.
+    done: [1, 2, 3]
+    files: [server/index.js]
+    evidence:
+      - { kind: command, what: Whole test suite and lint pass, command: "npm test", result: "2955 pass, 0 fail" }
+  - claim: The buttons are disabled with the reason as hover text (top bar, start screen notice, branch panel, suggestion dialog).
+    done: [3]
+    files: [web/src/MyVersion.jsx, web/src/Trying.jsx, web/src/Suggest.jsx]
+    evidence:
+      - { kind: command, what: Lint and page build pass, command: "npm run lint" }
+      - { kind: text, what: Not checked in a running browser (needs a supervised installed copy with a customisation), text: "Verified by reading the code only" }
+  - claim: The docs and Code Space descriptions explain the guard.
+    done: [5]
+    files: [docs/customising.md, .branch-space/]
+    evidence:
+      - { kind: command, what: Descriptions are valid and up to date for what changed, command: "node bin/branch-space.js map status | grep -c myversion", expect: "0" }

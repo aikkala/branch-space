@@ -1,0 +1,2 @@
+description: >
+  Checks that switching the installed Branch Space is refused (leaving git untouched) when it runs from a project folder or over uncommitted changes, still works in the normal case, and that going back stays possible from a clean project folder.

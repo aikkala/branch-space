@@ -17,6 +17,12 @@
 // which branch it is and what the app ran before (the person's version or the official one), so the app can go back to
 // that. While a branch is being tried, "Update app" waits: the person goes back first.
 //
+// None of this may happen in a developer's own checkout: when Branch Space runs from a folder that is also a project
+// open in Branch Space (or known in its projects list), or that has uncommitted changes to tracked files, the switching
+// actions refuse without touching git (see switchBlocker). Going back to the official version is only refused for
+// uncommitted changes, so nobody is left stuck on a tried branch. `branch-space --official` and the back script are
+// the emergency paths and don't ask.
+//
 // A record in <state dir>/my-version.json says which branch is the official one and where the customisation is. The
 // installed copy's current branch is what says whether a customised version is running (so if someone switches it by
 // hand, the record is simply ignored). A small script, <state dir>/back-to-official.sh, is written when switching, so
@@ -143,6 +149,59 @@ echo "If it is still running, close it (Ctrl-C where it runs, or branch-space --
   return file;
 }
 
+// ---- the guard ---------------------------------------------------------------------------------------------------
+
+const realFolder = (p) => {
+  try {
+    return fs.realpathSync(p);
+  } catch {
+    return path.resolve(p);
+  }
+};
+
+/** The folders of the repository `appDir` is in whose working files a checkout there would change: itself and the main worktree. */
+function appFolders(appDir) {
+  const folders = [realFolder(appDir)];
+  const main = gitSync(appDir, ['worktree', 'list', '--porcelain']).stdout.split('\n').find((l) => l.startsWith('worktree '));
+  if (main) folders.push(realFolder(main.slice('worktree '.length)));
+  return folders;
+}
+
+/** The projects known to Branch Space: the ones in <state dir>/recent.json and `open` (folders of the projects open now). */
+function projectFolders(stateDir, open) {
+  let recent = [];
+  try {
+    const list = JSON.parse(fs.readFileSync(path.join(stateDir, 'recent.json'), 'utf8'));
+    if (Array.isArray(list)) recent = list.map((e) => e?.path);
+  } catch {
+    /* none known */
+  }
+  return [...recent, ...open].filter((p) => typeof p === 'string' && path.isAbsolute(p)).map(realFolder);
+}
+
+/**
+ * Why the installed copy must not be switched now, or null when it may be: a plain-language reason.
+ * - Branch Space runs from a folder (or the main worktree of the repository) that is a project open in Branch Space or
+ *   known in its projects list: a checkout there would move the person's own working folder (not with `back`).
+ * - The folder has uncommitted changes to tracked files, which switching would throw away. (In the usual installed
+ *   copy, a changed package-lock.json, which installing makes, doesn't count: switching puts it back anyway.)
+ * `doing` says what was asked ("trying a branch"); `back` is going back to the official version, which is still allowed
+ * from a project folder. `openProjects` are folders of projects open now, in addition to the saved list.
+ */
+export function switchBlocker(appDir, { stateDir = STATE_DIR, openProjects = [], doing = 'switching versions', back = false } = {}) {
+  if (!fs.existsSync(path.join(appDir, '.git'))) return null;
+  const known = projectFolders(stateDir, openProjects);
+  const isProject = appFolders(appDir).find((f) => known.includes(f)) ?? null;
+  if (isProject && !back) {
+    return `Branch Space is running from your project folder ${isProject}; ${doing} would switch that folder. Run the installed copy instead (see docs/customising.md).`;
+  }
+  const changed = gitSync(appDir, ['status', '--porcelain', '--untracked-files=no']).stdout.split('\n').filter(Boolean);
+  if (changed.some((l) => isProject || !l.endsWith(' package-lock.json'))) {
+    return `${appDir} has uncommitted changes that switching would throw away.`;
+  }
+  return null;
+}
+
 // ---- switching ---------------------------------------------------------------------------------------------------
 
 /**
@@ -196,7 +255,9 @@ function remember(appDir, stateDir) {
  *
  * Resolves to { switched, note, broken } like updateInstalledCopy (selfupdate.js).
  */
-export function useMyVersion(appDir, { customPath, customBranch = 'main', stateDir = STATE_DIR, install = INSTALL, stdio = 'inherit', log = console.log }) {
+export function useMyVersion(appDir, { customPath, customBranch = 'main', stateDir = STATE_DIR, install = INSTALL, stdio = 'inherit', log = console.log, openProjects = [], guard = true }) {
+  const blocked = guard && switchBlocker(appDir, { stateDir, openProjects, doing: 'using your version' });
+  if (blocked) return { switched: false, note: blocked, broken: false };
   const problem = cannotSwitch(appDir);
   if (problem) return { switched: false, note: problem, broken: false };
   if (!customPath || !fs.existsSync(path.join(customPath, '.git'))) {
@@ -255,7 +316,9 @@ export function useMyVersion(appDir, { customPath, customBranch = 'main', stateD
  *
  * Resolves to { switched, note, broken } like useMyVersion.
  */
-export function tryBranch(appDir, { customPath, branch, stateDir = STATE_DIR, install = INSTALL, stdio = 'inherit', log = console.log }) {
+export function tryBranch(appDir, { customPath, branch, stateDir = STATE_DIR, install = INSTALL, stdio = 'inherit', log = console.log, openProjects = [], guard = true }) {
+  const blocked = guard && switchBlocker(appDir, { stateDir, openProjects, doing: 'trying a branch' });
+  if (blocked) return { switched: false, note: blocked, broken: false };
   const problem = cannotSwitch(appDir);
   if (problem) return { switched: false, note: problem, broken: false };
   if (!customPath || !fs.existsSync(path.join(customPath, '.git'))) {
@@ -337,7 +400,7 @@ function mergeInto(appDir, ours, theirs, message) {
  * updates, it respects the person's update choice (Settings → App updates): with "Releases only" (`releasesOnly`, read
  * from the saved choice unless given) it moves on to the newest official release at most, never to unreleased changes.
  */
-export function useOfficialVersion(appDir, { stateDir = STATE_DIR, install = INSTALL, stdio = 'inherit', log = console.log, releasesOnly } = {}) {
+export function useOfficialVersion(appDir, { stateDir = STATE_DIR, install = INSTALL, stdio = 'inherit', log = console.log, releasesOnly, openProjects = [], guard = true } = {}) {
   if (releasesOnly === undefined) releasesOnly = readUpdateChoice(stateDir).releasesOnly;
   if (!fs.existsSync(path.join(appDir, '.git'))) {
     return { switched: false, note: `This copy of Branch Space (${appDir}) wasn't installed from git, so it can't switch versions.`, broken: false };
@@ -346,6 +409,9 @@ export function useOfficialVersion(appDir, { stateDir = STATE_DIR, install = INS
     clearRecord(stateDir);
     return { switched: false, note: null, broken: false };
   }
+  // Going back is allowed from a project folder (so nobody is stuck on a tried branch), but not over uncommitted changes.
+  const blocked = guard && switchBlocker(appDir, { stateDir, openProjects, doing: 'going back', back: true });
+  if (blocked) return { switched: false, note: blocked, broken: false };
   const previousBranch = currentBranch(appDir);
   const official = officialBranch(appDir, stateDir);
   if (!sha(appDir, `refs/heads/${official}`)) {
@@ -353,7 +419,8 @@ export function useOfficialVersion(appDir, { stateDir = STATE_DIR, install = INS
   }
   const previous = sha(appDir, 'HEAD');
   log('branch-space: going back to the official version of Branch Space…');
-  // Changes made by hand in the installed copy belong to the customised version: --force leaves them behind.
+  // (Without the guard, `branch-space --official`: changes made by hand in the installed copy belong to the customised
+  // version, and --force leaves them behind.)
   gitSync(appDir, ['checkout', '--quiet', '--force', official]);
   // Bring the official version up to date with what is known of GitHub's (no download here; the app fetches regularly,
   // with the releases when the person chose releases only): the newest change, or with releases only the newest
@@ -382,8 +449,10 @@ export function useOfficialVersion(appDir, { stateDir = STATE_DIR, install = INS
  * "Update app" while a customised version runs: get the official version's newer changes and combine them with the
  * customised version. If they clash, nothing changes and the clash is remembered (see myVersionState).
  */
-export function updateMyVersion(appDir, { stateDir = STATE_DIR, install = INSTALL, stdio = 'inherit', log = console.log, releasesOnly = false } = {}) {
+export function updateMyVersion(appDir, { stateDir = STATE_DIR, install = INSTALL, stdio = 'inherit', log = console.log, releasesOnly = false, openProjects = [], guard = true } = {}) {
   if (runsTriedBranch(appDir)) return { updated: false, note: TRYING_UPDATE_NOTE, broken: false, clash: false };
+  const blocked = guard && switchBlocker(appDir, { stateDir, openProjects, doing: 'updating your version' });
+  if (blocked) return { updated: false, note: blocked, broken: false, clash: false };
   const problem = cannotSwitch(appDir);
   if (problem) return { updated: false, note: problem, broken: false, clash: false };
   const official = officialBranch(appDir, stateDir);

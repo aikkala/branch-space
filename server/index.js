@@ -34,7 +34,7 @@ import { launcherRouter } from './launcher.js';
 import { readRecent, rememberProject, STATE_DIR } from './projects.js';
 import { isTestCopy, keepPrivate, TEST_COPY_NOTE } from './home.js';
 import { currentCustomisation } from './customise.js';
-import { BACK_SCRIPT, TRYING_UPDATE_NOTE, myVersionState } from './myversion.js';
+import { BACK_SCRIPT, TRYING_UPDATE_NOTE, myVersionState, switchBlocker } from './myversion.js';
 import { fetchPr, prRef } from './review.js';
 import { git } from './git.js';
 import { Suggestions } from './contribute.js';
@@ -249,7 +249,11 @@ function myVersion(project) {
     try {
       const custom = currentCustomisation();
       const state = myVersionState(appDir, { customPath: custom?.path ?? null, customBranch: custom?.branch || 'main', releasesOnly: releasesOnly() });
-      value = state && { ...state, customisationPath: custom?.path ?? null };
+      value = state && {
+        ...state,
+        customisationPath: custom?.path ?? null,
+        blocked: { switch: switchRefusal('switching versions'), back: switchRefusal('going back', { back: true }) },
+      };
     } catch {
       value = null;
     }
@@ -266,9 +270,19 @@ function myVersion(project) {
     accepted: v.accepted,
     clash: v.clash,
     trying: v.trying ?? null,
+    // Why the buttons that switch the app (`switch`: use my version, try a branch, back to my version) or go back to the
+    // official version (`back`) don't work now, or null: the app runs from a project folder, or it has uncommitted changes.
+    blocked: v.blocked,
     backScript: path.join(STATE_DIR, BACK_SCRIPT),
   };
 }
+
+/**
+ * Why the installed copy can't be switched now (see switchBlocker in myversion.js), or null. Looks at the projects open
+ * now; `back` is going back to the official version, which a project folder doesn't stop.
+ */
+const switchRefusal = (doing, { back = false } = {}) =>
+  installed ? switchBlocker(appDir, { stateDir: STATE_DIR, openProjects: [...projects.values()].map((p) => p.path), doing, back }) : null;
 
 const CLASH_TEXT =
   'The latest official Branch Space changes some of the same things as your customisation, so the two can\'t be combined ' +
@@ -448,6 +462,8 @@ async function tryCustomBranch(project, body, res) {
   if (!switchesVersions) {
     throw new Error('Close Branch Space (Ctrl-C where it runs, or branch-space --stop) and start it again with the branch-space command first: the one running now was started before it could do this.');
   }
+  const refusal = switchRefusal('trying a branch');
+  if (refusal) throw new Error(refusal);
   const custom = currentCustomisation();
   const branch = String(body.branch ?? '');
   if (!(await project.repo.branchExists(branch))) throw new Error(`There is no branch called '${branch}' here`);
@@ -952,6 +968,8 @@ app.post('/api/update/my-version', wrap(async (req, res) => {
   if (!switchesVersions) {
     throw new Error('Close Branch Space (Ctrl-C where it runs, or branch-space --stop) and start it again with the branch-space command first: the one running now was started before it could do this.');
   }
+  const refusal = switchRefusal('using your version');
+  if (refusal) throw new Error(refusal);
   const custom = currentCustomisation();
   if (!custom) throw new Error("There is no customised copy of Branch Space yet: press \"Customise Branch Space…\" to make one.");
   forgetMyVersion();
@@ -980,6 +998,8 @@ app.post('/api/update/official', wrap(async (_req, res) => {
   if (!switchesVersions) {
     throw new Error(`Close Branch Space (Ctrl-C where it runs, or branch-space --stop) and run "branch-space --official" in a terminal instead.`);
   }
+  const refusal = switchRefusal('going back', { back: true });
+  if (refusal) throw new Error(refusal);
   downloadOnRestart = true;
   res.json({ update: { ...(await updateState(null)), ...updater.request(null, 'official') } });
 }));

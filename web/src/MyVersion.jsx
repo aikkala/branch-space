@@ -8,6 +8,12 @@ import { waitSentence } from './updateWait.js';
 // { running, canSwitch, isCustomisation, newer, accepted, clash, backScript, trying }.
 // While a branch of the customised copy is being tried ("Try this branch", see Trying.jsx), `trying` is
 // { branch, from: 'mine' | 'official', merged, gone, newer }, and the top bar offers the ways back.
+// `blocked` ({ switch, back }) says why the buttons that switch the app, or go back to the official version, don't work
+// right now (the app runs from a project folder, or the folder has uncommitted changes): they are disabled, with that
+// reason as their hover text.
+
+/** The hover text of a button the server won't let work (see `blocked`): its reason, else the usual text. */
+const whyBlocked = (reason, title) => reason || title;
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
@@ -238,6 +244,8 @@ export function MyVersionButtons({ myVersion, update, busyAll, toast, showUpdate
     showUpdate(res); // the top bar says so at once, even if the app restarts straight away
   };
   const t = myVersion.trying;
+  const noSwitch = myVersion.blocked?.switch ?? null;
+  const noBack = myVersion.blocked?.back ?? null;
   const dialogs = (
     <>
       {dialog === 'mine' && (
@@ -266,13 +274,13 @@ export function MyVersionButtons({ myVersion, update, busyAll, toast, showUpdate
     return (
       <>
         {t.merged ? (
-          <button className="fit my-version-accepted" onClick={() => setDialog('mine')}
-                  title={`${name} is merged into the main line of your customised copy now. Click to go back to your version, which has it.`}>
+          <button className="fit my-version-accepted" onClick={() => setDialog('mine')} disabled={!!noSwitch}
+                  title={whyBlocked(noSwitch, `${name} is merged into the main line of your customised copy now. Click to go back to your version, which has it.`)}>
             {name} is in your version now · Back to my version
           </button>
         ) : t.gone ? (
-          <button className="fit my-version-accepted" onClick={() => setDialog(toMine ? 'mine' : 'back')}
-                  title={`${name} was removed from your customised copy. Click to go back to ${toMine ? 'your version' : 'the official version'}.`}>
+          <button className="fit my-version-accepted" onClick={() => setDialog(toMine ? 'mine' : 'back')} disabled={!!(toMine ? noSwitch : noBack)}
+                  title={whyBlocked(toMine ? noSwitch : noBack, `${name} was removed from your customised copy. Click to go back to ${toMine ? 'your version' : 'the official version'}.`)}>
             {name} was removed · Back to {toMine ? 'my version' : 'the official version'}
           </button>
         ) : (
@@ -281,12 +289,14 @@ export function MyVersionButtons({ myVersion, update, busyAll, toast, showUpdate
           </span>
         )}
         {!t.merged && !(t.gone && toMine) && t.from === 'mine' && (
-          <button className="fit my-version-back" onClick={() => setDialog('mine')} title="Stop trying this branch and run your version again (the main line of your customised copy).">
+          <button className="fit my-version-back" onClick={() => setDialog('mine')} disabled={!!noSwitch}
+                  title={whyBlocked(noSwitch, 'Stop trying this branch and run your version again (the main line of your customised copy).')}>
             Back to my version
           </button>
         )}
         {!(t.gone && !toMine) && (
-          <button className="fit my-version-back" onClick={() => setDialog('back')} title="Stop trying this branch and run the official Branch Space again.">
+          <button className="fit my-version-back" onClick={() => setDialog('back')} disabled={!!noBack}
+                  title={whyBlocked(noBack, 'Stop trying this branch and run the official Branch Space again.')}>
             Back to the official version
           </button>
         )}
@@ -306,7 +316,8 @@ export function MyVersionButtons({ myVersion, update, busyAll, toast, showUpdate
         <button
           className="fit my-version"
           onClick={() => setDialog('use')}
-          title="Run Branch Space from the version in this customised copy (what is merged on its main line), with the same projects open."
+          disabled={!!noSwitch}
+          title={whyBlocked(noSwitch, 'Run Branch Space from the version in this customised copy (what is merged on its main line), with the same projects open.')}
         >
           {myVersion.running ? `Use my latest version (${plural(myVersion.newer, 'new commit', 'new commits')})` : 'Use my version'}
         </button>
@@ -315,9 +326,10 @@ export function MyVersionButtons({ myVersion, update, busyAll, toast, showUpdate
         <button
           className={`fit ${myVersion.accepted ? 'my-version-accepted' : 'my-version-back'}`}
           onClick={() => setDialog('back')}
-          title={myVersion.accepted
+          disabled={!!noBack}
+          title={whyBlocked(noBack, myVersion.accepted
             ? 'Your changes are now part of the official Branch Space. Click to switch back to the official version.'
-            : 'Branch Space is running your customised version. Click to go back to the official version.'}
+            : 'Branch Space is running your customised version. Click to go back to the official version.')}
         >
           {myVersion.accepted ? 'Your changes are in the official version · Switch to it' : 'Running your version · Go back to the official version'}
         </button>
@@ -358,7 +370,8 @@ export function MyVersionNotice() {
           : 'Branch Space is running the version from your customised copy, not the official one.'}
       </p>
       {message && <p className="muted">{message}</p>}
-      <button className={myVersion.accepted ? 'primary' : ''} onClick={() => setAsking(true)}>
+      <button className={myVersion.accepted ? 'primary' : ''} onClick={() => setAsking(true)} disabled={!!myVersion.blocked?.back}
+              title={myVersion.blocked?.back || undefined}>
         {myVersion.accepted ? 'Switch to the official version' : 'Go back to the official version'}
       </button>
       <TerminalWayBack myVersion={myVersion} />
