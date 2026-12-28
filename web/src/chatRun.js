@@ -299,12 +299,18 @@ export function outputLines(text) {
 }
 
 /**
- * The small note above a reply Claude gave by itself after commands the person let run, or files they had it make, finished
- * (`auto`: the message's autoReply, { commands: how many, files: how many, unfinished: how many of those files didn't get
- * finished }), or '' when it wasn't one.
+ * The small note above a reply Claude gave by itself after commands the person let run, or files they had it make, finished,
+ * or after they answered the cards where Claude asked for access (`auto`: the message's autoReply, { commands: how many,
+ * files: how many, unfinished: how many of those files didn't get finished, access: how many cards were answered,
+ * declined: how many of those didn't give it }), or '' when it wasn't one.
  */
 export function autoReplyWords(auto) {
   if (!auto) return '';
+  if (auto.access) {
+    if (auto.commands || auto.files) return 'After you answered and the work you started ended';
+    if (!auto.declined) return 'After you allowed access';
+    return auto.declined === auto.access ? 'After you declined access' : 'After you answered the access requests';
+  }
   if (auto.files) {
     if (!auto.commands && !auto.unfinished) return 'When the files were ready';
     if (!auto.commands && auto.unfinished === auto.files) return "When the files couldn't be finished";
@@ -318,6 +324,7 @@ export function autoReplyWhy(auto) {
   const why = [
     auto?.commands ? 'a command you let run in this chat finished within a minute' : '',
     auto?.files ? 'work on the files you had Claude make has ended' : '',
+    auto?.access ? 'you answered what Claude asked for access to' : '',
   ].filter(Boolean);
   return `Claude wrote this by itself, without a message from you, because ${why.join(' and ')}`;
 }

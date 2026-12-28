@@ -185,7 +185,7 @@ test('records squashed PRs once, waits for the download, and copes with GitHub n
   }
 });
 
-test("a PR from someone else's copy is never taken for a branch here with the same name", async () => {
+test("a PR from someone else's fork is never taken for a branch here with the same name", async () => {
   let pr = { headRefName: 'dark', headRefOid: 'h1', baseRefName: 'main', isCrossRepository: true, headRepositoryOwner: { login: 'alice' } };
   const overview = new GithubOverview(
     { path: '/tmp/p', run: async () => ({ code: 0, stdout: 'git@github.com:o/r.git\n' }) },

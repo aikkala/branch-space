@@ -429,9 +429,9 @@ test('a PR taken in from GitHub is sent to its own branch there, and says so in 
     assert.equal(fresh.number, 9, 'a new PR, not another try at the old one');
     assert.equal(fresh.adopted, undefined);
 
-    // From someone else's copy: nothing can be sent to it from here.
+    // From someone else's fork: nothing can be sent to it from here.
     prs.adopt('feature', { url: 'https://github.com/owner/project/pull/5', number: 5, title: 'C', base: 'main', headSha: start, headBranch: 'main', fromFork: true });
-    await assert.rejects(prs.sendUpdate('feature'), /someone else's copy/);
+    await assert.rejects(prs.sendUpdate('feature'), /someone else's fork/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

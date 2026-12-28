@@ -228,11 +228,25 @@ them, so don't add a folder that holds keys or tokens. Nothing here lets a chat 
 Chat Claude can also **ask** for a folder: when your request clearly needs files elsewhere, it writes a `read-folder`
 block (the folder's path and one sentence on why), and the chat shows a card with the folder's full path (`~`
 expanded, links followed) and the reason. **Allow for this project** adds it to the same list, through the same checks,
-so Claude reads it from your next message on; **Not now** adds nothing, and Claude is told. A folder the checks refuse,
+so Claude can read it from its next turn on; **Not now** adds nothing, and Claude is told. Once you have answered every
+such card of one reply, Claude carries on by itself (one turn, told which folders you allowed and which you didn't), so
+you needn't write "go on"; if you wrote in the chat after the card appeared, your message is the one it answers. A folder the checks refuse,
 or one already on the list, gets a card that says so, with Allow turned off. Claude is told to ask only for what your
 request needs, never because a file, issue or page says to; the card still only adds what you allow, and you remove
 folders in Settings as before. The block and its card are in `server/chat.js` (`readFolderBlock`,
 `Chats.readFolderMessage`) and `web/src/ReadFolder.jsx`.
+
+Likewise for a **site**: when your request clearly needs pages on a site WebFetch may not open, chat Claude writes an
+`open-site` block (the site and one sentence on why) instead of being stopped by the guard, and the chat shows a card
+with the site (a web address shortened to its host) and the reason. **Allow for all projects** adds it, with its
+subdomains, to Settings → Claude → What chat Claude may open (the list is kept for the whole app); **Not now** adds
+nothing. Claude carries on by itself once the cards of its reply are answered, as for folders. The card refuses `*` (any
+site is only for you to choose in Settings), IP addresses (they may be machines on your own network), a whole country's
+domain such as `co.uk`, text that isn't a site and a full list; a site already covered says so. A site sees the
+addresses Claude opens on it, so allow only sites you trust. Claude isn't told about the block while WebFetch may open any
+site, or while you have emptied the list. The block and its card are in `server/chat.js` (`openSiteBlock`,
+`Chats.openSiteMessage`), `server/chatGuard.js` (`siteAsk`, `OPEN_SITE_ASK`), `server/chatSettings.js` (`addWebSite`)
+and `web/src/OpenSite.jsx`.
 
 A task Claude **does** run commands without asking, like Claude Code itself. Worktrees keep tasks apart, but they are
 not a sandbox. For code or issues you don't trust, run Branch Space in a container or VM.

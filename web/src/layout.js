@@ -74,7 +74,7 @@ const laneY = (lane) => (lane === 0 ? 0 : lane % 2 ? -Math.ceil(lane / 2) * DY :
  * `lanes` (optional): the rows the lines had last time (the `lanes` of an earlier result). Each line keeps its row
  * while it is still free there; otherwise, and for new lines, the free row nearest the main line. When that leaves the
  * picture TIDY_ROWS or more rows taller than a fresh packing, it is packed afresh instead (`tidied` in the result).
- * `forkPrs` (optional): open PRs from someone else's copy of the project (`openPrs.forks`, see forkPrs.js), each drawn
+ * `forkPrs` (optional): open PRs from someone else's fork of the project (`openPrs.forks`, see forkPrs.js), each drawn
  * like a branch on a row of its own below all the others (`forkLines` in the result, see placeForkRows).
  * `forkLabelWidth(pr)` (optional) is how wide the label at such a row's tip is (px).
  * `subWidth(name, { remote })` (optional) is how wide the small text under a branch's name is (px), and `shape` the
@@ -317,7 +317,7 @@ export function layout({ commits, branches, remoteBranches = [], remoteVsLocal =
   }));
   const linked = new Set(combinedLinks.map((l) => l.sha));
 
-  // PRs from someone else's copy: a row each, below everything else (see placeForkRows).
+  // PRs from someone else's fork: a row each, below everything else (see placeForkRows).
   const forkLines = placeForkRows({
     forkPrs, commits, idx, from, nodes, lines, placed: [...order.map((ch) => ch.lane)], defaultBranch, remote,
     labelWidth: forkLabelWidth ?? ((pr) => defaultLabelWidth(pr?.title ?? '')),
@@ -417,7 +417,7 @@ export function layout({ commits, branches, remoteBranches = [], remoteVsLocal =
 }
 
 /**
- * Rows for open PRs from someone else's copy of the project (`forkPrs`: openPrs.forks, [{ number, title, base, from,
+ * Rows for open PRs from someone else's fork of the project (`forkPrs`: openPrs.forks, [{ number, title, base, from,
  * headTime }]). Their branch isn't here, so each is drawn like a branch of its own: out of the commit its work started
  * from (`from`, where it meets the main line; main's newest commit when that commit isn't here, and in from the faded
  * past like other lines when it is folded away) to an end-dot placed by when its newest commit was made (`headTime`, in
@@ -953,7 +953,7 @@ function prSource(branch, find, remoteVsLocal, remote) {
 }
 
 /**
- * The open PRs a dashed line is drawn for: those on GitHub (`githubPrs`, not from someone else's copy) and those made
+ * The open PRs a dashed line is drawn for: those on GitHub (`githubPrs`, not from someone else's fork) and those made
  * here (`prs`); a record here wins, so a PR accepted or closed here is left out even if GitHub's list is a little
  * behind, and a PR followed here on another branch than GitHub's head name gets its one line on that branch only.
  * `goingIn` ([{ number, branch, base, title }], see goingInList in prCatchUp.js): PRs accepted here that are being
@@ -1020,7 +1020,7 @@ export function goingInLanded(line, base, { vsDefault = {}, remoteVsDefault = {}
  * right just before it vanishes. "Already has it" is what the page knows from the server: `vsDefault` /
  * `remoteVsDefault` saying 'merged' (which counts PRs squashed into one commit too) for a PR into `defaultBranch`, and
  * `mergedInto` (`{ [branch]: [names] }`) listing the base for a PR into another branch (see goingInLanded).
- * `forkLines` (layout's): rows for PRs from someone else's copy; each gets its dashed line too, marked `fork`.
+ * `forkLines` (layout's): rows for PRs from someone else's fork; each gets its dashed line too, marked `fork`.
  * Every line has the shape of a squash-merge line (see prRoute and prLinePath, `shape` the theme's as for mergePath):
  * when the PR's newest commit is newer than the other branch's end, it curves off that commit and lands one column
  * later, on a ring past that end; otherwise it runs on from the end-dot past the branch's name and curves into the other
@@ -1081,7 +1081,7 @@ export function prLinks({ lines, forkLines = [], prs = {}, githubPrs = [], going
     nameEnds.set(link, nameEnd);
     links.push(link);
   }
-  // PRs from someone else's copy (layout's forkLines): from the end-dot of their own row, drawn the same way. Whether
+  // PRs from someone else's fork (layout's forkLines): from the end-dot of their own row, drawn the same way. Whether
   // they clash only GitHub can say (the app has no check of its own for them).
   for (const f of forkLines ?? []) {
     const dst = byName.get(f.base) ?? null;

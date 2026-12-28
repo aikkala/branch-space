@@ -47,7 +47,7 @@ export function useTheme() {
   return themeById(id);
 }
 
-/** Whether PRs from someone else's copy of the project are drawn, following changes made in Settings. */
+/** Whether PRs from someone else's fork of the project are drawn, following changes made in Settings. */
 export function useShowForkPrs() {
   const [on, setOn] = useState(loadShowForkPrs);
   useEffect(() => {
@@ -155,11 +155,11 @@ export function SettingsDialog({ onClose, update, testCopy = null, checkingUpdat
         </SettingsSection>
         <SettingsSection title="In the picture" scope="Saved in this browser">
           <SettingSwitch checked={showForkPrs} onChange={saveShowForkPrs}
-                         title="Show changes suggested from other people's copies"
-                         hint="Each open PR on GitHub that comes from someone's own copy of the project gets a row of its own below your branches, starting where its work started on the main line. “Show lines for open PRs” turns these off too." />
+                         title="Show changes suggested from other people's forks"
+                         hint="Each open PR on GitHub that comes from a fork of the project gets a row of its own below your branches, starting where its work started on the main line. “Show lines for open PRs” turns these off too." />
           <SettingSwitch checked={showPrLines} onChange={saveShowPrLines}
                          title="Show lines for open PRs"
-                         hint="A dashed line from each branch with an open PR curves into the branch it is proposed to go into, labelled with the PR (“PR #6 → main”). When off, the lines are gone from the picture, and so are the rows of PRs from other people's copies; the branch's side panel still tells about its PR. To hide just one, click its line and pick “Hide this line”." />
+                         hint="A dashed line from each branch with an open PR curves into the branch it is proposed to go into, labelled with the PR (“PR #6 → main”). When off, the lines are gone from the picture, and so are the rows of PRs from other people's forks; the branch's side panel still tells about its PR. To hide just one, click its line and pick “Hide this line”." />
           {hiddenPrLines.size > 0 && (
             <p className="muted small hidden-pr-lines">
               {hiddenPrLines.size === 1 ? '1 PR line is' : `${hiddenPrLines.size} PR lines are`} hidden in this project.{' '}

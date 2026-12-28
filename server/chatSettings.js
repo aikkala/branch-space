@@ -6,7 +6,7 @@ import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { STATE_DIR } from './projects.js';
-import { DEFAULT_WEB_SITES, MAX_WEB_SITES, readSites } from './chatGuard.js';
+import { DEFAULT_WEB_SITES, MAX_WEB_SITES, readSites, siteAsk } from './chatGuard.js';
 
 // (`webSites`: the sites chat Claude may open with WebFetch, each with its subdomains; see chatGuard.js.)
 export const CHAT_SETTINGS_DEFAULTS = { keepClosed: 50, keepClosedTabs: 40, oldDays: 1, webSites: [...DEFAULT_WEB_SITES], showReplyDetails: false };
@@ -81,6 +81,19 @@ export function saveChatSettings(stateDir = STATE_DIR, changes = {}) {
   fs.mkdirSync(stateDir, { recursive: true });
   fs.writeFileSync(path.join(stateDir, FILE), JSON.stringify(current, null, 2));
   return current;
+}
+
+/**
+ * Add one site chat Claude asked to open (an ```open-site card's "Allow", see Chats.allowOpenSite) to Settings → What
+ * chat Claude may open, checked again first as the card was (siteAsk): returns { status: 'added' | 'already', site,
+ * holder?, settings }, or throws in words for the person when it can't be added.
+ */
+export function addWebSite(stateDir = STATE_DIR, raw = '') {
+  const current = readChatSettings(stateDir);
+  const ask = siteAsk(raw, current.webSites);
+  if (ask.status === 'refused') throw new Error(ask.problem);
+  if (ask.status === 'already') return { status: 'already', site: ask.site, ...(ask.holder ? { holder: ask.holder } : {}), settings: current };
+  return { status: 'added', site: ask.site, settings: saveChatSettings(stateDir, { webSites: [...current.webSites, ask.site] }) };
 }
 
 /** "a day", "3 days": how the buttons say the age that makes a chat old. */

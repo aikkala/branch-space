@@ -62,6 +62,12 @@ async function settle(chats, branch) {
   return view;
 }
 
+// The chat's own copy is removed in the background after the reply, so wait for that instead of guessing how long it takes.
+async function folderGone(folder, ms = 10000) {
+  const until = Date.now() + ms;
+  while (fs.existsSync(folder) && Date.now() < until) await new Promise((r) => setTimeout(r, 20));
+}
+
 const runs = (dir) =>
   fs.readFileSync(path.join(dir, 'runs.log'), 'utf8').split('=== run ').filter(Boolean);
 
@@ -135,6 +141,7 @@ test('each branch has its own chat; a built branch continues the session that bu
     assert.match(first, /--disallowedTools \S*TaskCreate/, "Claude Code's own to-do tools aren't mistaken for the task list");
     assert.match(first, /--disallowedTools \S*ScheduleWakeup,CronCreate,CronDelete/, 'no timer keeps the chat open after its reply');
     assert.equal(cwdOf(first), buildFolder);
+    await folderGone(buildFolder);
     assert.ok(!fs.existsSync(buildFolder), 'the folder is put away between messages, so Claude can work there again');
 
     // Later messages continue the chat's own session.

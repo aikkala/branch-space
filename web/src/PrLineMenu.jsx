@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react';
 /**
  * The little menu shown when a dashed PR line is clicked: open the PR, look at its branch, or hide just this line.
  * `at`: where it was clicked, in page coordinates. Looks like the one for lines from other projects (see DepLineMenu).
- * `fork`: the PR comes from someone else's copy, so it has no branch here: "Look at who sent it" opens its own panel, and hiding
+ * `fork`: the PR comes from someone else's fork, so it has no branch here: "Look at who sent it" opens its own panel, and hiding
  * it hides its whole row.
  */
 export function PrLineMenu({ title, hasNumber, at, fork = false, onOpen, onBranch, onHide, onClose }) {

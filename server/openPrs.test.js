@@ -20,7 +20,7 @@ async function commit(cwd, file, text) {
 }
 
 /**
- * A project whose "origin" claims to be on GitHub but is a bare folder. Someone's copy sent PR #12: its code is on
+ * A project whose "origin" claims to be on GitHub but is a bare folder. Someone's fork sent PR #12: its code is on
  * the "GitHub" side under refs/pull/12/head (as GitHub keeps it), starting from the main line's first commit.
  */
 async function setup({ github = true } = {}) {
@@ -72,7 +72,7 @@ const LIST = [
   { number: 11, title: 'Own work', headRefName: 'feature', baseRefName: 'main', isCrossRepository: false, url: 'https://github.com/owner/project/pull/11' },
 ];
 
-test('sorts open PRs into ones from someone else\'s copy and ones from the project itself, newest first', () => {
+test('sorts open PRs into ones from someone else\'s fork and ones from the project itself, newest first', () => {
   const list = [...LIST, { number: 3, title: 'Old', isCrossRepository: true, author: { login: 'bob' } }, { title: 'no number' }];
   const { forks, own } = sortOpenPrs(list);
   assert.deepEqual(forks.map((p) => [p.number, p.owner]), [[12, 'alice'], [3, 'bob']]);
@@ -82,7 +82,7 @@ test('sorts open PRs into ones from someone else\'s copy and ones from the proje
   assert.deepEqual(sortOpenPrs(null), { forks: [], own: [] });
 });
 
-test("downloads PRs from someone else's copy and says where their work started", async () => {
+test("downloads PRs from someone else's fork and says where their work started", async () => {
   const s = await setup();
   try {
     const repo = new Repo(s.work);

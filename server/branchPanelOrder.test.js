@@ -242,7 +242,7 @@ test('the panel\'s top (name and status) stays in view while it scrolls, compact
   assert.match(css, /\.panel-head \{\s*position: sticky; top: 0;/);
   assert.match(css, /\.win\.phone \.panel-head \{ flex-wrap: nowrap;/);
   assert.match(css, /\.win\.phone \.panel-head \.branch-name \{[^}]*text-overflow: ellipsis/);
-  // Every panel: the branch's, the GitHub copy's, a commit's and a PR from someone else's copy.
+  // Every panel: the branch's, the GitHub copy's, a commit's and a PR from someone else's fork.
   assert.equal(source.split('<PanelHead ').length - 1, 4);
   assert.match(panelParts().header, /status === 'running' && <span className="spinner chip-spinner"/);
 });

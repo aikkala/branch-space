@@ -1,0 +1,5 @@
+description: The chat card for a site Claude asked to open (an open-site block), with "Allow for all projects" and "Not now" while it waits; explanations are in hover text.
+symbols:
+  OpenSiteMessage:
+    description: Shows the site and Claude's reason, and sends the person's choice to the server; a site the server refuses says why with Allow turned off, and one already allowed says so instead of buttons.
+    fingerprint: 02bf05e5

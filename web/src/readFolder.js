@@ -7,10 +7,10 @@
 export const READ_FOLDERS_SETTING = 'Settings → Project → Folders chat Claude may read';
 
 /** Hover text of "Allow for this project". */
-export const ALLOW_HINT = `Add this folder to ${READ_FOLDERS_SETTING}. This project's chats may then read it (read-only), from your next message on, not in Claude's current reply. Remove it there any time.`;
+export const ALLOW_HINT = `Add this folder to ${READ_FOLDERS_SETTING}. This project's chats may then read it (read-only), not in Claude's current reply: once you have answered its cards, Claude carries on by itself (unless you have written since). Remove it there any time.`;
 
 /** Hover text of "Not now". */
-export const DECLINE_HINT = 'Leave it out. Claude is told with your next message, and won\'t ask for it again unless you bring it up.';
+export const DECLINE_HINT = 'Leave it out. Claude is told and carries on without it (by itself once you have answered its cards, unless you have written since), and won\'t ask for it again unless you bring it up.';
 
 /**
  * The card's label, tone ('' | 'off' | 'failed'), its hover text and the buttons it shows (`allow`, `decline`), with
@@ -19,7 +19,7 @@ export const DECLINE_HINT = 'Leave it out. Claude is told with your next message
 export function readFolderCard(m) {
   switch (m.status) {
     case 'added':
-      return { label: 'Added: this project’s chats may read this folder', tone: '', hint: `Claude can read it (read-only) from your next message on. Remove it in ${READ_FOLDERS_SETTING}.`, buttons: [] };
+      return { label: 'Added: this project’s chats may read this folder', tone: '', hint: `Claude can read it (read-only) from its next reply on. Remove it in ${READ_FOLDERS_SETTING}.`, buttons: [] };
     case 'declined':
       return { label: 'You chose not to allow this folder', tone: 'off', hint: 'Nothing was added. You can still add it yourself in ' + READ_FOLDERS_SETTING + '.', buttons: [] };
     case 'already':

@@ -20,7 +20,7 @@ import { RunDeps } from './runDeps.js';
 import { Deliverables, kindOf } from './deliverables.js';
 import { overlaps } from './jobFiles.js';
 import { ConsoleTabs } from './consoleTabs.js';
-import { readChatSettings } from './chatSettings.js';
+import { addWebSite, readChatSettings } from './chatSettings.js';
 import { removesBranchOnSkip, Tasks, titleFor, looksRateLimited, limitResetsAt, taskIssues } from './tasks.js';
 import { answerWhat, autopilotWhat, jobOutcome, outcomeOf, passwordWhat } from './notify.js';
 import { startedText } from './leftover.js';
@@ -225,6 +225,16 @@ export async function openProject(repoArg, opts = {}) {
     made,
     // Settings → Chats and Console (kept for the whole app): closed chats to show, and the days that make a chat old.
     settings: () => readChatSettings(),
+    // A site chat Claude asked to open and the person allowed: added to that app-wide list, and every open project's page
+    // hears the new settings (as when Settings changes them).
+    addSite: (site) => {
+      const r = addWebSite(undefined, site);
+      if (r.status === 'added') {
+        broadcast({ type: 'chatSettings', settings: r.settings });
+        for (const p of otherProjects()) projectById(p.id)?.chatSettingsChanged?.();
+      }
+      return r;
+    },
     // Each chat's short topic title for "Earlier chats", written by a small, fast Claude in the background.
     nameTopic: (prompt) => askTopic(prompt, { cwd: dataDir, project: repo.path }),
     buildSession: (branch) => jobs.buildSession(branch),
@@ -323,7 +333,7 @@ export async function openProject(repoArg, opts = {}) {
       log.error(`branch-space: couldn't look into how PRs went in on GitHub: ${err.message}`);
     }
   }
-  // Open PRs on GitHub, including ones from someone else's copy of the project (drawn as faint lines).
+  // Open PRs on GitHub, including ones from someone else's fork of the project (drawn as faint lines).
   const openPrs = new OpenPullRequests(repo, prs);
   // Code Space's model of a commit's code and its descriptions (see docs/code-space.md).
   const codeSpace = new CodeSpace(repo);
@@ -802,7 +812,7 @@ export async function openProject(repoArg, opts = {}) {
   router.get('/combined', wrap(async (req, res) => {
     const r = squashes.find(String(req.query.sha ?? ''));
     if (!r) return res.json({ record: null });
-    // (A ':' is in the name of a branch in someone else's copy, see followedHere; never in one here.)
+    // (A ':' is in the name of a branch in someone else's fork, see followedHere; never in one here.)
     const current = r.branch.includes(':') ? null : await repo.resolve(`refs/heads/${r.branch}`).catch(() => null);
     const steps = r.base ? await repo.details(r.head, r.base).then((d) => d.commits).catch(() => null) : null;
     res.json({ record: r, branchHere: current ? (current === r.head ? 'same' : 'moved') : null, steps });
@@ -1953,6 +1963,16 @@ export async function openProject(repoArg, opts = {}) {
   router.post('/chat/read-folder/decline', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
     res.json({ branch, chat: chats.declineReadFolder(branch, String(req.body.id ?? '')) });
+  }));
+  // A site Claude asked to open (an ```open-site block): "Allow" adds it to Settings → What chat Claude may open (for
+  // every project, with the same checks), "Not now" leaves it out.
+  router.post('/chat/open-site/allow', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    res.json({ branch, chat: chats.allowOpenSite(branch, String(req.body.id ?? '')) });
+  }));
+  router.post('/chat/open-site/decline', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    res.json({ branch, chat: chats.declineOpenSite(branch, String(req.body.id ?? '')) });
   }));
   router.post('/chat/files/decline', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
@@ -3135,7 +3155,7 @@ export async function openProject(repoArg, opts = {}) {
   }
 
   // A PR clashes with the branch it should go into, wherever it was made: let Claude sort out the clash on a branch
-  // here. When the PR's branch isn't here yet (it is only on GitHub, or in someone else's copy), it is made first,
+  // here. When the PR's branch isn't here yet (it is only on GitHub, or in someone else's fork), it is made first,
   // with the PR's own branch name when that is free, and followed as that PR. Nothing is sent by itself: afterwards
   // the person checks the result and presses "Send the newest changes" (or, when that can't reach the PR, makes a
   // new PR from the branch). Answers { branch, job, made, fromFork }.
@@ -3170,7 +3190,7 @@ export async function openProject(repoArg, opts = {}) {
 
   // Claude fixes the findings the person ticked in Claude's review of PR `number` (`findings`: their positions in the
   // review's list), on the PR's branch here, or, when that isn't here yet (the PR was made elsewhere, such as in a
-  // cloud session, or in someone else's copy), on a branch made here from the PR's work on GitHub, like fix-clash.
+  // cloud session, or in someone else's fork), on a branch made here from the PR's work on GitHub, like fix-clash.
   // A branch here that is only behind the PR on GitHub takes its newest version first, so Claude works on what the PR
   // has now. Claude gets the ticked findings with the PR's title and description, fixes them and commits; nothing is
   // sent by itself: afterwards "Send the newest changes" updates the PR. Answers { branch, job, made, fromFork }.
@@ -4391,6 +4411,8 @@ export async function openProject(repoArg, opts = {}) {
       // Terminals open in the Console aren't work going on, so they may still be open: their shells end too, rather
       // than keep running with no page to show or stop them.
       chatJobs.endAll();
+      // (Nor does Claude reply by itself in a chat any more, see Chats.replyByItself.)
+      chats.cancelAutoReplies();
       changes.removeAllListeners();
       for (const t of timers) clearInterval(t);
       outcomes.cancelSoon();

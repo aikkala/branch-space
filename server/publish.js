@@ -63,9 +63,9 @@ export function explainRefusal(text, { branch, label = 'GitHub', remote = 'origi
   }
   if (/permission|denied|403|forbidden|not allowed/i.test(t)) {
     if (ownBranch && !customisation) {
-      // "Create a PR…" still works then: it sends the branch to the person's own copy of the project (a fork).
+      // "Create a PR…" still works then: it sends the branch to the person's own fork of the project.
       return `You don't have permission to add branches to this project on ${label}. Ask its owner for access, or use ` +
-        `"Create a PR…", which sends the branch to a copy of the project under your own account.`;
+        `"Create a PR…", which sends the branch to your own fork of the project.`;
     }
     return `You don't have permission to change ${branch} on ${label}. ${customisation ? SUGGEST_INSTEAD : 'Create a PR from a branch instead.'}`;
   }
