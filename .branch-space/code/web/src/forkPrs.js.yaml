@@ -4,7 +4,7 @@ symbols:
   forkPrText:
     description: >
       The label at the end of such a PR's row ("alice's fork · <title>", the title shortened to a number of characters, its PR number left to its dashed line so it shows once), the hover text with the whole title, and the small "from someone's fork" tag.
-    fingerprint: 45546cc6
+    fingerprint: 0b2dc445
   loadShowForkPrs:
     description: Whether the rows of other people's PRs are shown; on unless turned off in Settings.
     fingerprint: 85914f44

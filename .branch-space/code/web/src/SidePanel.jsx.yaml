@@ -66,7 +66,7 @@ symbols:
   ForkPrPanel:
     description: >
       Details for a PR from someone else's fork of the project (what clicking its row shows), in cards like the branch panel: Claude's review and a link to GitHub, a way to hide these rows, and its details. It offers no building or merging, since it isn't one of the person's branches (the header's hover text says so).
-    fingerprint: "12f2d70f"
+    fingerprint: "2d46758c"
   PlanProgress:
     description: The progress bar of Claude's work while it builds the branch - how many of its planned steps are done and which comes next - unfolding to the whole list of steps.
     fingerprint: 67ac7f53
