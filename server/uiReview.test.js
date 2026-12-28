@@ -31,7 +31,12 @@ test('Settings: the words take the free width and the control sits at the right 
   // Buttons keep their own width, at the branch panel's compact size (.panel .card-row > button), not stretched.
   const button = rule('.settings .setting-control > button');
   assert.match(button, /width: auto;/);
-  assert.match(button, /padding: 8px 10px; font-size: 13\.5px;/);
+  // Every button the same height, padding and font size, with one shared minimum width; longer labels grow past it.
+  assert.match(button, /padding: 8px 14px; font-size: 13\.5px; line-height: 1\.3;/);
+  assert.match(button, /min-width: var\(--setting-button-min-width\)/);
+  assert.match(rule('.settings'), /--setting-button-min-width: 110px/);
+  // "Models Claude may use": the group stays right, its ticks are left-aligned into one column.
+  assert.match(rule('.settings .setting-control.plan-models-ticks'), /align-items: flex-start/);
   assert.doesNotMatch(css, /\.settings \.setting-control > :is\(button/);
   // Pickers and number boxes share one width (wider for the Claude models pair, so "Claude Code's default" fits).
   assert.match(rule('.settings'), /--setting-field-width: 160px/);

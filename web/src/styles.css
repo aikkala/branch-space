@@ -4305,7 +4305,7 @@ button.cs-review-button { margin-top: 6px; }
    taking all the room left, and the control pinned to the right edge, only as wide as it needs: a switch sits flush
    right, a button keeps its own width. Only pickers and boxes to type in have one width (--setting-field-width), so
    pickers stacked in a card line up. */
-.settings { --setting-field-width: 160px; --setting-input-width: 220px; --setting-gap: 12px; }
+.settings { --setting-field-width: 160px; --setting-input-width: 220px; --setting-gap: 12px; --setting-button-min-width: 110px; }
 .settings-section {
   display: flex; flex-direction: column; gap: var(--setting-gap);
   background: var(--c-settings-card); border: 1px solid var(--border); border-radius: 12px;
@@ -4328,8 +4328,8 @@ button.cs-review-button { margin-top: 6px; }
 /* The control: as wide as what it holds, at the row's right edge; several stack (a picker and a link under it, a box to
    type in and its button), right-aligned. Buttons keep their own width and the branch panel's compact size. */
 .settings .setting-control { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex: none; min-width: 0; max-width: 100%; }
-.settings .setting-control > button { width: auto; max-width: 100%; margin: 0; padding: 8px 10px; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.settings .setting-control > button.link { padding: 0; font-size: 12.5px; }
+.settings .setting-control > button { box-sizing: border-box; width: auto; min-width: var(--setting-button-min-width); max-width: 100%; margin: 0; padding: 8px 14px; font-size: 13.5px; line-height: 1.3; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.settings .setting-control > button.link { min-width: 0; padding: 0; font-size: 12.5px; text-align: right; }
 /* Pickers and number boxes: one width, so they line up from row to row (a model and its reasoning level, stacked). */
 .settings .setting-control > select, .settings .setting-control .account-picker .plain-select { width: var(--setting-field-width); min-width: 0; max-width: 100%; margin: 0; box-sizing: border-box; }
 .settings .setting-control .account-picker { display: flex; max-width: 100%; }
@@ -4344,6 +4344,8 @@ button.cs-review-button { margin-top: 6px; }
 .settings .setting-add .setting-control > input { width: var(--setting-field-width); }
 .settings .setting-control textarea { resize: vertical; font-family: ui-monospace, monospace; font-size: 13px; }
 .settings .setting-control label { margin: 0; color: var(--text); font-size: 13px; }
+/* "Models Claude may use": the group stays at the right, but its ticks form one column and the names start at the same x. */
+.settings .setting-control.plan-models-ticks { align-items: flex-start; }
 .settings .update-status.new { color: var(--c-update); }
 /* A small heading inside a card ("Tell me when", a used project's name, "Longest tasks"). */
 .settings .setting-subhead { font-size: 13.5px; font-weight: 600; color: var(--text); }
