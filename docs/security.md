@@ -236,6 +236,18 @@ request needs, never because a file, issue or page says to; the card still only 
 folders in Settings as before. The block and its card are in `server/chat.js` (`readFolderBlock`,
 `Chats.readFolderMessage`) and `web/src/ReadFolder.jsx`.
 
+Likewise for a **site**: when your request clearly needs pages on a site WebFetch may not open, chat Claude writes an
+`open-site` block (the site and one sentence on why) instead of being stopped by the guard, and the chat shows a card
+with the site (a web address shortened to its host) and the reason. **Allow for all projects** adds it, with its
+subdomains, to Settings → Claude → What chat Claude may open (the list is kept for the whole app); **Not now** adds
+nothing. Claude carries on by itself once the cards of its reply are answered, as for folders. The card refuses `*` (any
+site is only for you to choose in Settings), IP addresses (they may be machines on your own network), a whole country's
+domain such as `co.uk`, text that isn't a site and a full list; a site already covered says so. A site sees the
+addresses Claude opens on it, so allow only sites you trust. Claude isn't told about the block while WebFetch may open any
+site, or while you have emptied the list. The block and its card are in `server/chat.js` (`openSiteBlock`,
+`Chats.openSiteMessage`), `server/chatGuard.js` (`siteAsk`, `OPEN_SITE_ASK`), `server/chatSettings.js` (`addWebSite`)
+and `web/src/OpenSite.jsx`.
+
 A task Claude **does** run commands without asking, like Claude Code itself. Worktrees keep tasks apart, but they are
 not a sandbox. For code or issues you don't trust, run Branch Space in a container or VM.
 

@@ -20,7 +20,7 @@ import { RunDeps } from './runDeps.js';
 import { Deliverables, kindOf } from './deliverables.js';
 import { overlaps } from './jobFiles.js';
 import { ConsoleTabs } from './consoleTabs.js';
-import { readChatSettings } from './chatSettings.js';
+import { addWebSite, readChatSettings } from './chatSettings.js';
 import { removesBranchOnSkip, Tasks, titleFor, looksRateLimited, limitResetsAt, taskIssues } from './tasks.js';
 import { answerWhat, autopilotWhat, jobOutcome, outcomeOf, passwordWhat } from './notify.js';
 import { startedText } from './leftover.js';
@@ -225,6 +225,16 @@ export async function openProject(repoArg, opts = {}) {
     made,
     // Settings → Chats and Console (kept for the whole app): closed chats to show, and the days that make a chat old.
     settings: () => readChatSettings(),
+    // A site chat Claude asked to open and the person allowed: added to that app-wide list, and every open project's page
+    // hears the new settings (as when Settings changes them).
+    addSite: (site) => {
+      const r = addWebSite(undefined, site);
+      if (r.status === 'added') {
+        broadcast({ type: 'chatSettings', settings: r.settings });
+        for (const p of otherProjects()) projectById(p.id)?.chatSettingsChanged?.();
+      }
+      return r;
+    },
     // Each chat's short topic title for "Earlier chats", written by a small, fast Claude in the background.
     nameTopic: (prompt) => askTopic(prompt, { cwd: dataDir, project: repo.path }),
     buildSession: (branch) => jobs.buildSession(branch),
@@ -1953,6 +1963,16 @@ export async function openProject(repoArg, opts = {}) {
   router.post('/chat/read-folder/decline', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
     res.json({ branch, chat: chats.declineReadFolder(branch, String(req.body.id ?? '')) });
+  }));
+  // A site Claude asked to open (an ```open-site block): "Allow" adds it to Settings → What chat Claude may open (for
+  // every project, with the same checks), "Not now" leaves it out.
+  router.post('/chat/open-site/allow', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    res.json({ branch, chat: chats.allowOpenSite(branch, String(req.body.id ?? '')) });
+  }));
+  router.post('/chat/open-site/decline', wrap(async (req, res) => {
+    const branch = String(req.body.branch ?? '');
+    res.json({ branch, chat: chats.declineOpenSite(branch, String(req.body.id ?? '')) });
   }));
   router.post('/chat/files/decline', wrap(async (req, res) => {
     const branch = String(req.body.branch ?? '');
