@@ -1,0 +1,36 @@
+done:
+  - SUGGESTED-TASK lines may carry an optional middle part with a model id and reasoning level; two-part and plain lines parse exactly as before, unknown ids are never kept, and a description containing " | " is not misread
+  - Only while Settings lets Claude choose a model for each task, the job prompt's suggestion rules add planning's model rules (allowed models, used-up models, reasoning levels, Settings' default) and say the part is optional; otherwise the prompt is unchanged
+  - The suggested model is stored on the suggested task as Claude's pick, the same way as a chat task block's (by 'chat', hasOwnModel true), and survives accepting
+  - A suggested model unticked in Settings or used up while the suggestion waited is handled by the existing mechanism (planning asks again, a used-up model is swapped at start)
+  - Tests, Code Space descriptions and docs updated
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: suggestedTasks reads an optional "model, reasoning" middle part only when it really is one (one or two short words, at least one a known model id or level), dropping unknown words, and leaves every other line as before
+    done: [1]
+    files: [server/jobs.js]
+    evidence:
+      - { kind: test, what: Parsing with and without the middle part, descriptions with " | ", unknown ids, test: server/suggestedTasks.test.js }
+      - { kind: command, what: Suggested-task tests, command: "node --test server/suggestedTasks.test.js", expect: "fail 0" }
+  - claim: A task's job prompt gets the model rules (built with modelRules, like the chat's taskModelHowTo) only while planModels.suggest is on; the project passes Settings' choices to Jobs the same way it does for chats
+    done: [2]
+    files: [server/jobs.js, server/project.js]
+    evidence:
+      - { kind: test, what: Prompt with suggesting on/off, and Jobs.suggestionModels, test: server/suggestedTasks.test.js }
+      - { kind: file, what: The new part of the prompt with Fable used up and Sonnet/medium as default, file: model-rules-excerpt.txt, result: "Lists the allowed models, 'Not now: fable', the reasoning levels and 'Leave the middle part out to keep the usual choice (Sonnet (faster), medium reasoning)'" }
+  - claim: Tasks.addSuggestions keeps the model as Claude's pick ({ model, effort, by 'chat' }) when Settings allows it, dropping a model Claude may not use right now; acceptSuggestion keeps it, and the task window's hover text says Claude suggested it while working on that branch
+    done: [3]
+    files: [server/tasks.js, web/src/taskModel.js]
+    evidence:
+      - { kind: test, what: Model kept through accepting and a restart, none while suggesting is off, test: server/suggestedTasks.test.js }
+  - claim: Because the model is marked like a chat task's, ruledOutSuggestion, needsPlan and replaceUsedUp already cover a suggestion that waited; no new mechanism was added
+    done: [4]
+    files: [server/suggestedTasks.test.js]
+    evidence:
+      - { kind: test, what: Unticked model makes planning ask again; used-up model is swapped for the next best at start, test: server/suggestedTasks.test.js }
+  - claim: Code Space descriptions and the running docs describe the new line format and where the model goes
+    done: [5]
+    files: [.branch-space/code/server/jobs.js.yaml, .branch-space/code/server/tasks.js.yaml, .branch-space/code/server/project.js.yaml, .branch-space/code/web/src/taskModel.js.yaml, docs/running.md, .branch-space/evidence/feature_let-builder-claude-suggest-model.yaml]
+    evidence:
+      - { kind: command, what: Full test suite, command: "npm test", expect: "fail 0", result: "2926 tests, 2920 pass, 0 fail, 6 skipped" }
+      - { kind: text, what: Other checks, text: "node --check, npm run lint and npx vite build all passed" }

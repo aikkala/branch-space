@@ -31,7 +31,10 @@ most, each already on a sensible default, and changing one there changes the sam
 
 - **Building branches**: the Claude model and reasoning level that builds branches (Settings → Claude → Claude
   models, for every project).
-- **Claude picks each task's model**: whether planning suggests a model for each task (same place).
+- **Claude picks each task's model**: whether planning suggests a model for each task (same place). While it is on,
+  Claude in the chat may suggest one for the tasks it adds, and Claude building a task may name one for each task it
+  suggests on the side (`SUGGESTED-TASK: <title> | <model>, <reasoning> | <description>`, the middle part optional);
+  a suggestion keeps that model when you accept it, and planning picks again if it was unticked or used up meanwhile.
 - **Autopilot carries on after a usage limit** (Settings → Project → Autopilot, for this project).
 
 **Looks good** (or ×) keeps them and **Open Settings** opens Settings at the Claude models. Either way the card
