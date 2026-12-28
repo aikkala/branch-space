@@ -127,6 +127,7 @@ symbols:
   Tasks.clearMergedDoneNote:
     description: >
       Clears autopilot's "done" note once the gathering branch it names is merged into the main line or gone, on every branch-list refresh. Leaves "Stopped:" notes and rounds without a gathering branch (those go with the ×).
+    fingerprint: f938a352
   isDoneNote:
     description: >
       Whether autopilot's note says its tasks are done, either all of them or only the ones the person picked for it.
