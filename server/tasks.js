@@ -833,11 +833,13 @@ export class Tasks extends EventEmitter {
   }
 
   /**
-   * Tasks Claude suggested while working on another one (`suggestions`: [{ title, prompt }], see suggestedTasks in
-   * jobs.js), put on the list as suggestions starting from `base`: they wait for the person to accept them
+   * Tasks Claude suggested while working on another one (`suggestions`: [{ title, prompt, model? }], see suggestedTasks
+   * in jobs.js), put on the list as suggestions starting from `base`: they wait for the person to accept them
    * (acceptSuggestion) or remove them, and are never built or planned before that. `key` (the job's id) makes this
    * safe to call again for the same job; a suggestion with the title of a task already on the list is left out.
    * `from`: the branch Claude was working on. Returns the tasks added.
+   * A suggestion's `model` ({ model, effort }) is kept as Claude's suggestion exactly like one from the chat's task
+   * block (by: 'chat', see suggestedModel), so planning revises it once it is ruled out (see ruledOutSuggestion).
    */
   addSuggestions({ key, from, base, suggestions = [] }) {
     if (!base || !Array.isArray(suggestions) || !suggestions.length) return [];
@@ -850,6 +852,7 @@ export class Tasks extends EventEmitter {
       if (!prompt) continue;
       const title = String(s.title ?? '').trim().slice(0, 120) || titleFor(prompt);
       if (this.tasks.some((t) => same(t.title) === same(title))) continue;
+      const model = this.suggestedModel(s.model);
       const task = {
         id: String(this.nextId++),
         title,
@@ -867,6 +870,7 @@ export class Tasks extends EventEmitter {
         createdAt: Date.now(),
         startedAt: null,
         endedAt: null,
+        ...(model ? { model } : {}),
       };
       this.tasks.push(task);
       added.push(task);
@@ -875,6 +879,21 @@ export class Tasks extends EventEmitter {
     if (added.length) this.changed();
     else if (key != null) this.save();
     return added;
+  }
+
+  /**
+   * The model and reasoning level Claude named for a task it suggested while working (`raw`: { model, effort }, see
+   * suggestedTasks in jobs.js), as the task keeps it: Claude's suggestion, marked like one from the chat's task block
+   * ({ model, effort, by: 'chat' }, so hasOwnModel is true and the task window shows it as Claude's pick). Only while
+   * Settings lets Claude choose a model for each task; a model it may not use right now (not ticked, or its usage
+   * limit used up) is dropped, keeping the level. Null when nothing is left.
+   */
+  suggestedModel(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const pm = this.planModels();
+    if (!pm.suggest) return null;
+    const model = typeof raw.model === 'string' && mayPlanModel(raw.model, pm) ? raw.model : '';
+    return cleanTaskModel({ model, effort: raw.effort }, { by: 'chat', strict: false });
   }
 
   /**

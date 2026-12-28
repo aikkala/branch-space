@@ -41,6 +41,8 @@ import { withoutInternalEnv } from './internalEnv.js';
 import { accountEnv } from './accounts.js';
 import { killTree } from './processTree.js';
 import { branchSlug, oldBranchSlug } from './branchFolder.js';
+import { MODELS, EFFORTS, cleanPlanModels } from './models.js';
+import { modelRules } from './tasks.js';
 
 export { RUN_AFTER_MARK, MAX_HAND_OVERS, HAND_OVER_RULES };
 
@@ -77,10 +79,55 @@ export const SUGGESTION_RULES = [
   `summary's last line (a SKIPPED, UNFINISHED, QUESTION or ${RUN_AFTER_MARK.replace(':', '')} line, if you write one, must still be the last).`,
 ];
 
+/** Whether Settings lets Claude choose a model for each task (`models`: { planModels }, see suggestionRules). */
+const suggestsModels = (models) => !!models && cleanPlanModels(models.planModels).suggest;
+
+/**
+ * The suggestion rules a plain task's Claude gets (SUGGESTION_RULES). While Settings lets Claude choose a model for
+ * each task (`models`: { planModels, buildDefault }, the same as the chat's, see taskModelHowTo in chat.js), it may
+ * also say which model and reasoning level should build each suggestion, in an optional middle part of the line
+ * (read by suggestedTasks), with the same rules and choices as planning (modelRules in tasks.js). Lines of text.
+ */
+export function suggestionRules(models = null) {
+  if (!suggestsModels(models)) return SUGGESTION_RULES;
+  const pm = cleanPlanModels(models.planModels);
+  return [
+    ...SUGGESTION_RULES,
+    'You have just been in the code, so you may also say which Claude model and reasoning level should build a',
+    `suggested task, in an optional middle part of its line: \`${SUGGEST_MARK} <short title> | <model id>, <reasoning level> | <what to do and why>\``,
+    `(for example \`${SUGGEST_MARK} Fix the login typo | sonnet, low | ...\`). Either half may be left out (\`| sonnet |\` or \`| low |\`).`,
+    'It is optional: leave the middle part out (keeping the two-part line) when you have no clear view of what the',
+    'task needs, for example when you did not look at the code it touches. The rules:',
+    ...modelRules(pm, models.buildDefault ?? null).map((l) => l.trim()
+      .replace(/^Use "" to keep/, 'Leave the middle part out to keep')
+      .replace(/use "" for the model/, 'leave the model out')),
+  ];
+}
+
+/** The ids SUGGESTED-TASK lines may name in their middle part (see modelPart): every model and reasoning level. */
+const SUGGEST_MODEL_IDS = new Set(MODELS.map((m) => m.id).filter(Boolean));
+const SUGGEST_EFFORT_IDS = new Set(EFFORTS.map((e) => e.id).filter(Boolean));
+
+/**
+ * The model and reasoning level in the middle part of a SUGGESTED-TASK line ("sonnet, low", "opus", "high
+ * reasoning"): { model, effort } with '' where it names none, or null when the text doesn't look like one (then it
+ * is part of the description). It looks like one only when it is one or two short comma-separated words and at least
+ * one is a known model id or reasoning level; an unknown word next to a known one is dropped.
+ */
+function modelPart(text) {
+  const items = String(text).toLowerCase().split(',').map((s) => s.replace(/\breasoning\b/, '').replace(/[.\s]+$/, '').trim());
+  if (!items.length || items.length > 2 || items.some((w) => !/^[a-z0-9][a-z0-9.\-]{0,30}$/.test(w))) return null;
+  const model = items.find((w) => SUGGEST_MODEL_IDS.has(w)) ?? '';
+  const effort = items.find((w) => SUGGEST_EFFORT_IDS.has(w)) ?? '';
+  return model || effort ? { model, effort } : null;
+}
+
 /**
  * The tasks Claude suggested in its final message, from its `SUGGESTED-TASK:` lines (markdown allowed, as for
- * skipReason): [{ title, prompt }], at most MAX_SUGGESTIONS, without repeats. `title | description`; with no `|`,
- * the whole line is the description and its start the title.
+ * skipReason): [{ title, prompt, model? }], at most MAX_SUGGESTIONS, without repeats. `title | description`; with no
+ * `|`, the whole line is the description and its start the title. `title | model, reasoning | description` also has
+ * `model` ({ model, effort }, see modelPart; Tasks.addSuggestions keeps it only as Settings allows); a middle part that
+ * isn't a model and reasoning level stays in the description.
  */
 export function suggestedTasks(summary) {
   if (!summary) return [];
@@ -95,13 +142,17 @@ export function suggestedTasks(summary) {
     const cut = text.indexOf(' | ');
     let title = cut > 0 ? text.slice(0, cut).trim() : '';
     let prompt = cut > 0 ? text.slice(cut + 3).trim() : text;
+    // `title | model, reasoning | description`: the middle part only when it really is a model and reasoning level.
+    const next = cut > 0 ? prompt.indexOf(' | ') : -1;
+    const model = next > 0 ? modelPart(prompt.slice(0, next)) : null;
+    if (model) prompt = prompt.slice(next + 3).trim();
     if (!prompt) prompt = title;
     if (!title) title = prompt.length > 80 ? `${prompt.slice(0, 79).trimEnd()}…` : prompt;
     title = title.replace(/^[*_`"“]+|[*_`"”]+$/g, '').replace(/[.:]+$/, '').slice(0, 120);
     const key = title.toLowerCase();
     if (!title || seen.has(key)) continue;
     seen.add(key);
-    out.push({ title, prompt: cut > 0 && prompt !== title ? `${title}\n\n${prompt}` : prompt });
+    out.push({ title, prompt: cut > 0 && prompt !== title ? `${title}\n\n${prompt}` : prompt, ...(model ? { model } : {}) });
     if (out.length >= MAX_SUGGESTIONS) break;
   }
   return out;
@@ -260,7 +311,7 @@ export function issuePrompt(issues = []) {
   ];
 }
 
-export function systemPrompt(job, { evidence = null, outputs = null, imports = null, project = null, vars = [], paths = [] } = {}) {
+export function systemPrompt(job, { evidence = null, outputs = null, imports = null, project = null, vars = [], paths = [], models = null } = {}) {
   const lines = [
     `You are working inside a git worktree on branch \`${job.branch}\`, created from \`${job.base}\`.`,
     'The person who asked for this is a developer who may not read the code and trusts you to write it well, so:',
@@ -347,8 +398,9 @@ export function systemPrompt(job, { evidence = null, outputs = null, imports = n
   lines.push(...UNFINISHED_RULES);
   // Any plain task may stop to ask the person something (see questionFrom()), with screenshots when it can take them.
   if (job.kind === 'task') lines.push(...questionRules({ store: evidence }));
-  // Plain tasks may suggest other tasks they noticed along the way (see suggestedTasks()).
-  if (job.kind === 'task') lines.push(...SUGGESTION_RULES);
+  // Plain tasks may suggest other tasks they noticed along the way (see suggestedTasks()), with the model to build
+  // each while Settings lets Claude choose one (`models`, see suggestionRules).
+  if (job.kind === 'task') lines.push(...suggestionRules(models));
   else lines[2] = '- Implement the request completely; do not stop to ask questions, make sensible decisions and note them.';
   return lines.join('\n');
 }
@@ -415,6 +467,9 @@ export class Jobs extends EventEmitter {
     this.ownDataDirFor = () => null;
     // The project's name as people see it (set by the project; a clone of a web address is named after it).
     this.projectName = () => path.basename(this.repo.path);
+    // The models a task's suggested tasks may name, { planModels, buildDefault } (set by the project, the same as the
+    // chat's, see suggestionRules), or null: then suggestions carry no model.
+    this.taskModels = () => null;
     // Whether Branch Space tags go into commits made in other projects' copies (set by the project from its setting,
     // see tagsOn() in deps.js).
     this.tagsOn = true;
@@ -793,6 +848,19 @@ export class Jobs extends EventEmitter {
     try {
       const own = this.repo?.path && path.resolve(projectPath) === path.resolve(this.repo.path);
       return effectiveEnv({ dataDir: own ? this.dataDir : this.ownDataDirFor(projectPath), projectPath });
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * What a task's Claude is told about the models its suggested tasks may name (see suggestionRules): taskModels()
+   * while Settings lets Claude choose a model for each task, else null (also when Settings can't be read).
+   */
+  suggestionModels() {
+    try {
+      const m = this.taskModels?.() ?? null;
+      return m && cleanPlanModels(m.planModels).suggest ? { planModels: cleanPlanModels(m.planModels), buildDefault: m.buildDefault ?? null } : null;
     } catch {
       return null;
     }
@@ -1330,7 +1398,9 @@ export class Jobs extends EventEmitter {
     const vars = this.varsOf();
     // (The person's variables may name the project folder by an absolute path: Claude is told, see mainPaths.js.)
     const paths = this.pathsOf(job, vars);
-    const prompt = systemPrompt(job, { evidence, outputs, imports, project: tagAs, vars, paths });
+    // (While Settings lets Claude choose a model for each task, its suggested tasks may name one, see suggestionRules.)
+    const models = job.kind === 'task' ? this.suggestionModels() : null;
+    const prompt = systemPrompt(job, { evidence, outputs, imports, project: tagAs, vars, paths, models });
     // Work carrying on in a new folder: its plan is put back, so Claude goes on ticking it off.
     restorePlan(job.worktree, job.plan);
     job.planSeen = undefined;
