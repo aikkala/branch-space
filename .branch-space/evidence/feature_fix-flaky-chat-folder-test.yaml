@@ -1,0 +1,9 @@
+done:
+  - The chat-folder check waits for the folder to be put away instead of relying on timing
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The "each branch has its own chat" test polls until the chat's own folder is gone before asserting it is put away.
+    done: [1]
+    files: [server/chat.test.js]
+    evidence:
+      - { kind: test, what: Chat tests pass (27/27), test: server/chat.test.js, result: all pass }
