@@ -3,6 +3,7 @@ description: >
 symbols:
   liveInstalled:
     description: The installed copy's source as it is now, with whether it runs a customised version or tries a branch taken from the folder's current branch rather than from startup, so the update path and the top bar agree. Drops a leftover trying entry from the record once the folder has left the tried branch.
+    fingerprint: 978d4dea
   switchBlocker:
     description: Says why the installed app must not be switched now (or nothing when it may be), because it runs from a folder that is also a project open or known in Branch Space, or that folder has uncommitted changes to tracked files.
     notes: Going back to the official version is only refused for uncommitted changes, so a project folder is never stuck on a tried branch. "branch-space --official" skips the guard.
