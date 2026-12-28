@@ -7,7 +7,7 @@ import path from 'node:path';
 import { once } from 'node:events';
 import { git } from './git.js';
 import { Repo } from './repo.js';
-import { Tasks, parsePlan, parseMerges, planPrompt, startable, titleFor, looksRateLimited, limitResetsAt, LIMIT_FALLBACK_MS, removesBranchOnSkip } from './tasks.js';
+import { Tasks, parsePlan, parseMerges, planPrompt, startable, titleFor, looksRateLimited, limitResetsAt, LIMIT_FALLBACK_MS, removesBranchOnSkip, keepsEarlier } from './tasks.js';
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'branch-space-tasks-'));
 const quiet = { error() {}, log() {} };
@@ -115,6 +115,39 @@ test('adds, orders, removes and remembers tasks', () => {
     const again = new Tasks(null, dir);
     assert.deepEqual(again.tasks.map((t) => t.title), ['C', 'Do B']);
     assert.equal(again.add({ prompt: 'Do D', base: 'main' }).id, '4', 'ids are never reused');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('replanning keeps a planned "after" on a task that has started or finished, and drops one on a waiting task', () => {
+  const dir = tmp();
+  try {
+    const list = new Tasks(null, dir);
+    const a = list.add({ prompt: 'Do A', base: 'main' });
+    const b = list.add({ prompt: 'Do B', base: 'main' });
+    const c = list.add({ prompt: 'Do C', base: 'main' });
+    list.applyPlan({ summary: 'A, then B on A', order: [{ id: a.id }, { id: b.id, after: a.id }, { id: c.id }] });
+    assert.equal(b.dependsOn, a.id);
+
+    // A starts; the next plan can only name B and C, and says nothing about A.
+    Object.assign(a, { status: 'building', branch: 'feature/a' });
+    list.applyPlan({ summary: 'C, then B', order: [{ id: c.id }, { id: b.id, after: null }] });
+    assert.equal(b.dependsOn, a.id, 'B still builds on A, which has started');
+    list.applyPlan({ summary: 'C, then B on C', order: [{ id: c.id }, { id: b.id, after: c.id }] });
+    assert.equal(b.dependsOn, a.id, 'and is never moved onto another task');
+    assert.equal(keepsEarlier(b, list.tasks), true);
+
+    // Finished, too.
+    a.status = 'done';
+    list.applyPlan({ summary: 'B, C', order: [{ id: b.id }, { id: c.id }] });
+    assert.equal(b.dependsOn, a.id, 'B still builds on A, which is done');
+
+    // A dependency on a task still waiting is the plan's to change.
+    c.dependsOn = b.id;
+    assert.equal(keepsEarlier(c, list.tasks), false);
+    list.applyPlan({ summary: 'C, B', order: [{ id: c.id }, { id: b.id }] });
+    assert.equal(c.dependsOn, null);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
