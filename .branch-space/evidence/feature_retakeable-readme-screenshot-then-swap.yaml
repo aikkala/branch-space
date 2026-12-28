@@ -1,0 +1,39 @@
+done:
+  - There is a repeatable way to retake the README image (npm run readme-shot) that reuses the phone tour's sealed-off test copy and scripts/screenshot.mjs, documented in docs/development.md
+  - It forces the dark theme and renders 1280x800 at device scale factor 2 (screenshot.mjs got a --scale flag)
+  - The graph is zoomed and centred so the branches and their labels fill the room left of the open feature/farewell panel
+  - docs/images/branch-space.png is replaced with the new shot, and the README alt text describes it
+  - "Side note: branch-done-outcome at 1280x800 reaches feature/farewell again"
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: screenshot.mjs takes a --scale option that sets the device scale factor, so pictures can be taken twice as sharp
+    done: [2]
+    files: [scripts/screenshot.mjs, server/screenshot.test.js, .branch-space/code/scripts/screenshot.mjs.yaml]
+    evidence:
+      - { kind: test, what: Command-line tests for --scale, test: server/screenshot.test.js }
+  - claim: npm run readme-shot starts the tour's test copy, opens the demo in the dark theme at 1280x800 x2 with feature/farewell's panel open, zooms the picture to fill the room beside the panel and saves docs/images/branch-space.png
+    done: [1, 2, 3]
+    files: [scripts/readme-shot.mjs, scripts/phone-tour.mjs, package.json, server/readmeShot.test.js, .branch-space/code/scripts/readme-shot.mjs.yaml, .branch-space/code/scripts/phone-tour.mjs.yaml, .branch-space/system.yaml]
+    evidence:
+      - { kind: test, what: Defaults (space theme, 1280x800, scale 2, README path) and the framing maths, test: server/readmeShot.test.js }
+      - kind: command
+        what: Retake the picture somewhere temporary
+        command: "npm run readme-shot -- --out /tmp/readme-shot-check.png"
+        expect: "at scale 2, space theme"
+        result: "Saved (1280x800 at scale 2, space theme). The picture fills 868x387 of the 868x559 room left of the panel, at zoom 0.66 (the page's own fit gives 0.4 at this size)."
+  - claim: The README image is the new 2560x1600 dark-theme shot with the PR lines, the clashing fork PR and the legend's PR entries, and its alt text says so; docs/development.md says how to retake it
+    done: [1, 4]
+    files: [docs/images/branch-space.png, README.md, docs/development.md]
+    evidence:
+      - { kind: picture, what: The new picture at full size, file: readme-shot-full.png }
+      - { kind: picture, what: The new picture shown 880px wide as on GitHub (branch names readable; the small grey notes such as "1 new commit" are not), file: readme-at-880px.png }
+      - { kind: picture, what: The old picture, for comparison, file: readme-before.png }
+  - claim: The tour's branch() step waits up to 8 s for the branch label, so branch-done-outcome (whose short wait ran it before the picture was drawn) reaches feature/farewell at 1280x800 again
+    done: [5]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - kind: command
+        what: The screen at both desktop sizes
+        command: "npm run phone-tour -- --out /tmp/tour-outcome-check --only branch-done-outcome --desktop-only --no-compare"
+        expect: "branch-done-outcome 1280x800: ok"
+        result: "Before the fix: 'No branch feature/farewell in the picture' at 1280x800 every time (the other branch-done screens, with the default 1200 ms wait, were fine). After: ok at 1280x800 and 1920x1080."

@@ -245,8 +245,9 @@ export const focusInput = (selector) => js(`(() => { const el = [...document.que
 const scrollEnd = js(`document.querySelectorAll('*').forEach((el) => { if (el.scrollHeight > el.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(el).overflowY)) el.scrollTop = el.scrollHeight; })`);
 // Scroll every scrolling part of the page to its start.
 const scrollTop = js(`document.querySelectorAll('*').forEach((el) => { if (el.scrollHeight > el.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(el).overflowY)) el.scrollTop = 0; })`);
-// Click a branch's name in the picture.
-const branch = (name) => js(`(() => { const el = [...document.querySelectorAll('svg g.label text')].find((t) => (t.firstChild?.textContent ?? '').trim() === ${JSON.stringify(name)}); if (!el) throw new Error('No branch ${name} in the picture'); el.dispatchEvent(new MouseEvent('click', { bubbles: true })); })()`);
+// Click a branch's name in the picture, waiting up to 8 s for the picture to be drawn (a screen with a short `wait`
+// runs its first step before the page has drawn it).
+const branch = (name) => js(`(async () => { const find = () => [...document.querySelectorAll('svg g.label text')].find((t) => (t.firstChild?.textContent ?? '').trim() === ${JSON.stringify(name)}); let el = find(); for (let i = 0; !el && i < 80; i++) { await new Promise((r) => setTimeout(r, 100)); el = find(); } if (!el) throw new Error('No branch ${name} in the picture'); el.dispatchEvent(new MouseEvent('click', { bubbles: true })); })()`);
 const settings = (tab) => [more, tap('Settings'), ...(tab ? [click(tab)] : [])];
 // (Settings → App: scrolled to the top of "Log in another device".)
 const deviceSection = js(`(() => { const h = [...document.querySelectorAll('.settings-section h3')].find((e) => e.textContent.trim() === 'Log in another device'); if (!h) throw new Error('No "Log in another device" section'); h.scrollIntoView({ block: 'start' }); })()`);
@@ -1300,8 +1301,10 @@ async function api(base, route, body) {
   return data;
 }
 
-/** Start the sealed-off test copy. Resolves to { url, projectUrl, base, stop }. */
-async function startTestCopy({ log, appDir = ownAppDir }) {
+/**
+ * Start the sealed-off test copy (also used by readme-shot.mjs). Resolves to { url, projectUrl, base, root, stop, … }.
+ */
+export async function startTestCopy({ log, appDir = ownAppDir }) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'phone-tour-')));
   const home = path.join(root, 'branch-space-home');
   const fakeHome = path.join(root, 'home');
