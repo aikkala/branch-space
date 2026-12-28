@@ -56,11 +56,11 @@ symbols:
     description: The note on a command card after the project folder was switched to the chat's branch for it, saying it stays there and, when its uncommitted changes were committed first, on which new branch.
     fingerprint: 8c86e247
   autoReplyWords:
-    description: "The small note above a reply Claude gave by itself after commands the person let run, or files they had it make, finished (\"After the command finished\", \"When the files were ready\"), so it is clear why Claude spoke."
-    fingerprint: "66740e51"
+    description: "The small note above a reply Claude gave by itself after commands the person let run, or files they had it make, finished, or after the person answered the cards where Claude asked for access (\"After the command finished\", \"When the files were ready\", \"After you allowed access\"), so it is clear why Claude spoke."
+    fingerprint: "22fe6e70"
   autoReplyWhy:
     description: "Why Claude wrote by itself, in a sentence, shown when the person points at that note."
-    fingerprint: 8cb162f6
+    fingerprint: 554e3cf3
   jobCard:
     description: "A job's card heading and how it stands in plain words: waiting in the queue (with its place in line, or \"waiting (queue paused)\" while the queue is paused) or taken out of it before its turn, running (or asked to stop and finishing up, waiting for a password, or waiting for an answer to be typed, below or, in its Terminal view, in its terminal), finished OK, failed with its exit code, or stopped, with how long it took."
     fingerprint: 8e3c447e

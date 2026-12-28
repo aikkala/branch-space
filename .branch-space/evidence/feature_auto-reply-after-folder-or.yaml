@@ -1,0 +1,40 @@
+done:
+  - Once the person answers a card where chat Claude asked for access (a read-folder card), Claude gets one turn by itself, as it already does after a quick approved command
+  - No extra turn when the person has written in that chat since the card appeared; their message is the one Claude answers and it tells the outcome
+  - When one reply made several such cards, the turn waits until all are answered and is taken once
+  - Declining counts as an answer; Claude is told which were allowed and which declined, and carries on without the declined ones
+  - The note to Claude names the access just granted (the folder) and says it may use it now; the turn itself can read the allowed folder
+  - Tests next to the existing chat auto-reply tests
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: Answering every read-folder card of one reply (Allow or Not now) gets Claude one reply by itself, which is passed the allowed folder as --add-dir and is marked on the page as given by itself
+    done: [1, 3, 4]
+    files: [server/chat.js, server/project.js]
+    evidence:
+      - { kind: test, what: Auto reply after allowing one folder, several cards of one reply and declining all, test: server/chatAutoReply.test.js, result: "allowing one card gives one turn with autoReply { access: 1 } and --add-dir for it; with two cards nothing happens until the second is answered, then one turn with { access: 2, declined: 1 }; declining alone still gives a turn" }
+      - { kind: command, what: The auto-reply and read-folder tests, command: "node --test server/chatAutoReply.test.js server/chatReadFolderAsk.test.js", expect: "fail 0", result: 21 tests pass }
+  - claim: No reply by itself when the person wrote after the card appeared or writes before it starts; a card answered while Claude replies by itself to something else gets its own reply after that one
+    done: [2]
+    files: [server/chat.js]
+    evidence:
+      - { kind: test, what: Person-wrote and busy cases, test: server/chatAutoReply.test.js, result: "no extra Claude run in either person-wrote case; their next message carries the folder news and --add-dir; a card allowed during a command's reply by itself gets one more reply after it" }
+  - claim: Claude is told in plain words which folders were allowed (may read them now) and which declined (carry on without them), and its folder-asking instructions and the card's hover texts say it now carries on by itself
+    done: [4, 5]
+    files: [server/chat.js, server/chatGuard.js, web/src/readFolder.js, web/src/chatRun.js, server/chatReadFolderAsk.test.js]
+    evidence:
+      - { kind: test, what: Note text and the page's label, test: server/chatAutoReply.test.js, result: "accessAnsweredText names each folder; autoReplyWords gives 'After you allowed access' / 'After you declined access' / 'After you answered the access requests'" }
+      - { kind: test, what: Updated instructions and hover text, test: server/chatReadFolderAsk.test.js }
+  - claim: Added tests sit next to the existing chat auto-reply tests, and the whole suite passes
+    done: [6]
+    files: [server/chatAutoReply.test.js]
+    evidence:
+      - { kind: command, what: Full test suite, command: "npm test", expect: "fail 0", result: "2932 tests, 2926 pass, 6 skipped, 0 fail" }
+  - claim: Code Space descriptions and the security doc describe the new behaviour
+    done: [1]
+    files: [.branch-space/code/, docs/security.md, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: Descriptions of the changed functions are current, command: "node bin/branch-space.js map status", result: "none of the functions changed here listed as out of date" }
+notes: >-
+  There is no card for asking to open a site in the app yet (chat Claude can only use the sites in Settings), so only
+  read-folder cards trigger this. The mechanism is written for any access card (ACCESS_ROLES and accessSaid in
+  server/chat.js): a site card would be one more role there.
