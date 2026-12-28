@@ -28,7 +28,7 @@ export const FORK_TAG = "from someone's fork";
  * How many characters of a PR's title its row's label shows, so the label fits the screen: few on a phone, where the
  * picture is narrow, more on a computer. The whole title is always in the hover text.
  */
-export const forkTitleMax = (phone = false) => (phone ? 20 : 56);
+export const forkTitleMax = (phone = false) => (phone ? 16 : 30);
 
 /**
  * The words for one PR's row: { label, title, tag }. `label` ("ada's fork · Greet people in more languages") goes at
