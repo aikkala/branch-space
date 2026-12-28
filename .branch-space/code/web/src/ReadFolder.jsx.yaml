@@ -1,0 +1,5 @@
+description: The chat card for a folder Claude asked to read (a read-folder block), with "Allow for this project" and "Not now" while it waits; explanations are in hover text.
+symbols:
+  ReadFolderMessage:
+    description: Shows the folder's full path and Claude's reason, and sends the person's choice to the server; a folder the server refuses says why with Allow turned off, and one already allowed says so instead of buttons.
+    fingerprint: f6b1f6fa

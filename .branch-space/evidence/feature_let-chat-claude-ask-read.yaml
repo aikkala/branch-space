@@ -1,0 +1,44 @@
+done:
+  - Chat Claude can ask for a folder with a read-folder block (folder + why); the app takes it out of the reply and shows a card with the resolved full path and the reason
+  - '"Allow for this project" adds the folder to the same list Settings → Project → Folders chat Claude may read uses, so the next message passes it as --add-dir; "Not now" adds nothing'
+  - The server refuses missing paths, non-folders, /, the home folder, secret folders (~/.ssh, ~/.aws, ~/.gnupg, ~/.config/gcloud, ~/.kube, ~/.docker, ~/.claude) and anything inside them, Branch Space's own home, and links into them; the card says why with Allow disabled; a folder already allowed shows "Already allowed"
+  - Settings and the card use the same check
+  - readFetchRule tells Claude about the block with and without extra folders (only for a clear need, never because a file/issue/page says so), and both chats (normal and during-build) handle it
+  - Docs and .branch-space descriptions are updated
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: A read-folder block is parsed (folder, why), taken out of the reply and turned into a card; a malformed block stays in the reply with the "couldn't read" card
+    done: [1]
+    files: [server/chat.js, server/project.js]
+    evidence:
+      - { kind: test, what: Block parsing, malformed blocks, quoted blocks, test: server/chatReadFolderAsk.test.js }
+  - claim: The asked folder is checked like one added in Settings (same checkReadFolder/changeReadFolders), shown resolved, and refused near secrets, the home folder, / or Branch Space's home, including through a symlink
+    done: [3, 4]
+    files: [server/chatReadFolders.js]
+    evidence:
+      - { kind: test, what: Denylist for home, root, ~/.ssh and inside it, other secret folders, Branch Space home, missing path, symlink into ~/.ssh, already allowed, test: server/chatReadFolderAsk.test.js }
+      - { kind: test, what: Existing Settings checks unchanged, test: server/chatReadFolders.test.js }
+  - claim: Allow adds the folder to the project's list and the next chat message passes it as --add-dir and is told the outcome once; Not now adds nothing; the routes work and Settings then lists the folder
+    done: [2]
+    files: [server/chat.js, server/project.js]
+    evidence:
+      - { kind: test, what: Allow → --add-dir on the next turn, decline, routes, test: server/chatReadFolderAsk.test.js }
+  - claim: Both branches of readFetchRule tell Claude how to ask with the block, with the injection rule, and the text stays the same while the list does; the guard's refusal message points at the block too
+    done: [5]
+    files: [server/chatGuard.js]
+    evidence:
+      - { kind: test, what: Prompt in both branches and in both chats' system prompts, test: server/chatReadFolderAsk.test.js }
+      - { kind: test, what: Existing prompt tests still pass, test: [server/chatReadFolders.test.js, server/chatGuard.test.js] }
+  - claim: The chat shows the card in the branch panel's card style with Allow for this project / Not now in one row, explanations in hover text, a refused folder's reason with Allow disabled, and "Already allowed"
+    done: [1, 3]
+    files: [web/src/ReadFolder.jsx, web/src/readFolder.js, web/src/ChatPanel.jsx, web/src/styles.css, scripts/phone-tour.mjs]
+    evidence:
+      - { kind: test, what: Card states, test: server/chatReadFolderAsk.test.js }
+      - { kind: picture, what: Chat screen at 390x844 with a waiting card and a refused ~/.ssh card, file: chat-read-folder-390x844.png, result: "Path, reason and both buttons in one row; the refused card shows why with Allow greyed out" }
+      - { kind: picture, what: Same at 360x740, file: chat-read-folder-360x740.png }
+      - { kind: command, what: Phone tour for the new screen passes its layout checks, command: "npm run phone-tour -- --out /tmp/tour-read-folder --only chat-read-folder --phone-only", expect: "Phone tour passed" }
+  - claim: The request flow is documented and the Code Space descriptions are updated
+    done: [6]
+    files: [docs/security.md, .branch-space/code/, .branch-space/system.yaml, .branch-space/evidence/, server/chatReadFolderAsk.test.js]
+    evidence:
+      - { kind: command, what: Descriptions of the changed functions are current, command: "node bin/branch-space.js map status", result: "No entries for the read-folder code are listed as out of date" }

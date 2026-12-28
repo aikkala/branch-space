@@ -602,6 +602,8 @@ export const SCREENS = [
   // A task Claude suggests removing from the task list: the card with the task, the reason and the button that removes it.
   { name: 'chat-task-files', page: 'project', situation: 'Claude added a task from a chat with attached files; the person checks which files go along with it and unticks the ones it should not get.', steps: [tap('Chat'), js(`document.querySelector('.task-files')?.scrollIntoView({ block: 'center' })`)], shows: ['Greeting card page from the sketch', 'sketch.png', 'notes.txt'] },
   { name: 'chat-task-remove', page: 'project', situation: 'Claude suggests removing a task from the task list; the person decides whether to remove it.', steps: [tap('Chat'), js(`document.querySelector('[data-msg="tour-task-remove-1"]')?.scrollIntoView({ block: 'center' })`)], shows: ['suggests removing task 2', 'Task 2: Add a goodbye message', 'folded into task 1', 'Remove task', 'No thanks'] },
+  // Claude asks to read a folder outside the project: one card to allow, and one for a secret folder the app refuses.
+  { name: 'chat-read-folder', page: 'project', situation: 'Claude asks to read a folder outside the project for the person\'s request; the person decides whether this project\'s chats may read it, and sees why a secret folder is refused.', steps: [tap('Chat'), js(`document.querySelector('[data-msg="tour-read-folder-1"]')?.scrollIntoView({ block: 'center' })`)], shows: ['asks to read a folder', '/srv/datasets/greetings', 'Allow for this project', 'Not now', "can’t be allowed"] },
   { name: 'chat-issue-check', page: 'project', situation: 'The person asked Claude to write up an issue, and checks it before it is sent.', steps: [tap('Chat'), tap('Check and send')], shows: ['The greeting is too plain', 'Send to GitHub'] },
   // "Send to GitHub" pressed while not signed in (the tour's gh is signed out): the sign-in, and GitHub's website instead.
   // (The sign-in box is scrolled into view: on a short phone the issue window's other fields push it below the fold.)
@@ -1082,6 +1084,10 @@ function seedProject(dataDir) {
     // (Claude suggests removing a task that is still waiting: it goes only when the person presses "Remove task".)
     { role: 'claude', text: 'Task 2 is covered by task 1, so I suggest removing it.', branch: 'main', at: at(39) },
     { role: 'task-remove', id: 'tour-task-remove-1', status: 'asking', taskId: '2', title: 'Add a goodbye message', prompt: 'Add goodbye(name) next to greet(name), with a test, and make the message warmer for people who come back often.', why: 'folded into task 1', text: 'Asked to remove task 2 "Add a goodbye message"', branch: 'main', at: at(39) },
+    // (Claude asks to read folders outside the project: one waiting for the person, one the app refuses, see chatReadFolders.js.)
+    { role: 'claude', text: 'To check the greetings against real names I need the sample data, which is outside the project.', branch: 'main', at: at(35) },
+    { role: 'read-folder', id: 'tour-read-folder-1', status: 'asking', folder: '/srv/datasets/greetings', asked: '/srv/datasets/greetings/', why: 'The CSV files of names the greeting is tested with are there.', text: 'Asked to read the folder /srv/datasets/greetings', branch: 'main', at: at(35) },
+    { role: 'read-folder', id: 'tour-read-folder-2', status: 'refused', folder: '/home/me/.ssh', why: 'To check the deploy key.', reason: 'Not ~/.ssh: it is ~/.ssh, which may hold keys, passwords or Branch Space\'s own data.', text: 'Asked to read the folder /home/me/.ssh, which can\'t be allowed', branch: 'main', at: at(35) },
     { role: 'user', text: 'Also write up an issue about the greeting being too plain, with a really long title so we can see how it wraps on a small screen.', branch: 'main', at: at(30) },
     {
       role: 'issue', branch: 'main', at: at(29),

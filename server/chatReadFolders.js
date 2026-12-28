@@ -16,6 +16,9 @@ import { inside, realPath } from './chatGuard.js';
 // (~/.ssh, ~/.config, …) or Branch Space's own data. Each folder is checked again before each chat message, so one
 // that was removed, or swapped for a link to somewhere refused, is left out. Kept per project in chat-read-folders.json
 // in the project's own storage; changes count from the next chat message.
+//
+// Chat Claude can also ask for a folder with a ```read-folder block (see readFolderAsk and Chats.readFolderMessage):
+// the chat shows a card, and "Allow for this project" adds it to this same list through the same checks.
 
 export const READ_FOLDERS_FILE = 'chat-read-folders.json';
 /** At most this many folders per project. */
@@ -127,6 +130,38 @@ export function usableReadFolders(dataDir, opts = {}) {
     if (folder && !out.includes(folder)) out.push(folder);
   }
   return out;
+}
+
+/**
+ * Where a path as Claude or the person wrote it really is, for showing it: ~ expanded, made normal, and links followed
+ * when it exists. A relative path or nonsense is given back as written (trimmed), since it names no one folder.
+ */
+export function resolvedFolder(raw, { home = os.homedir() } = {}) {
+  const typed = typeof raw === 'string' ? raw.trim() : '';
+  if (!typed || typed.includes('\0')) return typed;
+  const given = expandHome(typed, home);
+  if (!path.isAbsolute(given)) return typed;
+  try {
+    return fs.realpathSync(given);
+  } catch {
+    return path.resolve(given);
+  }
+}
+
+/**
+ * A folder Claude asked to read (a ```read-folder block in a chat reply, see Chats.readFolderMessage), checked against
+ * the project's `list` as Settings checks one being added (checkReadFolder; `opts` as there): { folder: its full path
+ * (resolvedFolder), status: 'asking' (it may be allowed), 'already' (chats may read it already: on the list or inside
+ * a folder on it) or 'refused', with `problem`: why, in words for the person }.
+ */
+export function readFolderAsk(raw, list = [], opts = {}) {
+  const folder = resolvedFolder(raw, opts);
+  const { folder: real, problem } = checkReadFolder(raw, opts);
+  if (problem) return { folder, status: 'refused', problem };
+  const holder = list.find((f) => f === real || inside(real, f));
+  if (holder) return { folder: real, status: 'already', ...(holder !== real ? { holder } : {}) };
+  if (list.length >= MAX_READ_FOLDERS) return { folder: real, status: 'refused', problem: `The list is full (at most ${MAX_READ_FOLDERS} folders): remove one in Settings → Project first.` };
+  return { folder: real, status: 'asking' };
 }
 
 /**

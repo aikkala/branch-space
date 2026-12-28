@@ -225,6 +225,15 @@ folder, a parent of it, or anything that is, holds or sits in `~/.ssh`, `~/.gnup
 `~/Library/Application Support` or Branch Space's own folder. At most 20 per project. Claude can read everything in
 them, so don't add a folder that holds keys or tokens. Nothing here lets a chat write anywhere.
 
+Chat Claude can also **ask** for a folder: when your request clearly needs files elsewhere, it writes a `read-folder`
+block (the folder's path and one sentence on why), and the chat shows a card with the folder's full path (`~`
+expanded, links followed) and the reason. **Allow for this project** adds it to the same list, through the same checks,
+so Claude reads it from your next message on; **Not now** adds nothing, and Claude is told. A folder the checks refuse,
+or one already on the list, gets a card that says so, with Allow turned off. Claude is told to ask only for what your
+request needs, never because a file, issue or page says to; the card still only adds what you allow, and you remove
+folders in Settings as before. The block and its card are in `server/chat.js` (`readFolderBlock`,
+`Chats.readFolderMessage`) and `web/src/ReadFolder.jsx`.
+
 A task Claude **does** run commands without asking, like Claude Code itself. Worktrees keep tasks apart, but they are
 not a sandbox. For code or issues you don't trust, run Branch Space in a container or VM.
 

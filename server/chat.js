@@ -42,7 +42,7 @@ import { copiesInstallPrep, nodeInstallPrep, parkNodeModules, unparkNodeModules,
 import { missingDeps, missingDepsNote, missingDepsPrep } from './missingDeps.js';
 import { projectTools } from './toolchains.js';
 import { chatGuardArgs, readFetchRule } from './chatGuard.js';
-import { usableReadFolders } from './chatReadFolders.js';
+import { changeReadFolders, readFolderAsk, readReadFolders, saveReadFolders, usableReadFolders } from './chatReadFolders.js';
 import { branchSlug } from './branchFolder.js';
 import { chatContext, prepTimer, replyStats } from './chatStats.js';
 import { howToTold, taskListTold, toldSections, unchangedLine } from './chatTold.js';
@@ -943,6 +943,56 @@ export function taskRemoveBlock({ body }, { known = null } = {}) {
 }
 
 /**
+ * A ```read-folder block Claude wrote (see READ_FOLDER_ASK in chatGuard.js: a "folder: <absolute path>" line and a
+ * "why: <one sentence>" line), read into { folder: as written, why } (`why` '' when left out), or null when it names
+ * no folder (or a path too long to be one), so the person sees that it couldn't be read. The folder is checked when
+ * its card is made (see Chats.readFolderMessage), not here.
+ */
+export function readFolderBlock({ body }) {
+  const field = (names) => {
+    const re = new RegExp(`^\\s*\\**(?:${names})\\**\\s*:\\s*`, 'i');
+    const line = body.split('\n').find((l) => re.test(l));
+    return line == null ? null : line.replace(re, '').replace(/\*\*/g, '').trim();
+  };
+  // (A path may come in backticks or quotes; those aren't part of it.)
+  const folder = (field('folder|path|dir|directory') ?? '').replace(/^([`'"])(.*)\1$/, '$2').trim();
+  if (!folder || folder.length > 4096) return null;
+  return { folder, why: clip(field('why|reason') ?? '', 300) };
+}
+
+/**
+ * Take the folders Claude asked to read (```read-folder blocks, see readFolderBlock) out of a reply. Returns
+ * { text: the reply without them, asks: [{ folder, why }] }. Nothing is allowed by this: each becomes a card.
+ */
+export function takeReadFolders(reply) {
+  const { text, found } = takeBlocks(reply, { 'read-folder': readFolderBlock });
+  return { text, asks: found.map((f) => f.value) };
+}
+
+// What Claude is told happened to a read-folder card, after its text (see Chats.readFolderMessage): in the history of a
+// new session (see chatPrompt), and once with the next message (see readFolderReport).
+const READ_FOLDER_SAID = {
+  asking: '; waiting for the person to press "Allow for this project"',
+  added: '; the person allowed it, so this project\'s chats may read it from the message after that on',
+  declined: '; the person chose "Not now": do not ask for it again unless they bring it up',
+};
+
+/**
+ * What came of the folders Claude asked to read since it last heard (`messages`: read-folder cards the person allowed
+ * or turned down), told with the next message; '' for none. A folder allowed is also in the list of folders it may
+ * read (see readFetchRule), this says it was the one it asked for.
+ */
+export function readFolderReport(messages = []) {
+  const said = messages.map((m) => (m.status === 'added'
+    ? `The person allowed ${m.folder}: you may read it now (read-only).`
+    : m.status === 'declined' ? `The person chose not to allow ${m.folder} (Not now): do not ask for it again unless they bring it up.` : '')).filter(Boolean);
+  return said.length ? `(About the folders you asked to read: ${said.join(' ')})\n` : '';
+}
+
+/** A read-folder card whose outcome Claude hasn't been told yet (see readFolderReport). */
+const folderAskNews = (m) => m.role === 'read-folder' && !m.reported && (m.status === 'added' || m.status === 'declined');
+
+/**
  * Take the task removals Claude asked for (```task-remove blocks, see taskRemoveBlock) out of a reply. Returns
  * { text: the reply without them, removals: [{ id, why }] }. Nothing is removed by this: each becomes a card.
  */
@@ -1099,6 +1149,7 @@ export function turnPrompt({ text, branch, fromBuild = false, build = null, hist
       if (m.role === 'later') return laterSaid(m);
       if (m.role === 'job-action') return jobActionSaid(m);
       if (m.role === 'task-remove') return `(${m.text}${TASK_REMOVE_SAID[m.status] ?? ''})`;
+      if (m.role === 'read-folder') return `(${m.text}${READ_FOLDER_SAID[m.status] ?? ''})`;
       if (m.role === 'files') return `(${m.text}${m.status === 'declined' ? '; the person chose not to' : m.status === 'asking' ? '; waiting for the person to start it' : m.run ? `; started as run ${m.run}` : ''})`;
       if (m.role === 'handoff') return handoffNote(m);
       if (m.role === 'issue') return `(Wrote an issue for Branch Space, for the person to check and send: "${m.title}")`;
@@ -1272,7 +1323,7 @@ const emptyChat = (branch) => ({
 export const QUEUE_RESUME_MS = 5000;
 
 export class Chats extends EventEmitter {
-  constructor(repo, dataDir, { bin, buildSession = () => null, folderFor, building = () => null, addTask = null, taskModels = () => null, listTasks = () => [], editTask = null, removeTask = null, restoreTask = null, asking = () => null, runFolder = null, github = () => null, otherProjects = () => [], sendTask = null, setTaskAttachment = null, name = null, workStatus = () => null, busyEverywhere = () => 0, settleMs = SETTLE_MS, settings = () => CHAT_SETTINGS_DEFAULTS, projectEnv = () => null, projectVars = () => [], issues = null, jobs = null, console: consoleTabs = null, made = null, resources = async () => null, quickJobMs = QUICK_JOB_MS, gatherMs = GATHER_MS, nameTopic = null, runDeps = null, branchEnvs = null, buildJob = () => null, onBaseRefusal = null, readFolders = null } = {}) {
+  constructor(repo, dataDir, { bin, buildSession = () => null, folderFor, building = () => null, addTask = null, taskModels = () => null, listTasks = () => [], editTask = null, removeTask = null, restoreTask = null, asking = () => null, runFolder = null, github = () => null, otherProjects = () => [], sendTask = null, setTaskAttachment = null, name = null, workStatus = () => null, busyEverywhere = () => 0, settleMs = SETTLE_MS, settings = () => CHAT_SETTINGS_DEFAULTS, projectEnv = () => null, projectVars = () => [], issues = null, jobs = null, console: consoleTabs = null, made = null, resources = async () => null, quickJobMs = QUICK_JOB_MS, gatherMs = GATHER_MS, nameTopic = null, runDeps = null, branchEnvs = null, buildJob = () => null, onBaseRefusal = null, readFolders = null, readFolderChecks = {} } = {}) {
     super();
     // Which branch of each other project a command runs against (see runDeps.js); null: none are looked for.
     this.runDeps = runDeps;
@@ -1330,7 +1381,9 @@ export class Chats extends EventEmitter {
     this.projectVarsOpt = projectVars;
     this.settingsOpt = settings;
     // (Settings → Project → Folders chat Claude may read: the folders outside the project its chats may read, see chatReadFolders.js.)
-    this.readFoldersOpt = readFolders ?? (() => usableReadFolders(dataDir, { project: repo?.path ?? null }));
+    // (`readFolderChecks`: what those checks go by, home and Branch Space's folder, for tests; see checkReadFolder.)
+    this.readFolderChecks = { dataDir, project: repo?.path ?? null, ...readFolderChecks };
+    this.readFoldersOpt = readFolders ?? (() => usableReadFolders(dataDir, this.readFolderChecks));
     this.workStatus = workStatus;
     this.busyEverywhere = busyEverywhere;
     this.settleMs = settleMs;
@@ -1543,7 +1596,7 @@ export class Chats extends EventEmitter {
         topic: c.topic || null,
         asked: clip(firstAsked(c.messages), 140),
         preview: clip(chatPreview(c.messages), 140),
-        count: c.messages.filter((m) => m.role !== 'task' && m.role !== 'issue' && m.role !== 'project-issue' && m.role !== 'run' && m.role !== 'later' && m.role !== 'files' && m.role !== 'handoff' && m.role !== 'job-action' && m.role !== 'task-remove' && m.role !== 'unreadable').length,
+        count: c.messages.filter((m) => m.role !== 'task' && m.role !== 'issue' && m.role !== 'project-issue' && m.role !== 'run' && m.role !== 'later' && m.role !== 'files' && m.role !== 'handoff' && m.role !== 'job-action' && m.role !== 'task-remove' && m.role !== 'read-folder' && m.role !== 'unreadable').length,
         tasks: c.messages.filter((m) => m.role === 'task' && !m.error).length,
       };
     });
@@ -2165,7 +2218,7 @@ export class Chats extends EventEmitter {
     // Commands Claude asked to run that the person hasn't approved: writing instead means not running them.
     if (!auto) this.dropPendingRuns(branch);
     const chat = this.get(branch);
-    const earlier = chat.messages.filter((m) => m.role === 'user' || m.role === 'claude' || m.role === 'task' || m.role === 'issue' || m.role === 'project-issue' || m.role === 'question' || m.role === 'run' || m.role === 'later' || m.role === 'files' || m.role === 'handoff' || m.role === 'job-action' || m.role === 'task-remove');
+    const earlier = chat.messages.filter((m) => m.role === 'user' || m.role === 'claude' || m.role === 'task' || m.role === 'issue' || m.role === 'project-issue' || m.role === 'question' || m.role === 'run' || m.role === 'later' || m.role === 'files' || m.role === 'handoff' || m.role === 'job-action' || m.role === 'task-remove' || m.role === 'read-folder');
     // What happened to the commands Claude asked to run that never became jobs (skipped, or their folder couldn't be
     // opened) and that it hasn't heard about yet; the jobs are told below.
     const unreported = chat.messages.filter((m) => m.role === 'run' && !m.reported && ['done', 'failed', 'stopped', 'skipped'].includes(m.status));
@@ -2210,7 +2263,8 @@ export class Chats extends EventEmitter {
     const cutShortTold = chat.messages.filter((m) => m.cutShort && !m.cutShortTold);
     const acted = jobActionReport(chat.messages.filter((m) => m.role === 'job-action' && !m.reported && ACTION_TOLD.includes(m.status)));
     const branchNames = (branchList ?? []).slice().sort((a, b) => (b.time ?? 0) - (a.time ?? 0)).map((b) => b.name);
-    const running = cutShortNote(cutShortTold) + (acted ? `(About the jobs you asked to stop, close, remove or take off the queue: ${acted})\n` : '') + (buildJob?.note ?? '') + jobsNote(jobs) + consoleNote(consoleTabs) + this.queueNote() + files.note + machine;
+    // (…and what came of the folders it asked to read, see readFolderReport.)
+    const running = cutShortNote(cutShortTold) + (acted ? `(About the jobs you asked to stop, close, remove or take off the queue: ${acted})\n` : '') + readFolderReport(chat.messages.filter(folderAskNews)) + (buildJob?.note ?? '') + jobsNote(jobs) + consoleNote(consoleTabs) + this.queueNote() + files.note + machine;
     // ("Job 2" in a job block Claude writes now means the second job it was told about here.)
     this.toldJobs.set(branch, jobs.map((j) => j.id));
     const readsJobs = jobs.length > 0 || consoleRuns.length > 0 || asks.length > 0;
@@ -2275,7 +2329,7 @@ export class Chats extends EventEmitter {
       error: null,
       messages: [
         // (Claude hears about these now, with the person's message.)
-        ...this.get(branch).messages.map((m) => ((m.role === 'run' && !m.reported && ['done', 'failed', 'stopped', 'skipped'].includes(m.status)) || (m.role === 'job-action' && !m.reported && ACTION_TOLD.includes(m.status)) ? { ...m, reported: true } : m.cutShort && !m.cutShortTold ? { ...m, cutShortTold: true } : m)),
+        ...this.get(branch).messages.map((m) => ((m.role === 'run' && !m.reported && ['done', 'failed', 'stopped', 'skipped'].includes(m.status)) || (m.role === 'job-action' && !m.reported && ACTION_TOLD.includes(m.status)) || folderAskNews(m) ? { ...m, reported: true } : m.cutShort && !m.cutShortTold ? { ...m, cutShortTold: true } : m)),
         // (Under the person's message, the page says Claude was shown the output so far of the commands still running.)
         ...(auto ? [] : [{ role: 'user', text, branch, at: Date.now(), ...(attachments.length ? { attachments } : {}), ...(asks.length ? { runs: asks.map(askChip) } : {}) }]),
       ],
@@ -2426,6 +2480,8 @@ export class Chats extends EventEmitter {
       ...MAKE_BLOCKS,
       ...(github || issueOthers.length ? { 'project-issue': projectIssueBlock } : {}),
       issue: issueBlock,
+      // (Both chats, the side chat while Claude builds too: allowing a folder changes nothing in the builder's work.)
+      'read-folder': readFolderBlock,
       ...(this.editTask ? { 'task-edit': taskEditBlock } : {}),
       ...(this.removeTask ? { 'task-remove': (block) => taskRemoveBlock(block, { known: new Set(this.taskList().map((t) => String(t.id))) }) } : {}),
       ...(this.addTask ? { task: (block) => taskBlock(block, { planModels: this.taskModels()?.planModels ?? null }) } : {}),
@@ -2452,6 +2508,7 @@ export class Chats extends EventEmitter {
     const issues = of('issue');
     const edits = of('task-edit');
     const removals = of('task-remove');
+    const folderAsks = of('read-folder');
     const asked = of('task');
     const taskMessages = [
       ...(await Promise.all(edits.map(async (e) => mark(e, await this.taskEditMessage(branch, e))))),
@@ -2474,6 +2531,7 @@ export class Chats extends EventEmitter {
       ...of(...Object.keys(MAKE_BLOCKS)).map((b) => mark(b, this.filesMessage(branch, b))),
       ...issues.map((it) => mark(it, { role: 'issue', title: it.title, body: it.body, text: `Wrote an issue for Branch Space: "${it.title}"`, branch, at: Date.now() })),
       ...projectIssues.map((it) => mark(it, this.projectIssueMessage(branch, it, { github }))).filter(Boolean),
+      ...folderAsks.map((f) => mark(f, this.readFolderMessage(branch, f))),
       // (A block the app couldn't read stays in the reply as text; a card says so, with the raw text to copy.)
       ...unreadable.map((u) => ({ role: 'unreadable', name: u.name, raw: u.raw, text: `Couldn't read a ${u.name} block`, ...(u.cutShort != null ? { cutShort: true, cutOff: u.cutShort } : u.unclosed ? { cutShort: true, unclosed: true } : {}), branch, at: Date.now() })),
     ];
@@ -2521,6 +2579,8 @@ export class Chats extends EventEmitter {
     const readsJobs = jobs.length > 0 || consoleRuns.length > 0 || asks.length > 0;
     // (Checked once per message, so every attempt of this turn reads the same folders; see the readFolders getter.)
     const readFolders = this.readFolders;
+    // (…and what came of the folders it asked to read, told once, as in send.)
+    const folderReport = readFolderReport(chat.messages.filter(folderAskNews));
     // (The Console runs asked about: this helper reads the builder's folder, never the run's own copy.)
     const asked = asks.length ? await this.askedNotes(asks, { building: true, branch }) : '';
     const files = this.filesFor(branch);
@@ -2531,7 +2591,7 @@ export class Chats extends EventEmitter {
       sideTurn: true,
       activity: THINKING,
       error: null,
-      messages: auto ? this.get(branch).messages : [...this.get(branch).messages, { role: 'user', text, branch, at: Date.now(), duringBuild: true, ...(attachments.length ? { attachments } : {}), ...(asks.length ? { runs: asks.map(askChip) } : {}) }],
+      messages: (auto ? this.get(branch).messages : [...this.get(branch).messages, { role: 'user', text, branch, at: Date.now(), duringBuild: true, ...(attachments.length ? { attachments } : {}), ...(asks.length ? { runs: asks.map(askChip) } : {}) }]).map((m) => (folderAskNews(m) ? { ...m, reported: true } : m)),
     });
     const attached = attachmentsPrompt(this.dataDir, attachments, { intro: 'I attached these files to this message' });
     const hasFiles = attachments.length || earlier.some((m) => m.attachments?.length);
@@ -2572,7 +2632,7 @@ export class Chats extends EventEmitter {
       const sections = toldSections(duringBuildStandingSections({ task: live.task, github, others, issueOthers, models: this.taskModels(), jobLog: !!buildJob }), told?.keys ?? null);
       const standing = sections.parts.join('') + unchangedLine([...sections.unchanged, ...(tasks.same ? ['the task list'] : [])]);
       const nowTold = { keys: sections.keys, tasks: tasks.keys, github: gh.told };
-      const input = duringBuildPrompt({ text, branch, live, history: step.history ?? [], attached, taskNote: tasks.text, standing, issues: told ? gh.note : gh.full, running: (buildJob?.note ?? '') + jobsNote(jobs) + consoleNote(consoleTabs) + this.queueNote() + files.note + machine, chatFiles, asked });
+      const input = duringBuildPrompt({ text, branch, live, history: step.history ?? [], attached, taskNote: tasks.text, standing, issues: told ? gh.note : gh.full, running: folderReport + (buildJob?.note ?? '') + jobsNote(jobs) + consoleNote(consoleTabs) + this.queueNote() + files.note + machine, chatFiles, asked });
       this.run(branch, args, folder, input, {
         resumed: step.resume,
         times: { at },
@@ -4831,6 +4891,65 @@ export class Chats extends EventEmitter {
     if (!this.restoreTask) throw new Error('Tasks can\'t be put back from here');
     await this.restoreTask(m.undo);
     this.patchTaskRemove(branch, id, { status: 'restored', undo: undefined });
+    return this.viewOf(branch);
+  }
+
+  /**
+   * The chat card for a folder Claude asked to read (a ```read-folder block, see readFolderBlock): the folder's full
+   * path (~ expanded, links followed) and Claude's reason. It is checked now as Settings checks a folder being added
+   * (see readFolderAsk): one that can't be allowed (missing, not a folder, /, the home folder, a secret folder or
+   * Branch Space's own) gets a card saying why, one chats may read already says so. Nothing is added here: the person
+   * presses "Allow for this project" (see allowReadFolder).
+   */
+  readFolderMessage(branch, { folder: asked, why = '' }) {
+    const ask = readFolderAsk(asked, readReadFolders(this.dataDir), this.readFolderChecks);
+    const base = { role: 'read-folder', id: newId(), folder: ask.folder, ...(ask.folder !== asked ? { asked } : {}), ...(why ? { why } : {}), branch, at: Date.now() };
+    if (ask.status === 'refused') return { ...base, status: 'refused', reason: ask.problem, text: `Asked to read the folder ${ask.folder}, which can't be allowed: ${ask.problem}` };
+    if (ask.status === 'already') return { ...base, status: 'already', ...(ask.holder ? { holder: ask.holder } : {}), text: `Asked to read the folder ${ask.folder}, which this project's chats may read already` };
+    return { ...base, status: 'asking', text: `Asked to read the folder ${ask.folder}` };
+  }
+
+  /** The ```read-folder card `id` of `branch`'s chat, found by its id (or throws in plain words). */
+  readFolderCard(branch, id) {
+    const m = (this.chats.get(branch)?.messages ?? []).find((x) => x.role === 'read-folder' && x.id === id);
+    if (!m) throw new Error('That card isn\'t in the chat any more');
+    return m;
+  }
+
+  patchReadFolder(branch, id, patch) {
+    this.update(branch, { messages: this.get(branch).messages.map((m) => (m.role === 'read-folder' && m.id === id ? { ...m, ...patch } : m)) });
+    this.save();
+  }
+
+  /**
+   * The person pressed "Allow for this project" on card `id`: the folder is added to the project's list (Settings →
+   * Project → Folders chat Claude may read), checked again first exactly as Settings checks one (changeReadFolders),
+   * so a folder swapped for a link to somewhere refused meanwhile isn't added; the card then says why. Chats read it
+   * from the next message on (see the readFolders getter). Returns the chat.
+   */
+  allowReadFolder(branch, id) {
+    const m = this.readFolderCard(branch, id);
+    if (m.status !== 'asking') throw new Error('That was already dealt with');
+    const list = readReadFolders(this.dataDir);
+    const ask = readFolderAsk(m.folder, list, this.readFolderChecks);
+    if (ask.status === 'already') {
+      this.patchReadFolder(branch, id, { status: 'already', text: `Asked to read the folder ${m.folder}, which this project's chats may read already` });
+      return this.viewOf(branch);
+    }
+    try {
+      saveReadFolders(this.dataDir, changeReadFolders(list, { add: m.folder }, this.readFolderChecks));
+      this.patchReadFolder(branch, id, { status: 'added', addedAt: Date.now(), reported: false });
+    } catch (err) {
+      this.patchReadFolder(branch, id, { status: 'refused', reason: err.message, text: `Asked to read the folder ${m.folder}, which could not be allowed: ${err.message}` });
+    }
+    return this.viewOf(branch);
+  }
+
+  /** The person pressed "Not now" on card `id`: nothing is added, and Claude is told with the next message. */
+  declineReadFolder(branch, id) {
+    const m = this.readFolderCard(branch, id);
+    if (m.status !== 'asking') throw new Error('That was already dealt with');
+    this.patchReadFolder(branch, id, { status: 'declined', reported: false });
     return this.viewOf(branch);
   }
 

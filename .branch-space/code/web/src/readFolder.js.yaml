@@ -1,0 +1,5 @@
+description: Words, hover text and buttons for the read-folder chat card in each of its states (waiting, added, not now, refused, already allowed).
+symbols:
+  readFolderCard:
+    description: Gives the card's label, look, hover text and the buttons to show for a read-folder message, with the reason Allow is turned off for a refused folder.
+    fingerprint: b7ba2b71

@@ -1,0 +1,5 @@
+description: >
+  Checks chat Claude asking for a folder to read with a read-folder block: how the block is read (a malformed one
+  stays in the reply), the folders refused (/, the home folder, ~/.ssh and inside it, other secret folders, Branch
+  Space's own home, a missing path, a link into ~/.ssh), the card in each state, that "Allow for this project" adds the
+  folder to the list Settings shows so the next message passes it as --add-dir, and that both chats are told how to ask.
