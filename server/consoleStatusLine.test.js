@@ -127,10 +127,10 @@ test('the status line sits right under the row of tabs, whatever tab is on show,
 test('a run\'s own variables are with its command, not on its row of buttons', () => {
   const top = console_.slice(console_.indexOf('className="console-run-top"'), console_.indexOf('</div>\n      {error && <span className="error small">', console_.indexOf('className="console-run-top"')));
   assert.doesNotMatch(top, /EnvLine|RanIn|ownEnv/);
-  const head = console_.slice(console_.indexOf('<div className="console-run-head">'), console_.indexOf('{queued ? (\n        <p className="console-empty'));
-  assert.match(head, /<EnvLine ran=\{run\.ranWith\} \/>/, '"ran with" once it started');
-  assert.match(head, /<WillEnvLine own=\{rowsFrom\(run\.jobVars\)\} \/>/, '"will run with" while it waits');
-  assert.match(head, /<RanIn run=\{run\} queued=\{queued\} \/>/);
+  const head = console_.slice(console_.indexOf('<div className="console-run-head">'), console_.indexOf('<JobOutput'));
+  assert.match(head, /<RanWith ran=\{run\.ranWith\} deps=\{run\.deps\} \/>/, '"Ran with" once it started');
+  assert.match(head, /<RanWith will own=\{rowsFrom\(run\.jobVars\)\} deps=\{run\.deps\} \/>/, '"Will run with" while it waits');
+  assert.doesNotMatch(head, /<RanIn /, 'what it ran in is in that block, not on the commit line');
 });
 
 test('drawn: the status line, full and short, warning when low, with the Python environment', async (t) => {
@@ -178,7 +178,7 @@ test('drawn: the status line, full and short, warning when low, with the Python 
     assert.match(vars, /WANDB_MODE=offline/);
     assert.doesNotMatch(vars, /DATA=/, 'only its own');
 
-    // What it ran in, as a small label beside its commit; nothing when the project has none set.
+    // What the next run will run in, as a small label beside the branch in its draft; nothing when the project has none set.
     const { RanIn } = await server.ssrLoadModule('/web/src/Console.jsx');
     const ranIn = renderToStaticMarkup(createElement(RanIn, { run: { ranWith: { env: 'conda environment “fit”', vars: [] } } }));
     assert.equal(ranIn, '<span class="console-ran-in" title="It ran in the project&#x27;s Python environment: conda environment “fit”">conda environment “fit”</span>');

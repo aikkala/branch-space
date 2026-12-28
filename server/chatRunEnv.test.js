@@ -257,14 +257,16 @@ test('the Variables line shows on the card once, apart from the command, before 
     const none = html({ status: 'asking', canAlways: true });
     assert.doesNotMatch(none, /run-env/);
     assert.match(none, />\+ Variables for this command only</);
-    // Once it ran: what it ran with, saying it replaced the project's value.
+    // Once it ran: its "Ran with" block right under the command, its own variable saying it replaced the project's value…
     const ran = { env: null, vars: [{ name: 'CUDA_VISIBLE_DEVICES', value: '', from: 'job', replaced: 'project' }, { name: 'MODE', value: 'fast', from: 'project' }] };
     const done = html({ status: 'done', jobId: 'j1', ranWith: ran });
-    assert.match(done, /Variables<\/span><span class="run-env-var"><code>CUDA_VISIBLE_DEVICES=<\/code><span class="run-env-note muted">\(empty, instead of the project’s value\)<\/span><\/span>/);
-    // …and the project's own counted apart, without the run's own again.
-    assert.match(done, />Ran with 1 variable from the project</);
-    assert.doesNotMatch(done, /<code>MODE=fast<\/code>/, 'only the run\'s own are on the line');
-    // The same line is what the Console shows for a job's run.
+    assert.match(done, /python train\.py<\/code><\/div><details class="ran-with-block small"><summary class="ran-with-line"[^>]*><span class="ran-with-head">Ran with<\/span><span class="run-env-var"><code>CUDA_VISIBLE_DEVICES=<\/code><span class="run-env-note muted">\(empty, instead of the project’s value\)<\/span><\/span>/);
+    // …and the project's own only counted on the summary line (listed in its fold), without the run's own again.
+    assert.match(done, /<span class="ran-with-rest muted">\+ 1 project variable<\/span>/);
+    assert.doesNotMatch(done, /MODE=fast/, 'only the run\'s own are on the summary line');
+    assert.equal((done.match(/CUDA_VISIBLE_DEVICES/g) ?? []).length, 1, 'the variable once');
+    assert.doesNotMatch(done, /run-env-label|Ran in:|ran-with small/, 'no "Variables" line nor "Ran with N variables" line beside it');
+    // The amber line still says what a waiting card's own variables do.
     assert.match(renderToStaticMarkup(createElement(EnvLine, { ran })), /It ran with them on top of the project&#x27;s own/);
   } finally {
     await server.close();

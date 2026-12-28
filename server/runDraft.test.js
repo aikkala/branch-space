@@ -53,7 +53,8 @@ test('TabView: the draft tab joins the row of runs, hides the old run, and goes 
   // While the draft is on show, none of the old run's head, output or details.
   assert.match(tabView, /\{!expanded && !onDraft && \(\n\s+<div className="console-run-head">/);
   assert.match(tabView, /\{onDraft \? null : queued \? \(/);
-  assert.match(tabView, /\{!expanded && !onDraft && <RunDetails /);
+  assert.match(tabView, /<div className="console-run-head">[\s\S]*?<RanWith ran=\{run\.ranWith\}[\s\S]*?<\/div>\n\s+\)\}\n\s+\{onDraft \? null/, 'its "Ran with" block is in the head');
+  assert.doesNotMatch(tabView, /RunDetails/);
   // The draft is kept (only hidden) while an older run is on show, so edits stay.
   assert.match(tabView, /<RunDraft key=\{draft\.key\} draft=\{draft\} shown=\{onDraft\}/);
   assert.match(css, /\.console-draft\[hidden\] \{ display: none; \}/);

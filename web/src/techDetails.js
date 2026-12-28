@@ -1,36 +1,62 @@
-// The words on the Console's "What it ran with" fold under a job's output (RunDetails in Console.jsx): what it holds, so
-// the person knows whether to open it, without the details themselves taking room above the output. (The run's own
-// variables are also on their own line above the output, so they are not missed; the computer's load and what jobs run
-// in are in the Console's status line.)
+// The words and remembered state of a run's "Ran with" block (RanWith in RunVars.jsx), at the top of a Console run and
+// on a chat's command card: what its summary line shows (the Python environment, the run's own variables, the other
+// projects it used) and whether there is more to unfold under it (every variable, the project's too, and which commit
+// of each other project).
+
+/** How many of a run's own variables its summary line shows before "+N more" (the rest are in the fold). */
+export const FEW_OWN = 3;
 
 /**
- * The short line after "What it ran with": `vars`, how many variables the run got (its own included); `own`, how many
- * of those the job set itself; `overridden`, how many of those took the place of a value from the project's settings;
- * `deps`, how many other projects it used; `will`, it hasn't started yet. E.g. "4 variables, 2 set by this job (1
- * replacing the project's) · 1 other project it used".
+ * What a run's "Ran with" block shows, from `ran` (what it ran with, see ranWith on the server, or will run with, see
+ * previewRanWith) and `deps` (the other projects it used, as the server records them):
+ * `env`: what it ran in, such as conda environment “fit” (with "+ this branch’s own packages" for an overlay), or null;
+ * `own`: how many variables it set itself; `shown`: how many of those the summary line shows; `more`: how many it
+ * leaves to the fold ("+2 more"); `fromProject`: how many it got from the project's settings (or the .env file);
+ * `overridden`: how many of its own took the place of the project's value; `deps`: how many other projects; `warned`:
+ * one of those has a warning; `fold`: the fold holds something the summary line doesn't; `empty`: nothing to show.
  */
-export function runDetailsWords({ vars = 0, own = 0, overridden = 0, deps = 0, will = false } = {}) {
-  const parts = [];
-  if (vars) {
-    const mine = own ? `, ${own} set by this job${overridden ? ` (${overridden} replacing the project’s)` : ''}` : '';
-    parts.push(`${vars} variable${vars === 1 ? '' : 's'}${mine}`);
-  }
-  if (deps) parts.push(`${deps} other project${deps === 1 ? '' : 's'} it ${will ? 'will use' : 'used'}`);
-  return parts.join(' · ');
+export function ranWithParts(ran, deps = [], { few = FEW_OWN } = {}) {
+  const vars = ran?.vars ?? [];
+  const own = vars.filter((v) => v.from === 'job');
+  const fromProject = vars.length - own.length;
+  const shown = Math.min(own.length, few);
+  const more = own.length - shown;
+  const list = (deps ?? []).filter(Boolean);
+  const env = ran?.env ? `${ran.env}${ran.overlay ? ' + this branch’s own packages' : ''}` : null;
+  return {
+    env,
+    own: own.length,
+    shown,
+    more,
+    fromProject,
+    overridden: own.filter((v) => v.replaced).length,
+    deps: list.length,
+    warned: list.some((d) => d.warning),
+    fold: fromProject > 0 || more > 0 || list.length > 0,
+    empty: !env && !vars.length && !list.length,
+  };
+}
+
+/** The muted end of the summary line, for the variables only the fold lists: "+ 4 project variables", or ''. */
+export function ranWithRestWords({ fromProject = 0 } = {}) {
+  return fromProject ? `+ ${fromProject} project variable${fromProject === 1 ? '' : 's'}` : '';
 }
 
 /**
- * The hover text of the fold's heading: what it holds. `overridden`: how many the run set in place of the project's
- * own value; `will`: it hasn't started yet.
+ * The hover text of the block's summary line: what it says and, when it opens (`fold`), what the fold holds.
+ * `overridden`: how many the run set in place of the project's own value; `will`: it hasn't started yet.
  */
-export function runDetailsTitle({ overridden = 0, will = false } = {}) {
-  const over = overridden ? ` Where the job sets a variable the project has too, the project's value is struck through and the job's follows it.` : '';
-  return `Every environment variable this job ${will ? 'will run' : 'ran'} with, its own and the project's, and the other projects it ${will ? 'will use' : 'used'}.${over}`;
+export function ranWithTitle({ fold = false, overridden = 0, will = false } = {}) {
+  const ran = will ? 'will run' : 'ran';
+  const lead = `What this ${ran} with: the Python environment, the environment variables set for this run only (in amber; where a name is also in the project's settings, this value wins) and the other projects it ${will ? 'will use' : 'used'}.`;
+  if (!fold) return lead;
+  const over = overridden ? ` Where the run sets a variable the project has too, the project's value is struck through and the run's follows it.` : '';
+  return `${lead} Click to see every variable it ${ran} with, the project's too, and which branch and commit of each other project.${over}`;
 }
 
 const KEY = 'branch-space-console-tech-open';
 
-/** Whether the person left "What it ran with" open last time (remembered in this browser for every job's tab). */
+/** Whether the person left a run's "Ran with" fold open last time (remembered in this browser for every run). */
 export function techOpenAtFirst(storage = globalThis.localStorage) {
   try {
     return storage?.getItem(KEY) === '1';
@@ -39,7 +65,7 @@ export function techOpenAtFirst(storage = globalThis.localStorage) {
   }
 }
 
-/** Remembers whether "What it ran with" is open. */
+/** Remembers whether the "Ran with" fold is open. */
 export function rememberTechOpen(open, storage = globalThis.localStorage) {
   try {
     storage?.setItem(KEY, open ? '1' : '0');
