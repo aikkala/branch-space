@@ -54,6 +54,19 @@ There are two clones:
 branch** does the same as `trying-a-branch`. Suggestions are pushed to `suggestion/<title>` in your fork; adding later
 changes force-pushes that branch, so make fixes in your copy, not there.
 
+The buttons that switch the installed copy (**Switch to this branch**, **Use my version**, **Use my latest version**,
+**Update app** while it runs your version) check the folder Branch Space runs from first, and don't act, leaving git
+untouched, when:
+
+- it is also a project open in Branch Space (or in its projects list), as when you run Branch Space from your own
+  checkout: switching would move your working folder to `trying-a-branch` or `my-version` and create those branches in
+  your repository. Run the installed copy (`branch-space`, from `~/.branch-space/app`) instead.
+- it has uncommitted changes to tracked files, which the switch (`git checkout --force`) would throw away.
+
+The buttons are disabled then, and their hover text says which. **Go back to the official version** is refused only for
+uncommitted changes, so a project folder is never stuck on a tried branch (**Back to my version** switches too, so it
+follows the rules above). `branch-space --official` and `back-to-official.sh` don't check anything: they are for when nothing else works.
+
 If you rebase or amend `main` while the app runs your version, go back to the official version before you use yours
 again. Otherwise a commit you dropped can come back.
 

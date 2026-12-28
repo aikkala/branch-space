@@ -326,7 +326,9 @@ function StatusDialog({ suggestion, myVersion, testCopy, busyAll, onCancel, onCh
           <button className="primary" onClick={onSuggestMore} disabled={!!busy}>Suggest it again…</button>
         )}
         {!s.branch && s.state === 'accepted' && myVersion?.running && (
-          <button onClick={() => setBackDialog(true)} disabled={!!busy}>Switch to the official version</button>
+          <button onClick={() => setBackDialog(true)} disabled={!!busy || !!myVersion.blocked?.back} title={myVersion.blocked?.back || undefined}>
+            Switch to the official version
+          </button>
         )}
         {!s.branch && s.state === 'accepted' && !testCopy && (
           <button className="primary" onClick={startNew} disabled={!!busy}>

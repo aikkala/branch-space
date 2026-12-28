@@ -280,11 +280,11 @@ function selfUpdate(choice = null) {
  * Get the latest version and install it. Running a customised version: bring in the official changes, keeping the
  * customisation. Trying a branch: nothing (the person goes back first).
  */
-function updateApp({ stdio = 'inherit' } = {}) {
+function updateApp({ stdio = 'inherit', openProjects = [] } = {}) {
   if (runsTriedBranch(appDir)) return { updated: false, note: TRYING_UPDATE_NOTE, broken: false };
   // "Releases only" (the default; see Settings): move to the newest release instead of the newest change.
   const { releasesOnly } = readUpdateChoice();
-  return runsMyVersion(appDir) ? updateMyVersion(appDir, { releasesOnly, stdio }) : updateInstalledCopy(appDir, { releasesOnly, stdio });
+  return runsMyVersion(appDir) ? updateMyVersion(appDir, { releasesOnly, stdio, openProjects }) : updateInstalledCopy(appDir, { releasesOnly, stdio });
 }
 
 /**
@@ -311,11 +311,12 @@ function intoLog(step) {
 function backToOfficial() {
   refuseInTestCopy();
   if (!runsCustomised(appDir)) {
-    useOfficialVersion(appDir); // tidies up what is left of an earlier switch, if anything
+    useOfficialVersion(appDir, { guard: false }); // tidies up what is left of an earlier switch, if anything
     console.log('Branch Space is already running the official version.');
     process.exit(0);
   }
-  const { switched, note, broken } = useOfficialVersion(appDir);
+  // The emergency way back: it doesn't hold back for a project folder or uncommitted changes (see switchBlocker).
+  const { switched, note, broken } = useOfficialVersion(appDir, { guard: false });
   if (broken) console.error('Branch Space could not be installed again. Run scripts/install.sh in ' + appDir + ' to see why.');
   else if (note) console.error(note);
   else if (switched) {
@@ -523,7 +524,7 @@ async function serve(target, port) {
       console.error(trying
         ? 'branch-space: the branch you are trying stopped right after it started; going back to the version from before…'
         : 'branch-space: your customised version stopped right after it started; going back to the official version…');
-      const back = intoLog((stdio) => (trying ? stopTrying(appDir, { stdio }) : useOfficialVersion(appDir, { stdio })));
+      const back = intoLog((stdio) => (trying ? stopTrying(appDir, { stdio, openProjects: open }) : useOfficialVersion(appDir, { stdio, openProjects: open })));
       if (!back.switched) {
         console.error(`branch-space: ${back.note || 'could not go back to the official version.'} Run: branch-space --official`);
         return code;
@@ -543,7 +544,7 @@ async function serve(target, port) {
     const { download, action } = reopen;
     let changed, note, broken;
     if (action) {
-      ({ changed, note, broken } = intoLog((stdio) => applyRestart(appDir, { action, customisation: reopen.customisation, tryBranch: reopen.tryBranch, stdio })));
+      ({ changed, note, broken } = intoLog((stdio) => applyRestart(appDir, { action, customisation: reopen.customisation, tryBranch: reopen.tryBranch, openProjects: open, stdio })));
     } else if (!download) {
       // The newest version is on disk already (installed with branch-space --update, or the copy's branch moved on, as
       // when the app runs from its own repository and a branch was merged): restart, after building the web page
@@ -552,7 +553,7 @@ async function serve(target, port) {
       const page = await intoLog((stdio) => ensurePage(appDir, { stdio })).catch(() => null);
       pageFailed = !!page && !page.ok;
     } else {
-      const r = intoLog((stdio) => updateApp({ stdio }));
+      const r = intoLog((stdio) => updateApp({ stdio, openProjects: open }));
       ({ note, broken } = r);
       changed = r.updated;
     }

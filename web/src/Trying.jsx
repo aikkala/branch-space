@@ -100,6 +100,8 @@ export function TryButton({ branch, state, running, remote = false, onTry }) {
   if (!remote && (state.customisation?.isCustomisation || mv?.isCustomisation)) {
     const canSwitch = mv?.isCustomisation && mv.canSwitch && branch !== state.defaultBranch;
     if (!canSwitch) return null;
+    // The app runs from a project folder, or the folder has uncommitted changes: the server says why it won't switch.
+    const blocked = mv.blocked?.switch ?? null;
     let switching;
     if (update?.pending && update.action === 'try' && update.target === branch) {
       switching = <p className="run-from-here">Branch Space will switch to this branch when Claude has finished.</p>;
@@ -108,7 +110,7 @@ export function TryButton({ branch, state, running, remote = false, onTry }) {
         <>
           <p className="run-from-here">Your Branch Space is running this branch now.</p>
           {mv.trying.newer > 0 && (
-            <button className="wide" onClick={() => onTry({ branch }, branch)} disabled={waiting || running} title={title}>
+            <button className="wide" onClick={() => onTry({ branch }, branch)} disabled={waiting || running || !!blocked} title={blocked || title}>
               Switch to its latest ({plural(mv.trying.newer, 'new commit', 'new commits')})
             </button>
           )}
@@ -117,7 +119,7 @@ export function TryButton({ branch, state, running, remote = false, onTry }) {
     } else {
       switching = (
         <>
-          <button className="wide" onClick={() => onTry({ branch }, branch)} disabled={waiting || running} title={title}>
+          <button className="wide" onClick={() => onTry({ branch }, branch)} disabled={waiting || running || !!blocked} title={blocked || title}>
             Switch to this branch
           </button>
           <p className="muted small try-note">{SWITCH_NOTE}</p>
