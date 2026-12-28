@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from './api.js';
+import { SettingsSection, SettingRow } from './SettingsLayout.jsx';
 import { addressFor, checkAddress, deviceLink, isLocalAddress, oldAddress, pairSummary, qrPath, tidyCode, timeLeft } from './deviceLogin.js';
 
 // Settings → App → "Log in another device": a browser that is logged in already logs in a phone (or another browser)
@@ -60,10 +61,10 @@ function PairApprove() {
   };
 
   return (
-    <div className="device-pair">
+    <div className="device-pair setting-group">
       <form onSubmit={lookup}>
-        <label htmlFor="device-pair-code">Enter the code shown on the other device</label>
-        <div className="device-pair-row">
+        <SettingRow name={<label htmlFor="device-pair-code">Enter the code shown on the other device</label>}
+                    hint="Its login page shows it under “Log in with this code”. You see which browser asked before approving it.">
           <input id="device-pair-code" className="plain device-pair-input" value={typed} placeholder="K7QF-2MX" maxLength={8}
                  autoComplete="off" autoCapitalize="characters" spellCheck={false} enterKeyHint="go"
                  title="The other device shows it on Branch Space's login page (Log in with this code)."
@@ -73,7 +74,7 @@ function PairApprove() {
             {busy === 'lookup' && <span className="spinner" />}
             Approve…
           </button>
-        </div>
+        </SettingRow>
       </form>
       {found && (
         <div className="device-confirm" role="group" aria-label="Approve this device?">
@@ -98,8 +99,7 @@ function PairApprove() {
 
 const EXAMPLE = 'https://bs.example.org';
 
-/** `Section` is Settings' card. */
-export function DeviceLoginSection({ Section }) {
+export function DeviceLoginSection() {
   const here = window.location.origin;
   const [publicUrl, setPublicUrl] = useState(undefined); // undefined while loading, then the address or null
   const [editing, setEditing] = useState(false);
@@ -230,11 +230,12 @@ export function DeviceLoginSection({ Section }) {
   const whenToChange = `Change it when the phone reaches Branch Space through a reverse proxy (${EXAMPLE}), a Tailscale name (https://machine.tailnet.ts.net) or an IP address (http://192.168.1.20:3001). It is saved as Branch Space's public address (the public-url file in its home folder) for every browser, so requests to that name are answered, and the login link is printed with it too. Empty: use the address of this page (${here}). See docs/running.md → On a phone.`;
   const localTitle = `This page is open at ${here}, which only opens on this computer: on a phone it would mean the phone itself. Give the address the phone reaches this computer at, such as ${EXAMPLE}, a Tailscale name from tailscale serve, or an IP address (see docs/running.md → On a phone). The QR code waits for it. (Logging in by a code, above, doesn't need it.)`;
   return (
-    <Section title="Log in another device">
+    <SettingsSection title="Log in another device">
       <PairApprove />
-      <div className="device-qr-part">
+      <div className="device-qr-part setting-group">
         {!live && (
-          <div className="device-start">
+          <SettingRow className="device-start" name="Log in with a QR code"
+                      hint="For when typing a code is awkward: a phone scans it and is logged in once.">
             <button onClick={needsAddress ? () => setAsking(true) : fresh} disabled={busy || !loaded || (needsAddress && asking)}
                     title={needsAddress
                       ? 'Shows a QR code (with a link) that logs a phone in once. This page is at localhost, which a phone can’t open, so it asks for the address the phone uses first.'
@@ -242,7 +243,7 @@ export function DeviceLoginSection({ Section }) {
               {busy && <span className="spinner" />}
               {code ? 'Show a new QR code' : 'Or show a QR code'}
             </button>
-          </div>
+          </SettingRow>
         )}
         {used && (
           <p className="device-left device-used" role="status" title="The code was used once, so it no longer works. Show a new QR code to log in another device.">Used: that device is logged in</p>
@@ -302,6 +303,6 @@ export function DeviceLoginSection({ Section }) {
         )}
       </div>
       {error && <p className="error">{error}</p>}
-    </Section>
+    </SettingsSection>
   );
 }

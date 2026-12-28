@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useState } from 'react';
 import { api, MODEL_OUTCOMES_EVENT } from './api.js';
+import { SettingSwitch } from './SettingsLayout.jsx';
 import { BY, BY_WORDS, MIN_SAMPLES, SURVIVAL_DAYS, branchLine, branchTitle, effortTitle, keptText, rateText, roundsText } from '../../server/outcomeStats.js';
 
 // How the work built with each model pick held up in this project (GET /api/model-outcomes, see
@@ -86,7 +87,7 @@ function Row({ row, label, title, className = '', onToggle = null, open = false 
 
 /**
  * Under the model picks in Settings → Claude models: this project's two switches ("Track how model picks hold up",
- * "Use in model suggestions"), the table (one row per pick used, opening to who picked it and the task shapes with
+ * "Use in model suggestions", Settings' usual switch rows), the table (one row per pick used, opening to who picked it and the task shapes with
  * enough tasks) and "Clear collected data". Explanations are in hover text.
  */
 export function OutcomesCard() {
@@ -118,19 +119,16 @@ export function OutcomesCard() {
   return (
     <div className="outcomes-card">
       <h4>How model picks hold up <span className="muted small">· this project</span></h4>
-      <div className="outcomes-switches">
-        <label className="outcomes-switch" title="Keeps, for each task, how its work held up: rework, follow-up fixes, lines still there after 14 and 30 days, and the rounds it took. Off: nothing is collected or measured and nothing is shown; what was collected stays until you clear it.">
-          <input type="checkbox" role="switch" className="switch" checked={track} disabled={saving} onChange={(e) => save({ track: e.target.checked })} />
-          Track how model picks hold up
-        </label>
-        <label className={`outcomes-switch${track ? '' : ' off'}`}
-               title={track
-                 ? 'Tells Claude, when it suggests a model for a task, how earlier picks held up here (only picks with at least 5 tasks). Off: the numbers are still kept and shown, but Claude gets none of them.'
-                 : 'Only while tracking is on'}>
-          <input type="checkbox" role="switch" className="switch" checked={track && suggest} disabled={saving || !track} onChange={(e) => save({ suggest: e.target.checked })} />
-          Use in model suggestions
-        </label>
-      </div>
+      <SettingSwitch checked={track} disabled={saving} onChange={(on) => save({ track: on })}
+                     title="Track how model picks hold up"
+                     hint="Rework, follow-up fixes and lines kept for each task."
+                     rowTitle="Keeps, for each task, how its work held up: rework, follow-up fixes, lines still there after 14 and 30 days, and the rounds it took. Off: nothing is collected or measured and nothing is shown; what was collected stays until you clear it." />
+      <SettingSwitch checked={track && suggest} disabled={saving || !track} onChange={(on) => save({ suggest: on })}
+                     title="Use in model suggestions"
+                     hint={track ? 'Claude sees how earlier picks held up when it suggests a model.' : 'Only while tracking is on.'}
+                     rowTitle={track
+                       ? 'Tells Claude, when it suggests a model for a task, how earlier picks held up here (only picks with at least 5 tasks). Off: the numbers are still kept and shown, but Claude gets none of them.'
+                       : 'Only while tracking is on'} />
       {track && !data.rows.length && <p className="muted small outcomes-empty">Nothing yet: this fills in as Claude finishes tasks here.</p>}
       {track && data.rows.length > 0 && (
         <div className="outcomes-table-wrap">

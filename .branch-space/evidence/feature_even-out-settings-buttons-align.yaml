@@ -1,0 +1,19 @@
+done:
+  - Every Settings button has the same height, padding and font size and a shared minimum width of 110px; longer labels grow; right-aligned as before.
+  - In "Models Claude may use" the checkboxes form one column with left-aligned names, the group staying on the right; a "(used up)" note does not shift a checkbox.
+  - The phone layout still works and colours stay in CSS variables.
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: Settings buttons share padding, font size, line height and a 110px minimum width (one CSS variable).
+    done: [1, 3]
+    files: [web/src/styles.css, server/uiReview.test.js]
+    evidence:
+      - { kind: test, what: Style rules asserted, test: server/uiReview.test.js }
+      - { kind: picture, what: App tab buttons at desktop width, file: settings-app-end-1280x800.png }
+  - claim: The model tick list is left-aligned inside its right-pinned group so checkboxes line up.
+    done: [2, 3]
+    files: [web/src/styles.css, server/uiReview.test.js, scripts/phone-tour.mjs]
+    evidence:
+      - { kind: picture, what: Desktop ticks in one column, file: settings-claude-models-allowed-1280x800.png }
+      - { kind: picture, what: Phone ticks left-aligned under the text, file: settings-claude-models-allowed-390x844.png }
+      - { kind: text, what: Full phone tour, text: "npm run phone-tour (all screens, 4 sizes + keyboard open) passed: no button rows broken in two, no buttons too wide for their grid cell, no two-line labels outside the allowed lists. Only informational 'ellipsis' notes (text shortened) on phone screens, the same kind earlier full runs report; no failures." }

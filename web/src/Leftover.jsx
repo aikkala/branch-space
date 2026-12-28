@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from './api.js';
+import { SettingsSection, SettingRow, SettingSwitch } from './SettingsLayout.jsx';
 
 // Settings' "Use leftover Claude allowance" part (see server/leftover.js): off until switched on; then autopilot
 // starts by itself in the ticked projects when part of Claude's 5-hour or weekly allowance would otherwise go unused
@@ -7,8 +8,7 @@ import { api } from './api.js';
 
 const hoursText = (h) => (h === 0.5 ? '30 minutes' : h === 1 ? '1 hour' : h === 1.5 ? '1½ hours' : `${h} hours`);
 
-/** `Section` and `Switch` are Settings' card and on/off row. */
-export function LeftoverSection({ Section, Switch }) {
+export function LeftoverSection() {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -37,17 +37,13 @@ export function LeftoverSection({ Section, Switch }) {
   const ticked = new Set(s?.projects ?? []);
 
   return (
-    <Section title="Use leftover Claude allowance" scope="Saved for all projects">
-      <p className="muted">
-        Your Claude plan gives a 5-hour allowance and a weekly allowance, and what you don't use is lost when they start
-        over. With this on, Branch Space watches them (as in the “Claude usage” button at the top) and, shortly before
-        one starts over with a good part of it still unused, starts autopilot by itself on the waiting tasks of the
-        projects you tick below.
-      </p>
-      <p className="small warning">
-        Claude will then work without anyone watching. Autopilot follows its usual choices in each project (how many
-        tasks at once, putting finished work together on one new branch, planning the order first). It never merges
-        into the main line or sends anything to GitHub by itself; you look at the work when you are back.
+    <SettingsSection title="Use leftover Claude allowance" scope="Saved for all projects"
+                     note="Your Claude plan gives a 5-hour and a weekly allowance; with this on, autopilot starts by itself in the projects you tick when one would otherwise go unused."
+                     noteTitle={"What you don't use is lost when an allowance starts over. Branch Space watches them (as in the “Claude usage” button at "
+                       + 'the top) and, shortly before one starts over with a good part of it still unused, starts autopilot on the waiting tasks of the projects you tick below.'}>
+      <p className="small warning"
+         title="Autopilot follows its usual choices in each project (how many tasks at once, putting finished work together on one new branch, planning the order first). It never merges into the main line or sends anything to GitHub by itself.">
+        Claude will then work without anyone watching; you look at the work when you are back.
       </p>
       {apiKey && (
         <p className="error">
@@ -55,61 +51,59 @@ export function LeftoverSection({ Section, Switch }) {
           follow.
         </p>
       )}
-      <Switch checked={!!s?.on && !apiKey} disabled={!data || saving || apiKey} onChange={(on) => save({ on })}
-              title="Use leftover Claude allowance"
-              hint="Off until you switch it on. You can stop autopilot any time with Stop autopilot in the task list." />
+      <SettingSwitch checked={!!s?.on && !apiKey} disabled={!data || saving || apiKey} onChange={(on) => save({ on })}
+                     title="Use leftover Claude allowance"
+                     hint="Off until you switch it on. You can stop autopilot any time with Stop autopilot in the task list." />
       {s && (
         <fieldset className="leftover-options" disabled={off || saving}>
-          <p className="leftover-when">
-            <span>
-              Start when an allowance starts over within{' '}
-              <select className="plain-select" value={s.withinHours} aria-label="How soon it starts over"
-                      onChange={(e) => save({ withinHours: Number(e.target.value) })}>
-                {data.choices.withinHours.map((h) => <option key={h} value={h}>{hoursText(h)}</option>)}
-              </select>
-              {' '}and at least{' '}
-              <select className="plain-select" value={s.minUnused} aria-label="How much of it is unused"
-                      onChange={(e) => save({ minUnused: Number(e.target.value) })}>
-                {data.choices.minUnused.map((p) => <option key={p} value={p}>{p}%</option>)}
-              </select>
-              {' '}of it is still unused.
-            </span>
-          </p>
+          <SettingRow label name="Starts over within" hint="Start when an allowance starts over this soon…">
+            <select className="plain-select" value={s.withinHours} aria-label="How soon it starts over"
+                    onChange={(e) => save({ withinHours: Number(e.target.value) })}>
+              {data.choices.withinHours.map((h) => <option key={h} value={h}>{hoursText(h)}</option>)}
+            </select>
+          </SettingRow>
+          <SettingRow label name="Still unused" hint="…and at least this much of it is still unused.">
+            <select className="plain-select" value={s.minUnused} aria-label="How much of it is unused"
+                    onChange={(e) => save({ minUnused: Number(e.target.value) })}>
+              {data.choices.minUnused.map((p) => <option key={p} value={p}>{p}%</option>)}
+            </select>
+          </SettingRow>
           <p className="muted setting-note">
             Branch Space only knows what Claude said the last time it worked here, so use from elsewhere since then (the
             Claude app, for example) isn't counted. It doesn't start when the other allowance is itself nearly used up,
             or when Claude's usage limit is reached. Once started for an allowance, it doesn't start again until that
             allowance has started over, even if you stop it.
           </p>
-
-          <p className="muted"><strong>Projects it may run in</strong></p>
-          {data.projects.length ? (
-            <div className="leftover-projects">
-              {data.projects.map((p) => (
-                <label key={p.path} className="check" title={p.path}>
-                  <input type="checkbox" checked={ticked.has(p.path)}
-                         onChange={(e) => save({ project: { path: p.path, on: e.target.checked } })} />
-                  <span>{p.name}{!p.open && <span className="muted"> (not open now: Branch Space opens it when it is time)</span>}</span>
-                </label>
-              ))}
-            </div>
-          ) : (
-            <p className="muted">No projects yet.</p>
-          )}
-          {s.on && !ticked.size && <p className="small warning">Tick at least one project, or nothing happens.</p>}
-
-          <div className="leftover-hours">
-            <label className="check">
+          <SettingRow name="Projects it may run in"
+                      hint={s.on && !ticked.size ? 'Tick at least one project, or nothing happens.' : 'Autopilot starts only in the ticked projects.'}
+                      hintClass={s.on && !ticked.size ? 'warning' : 'muted'}>
+            {data.projects.length ? (
+              <span className="leftover-projects">
+                {data.projects.map((p) => (
+                  <label key={p.path} className="check" title={p.path}>
+                    <input type="checkbox" checked={ticked.has(p.path)}
+                           onChange={(e) => save({ project: { path: p.path, on: e.target.checked } })} />
+                    <span>{p.name}{!p.open && <span className="muted"> (not open now: Branch Space opens it when it is time)</span>}</span>
+                  </label>
+                ))}
+              </span>
+            ) : (
+              <span className="muted">No projects yet.</span>
+            )}
+          </SettingRow>
+          <SettingRow name="Only at certain hours" hint="For example only at night, between 22:00 and 07:00, when you aren't using Claude yourself.">
+            <label className="check leftover-hours-on">
               <input type="checkbox" checked={s.hours.on} onChange={(e) => save({ hours: { on: e.target.checked } })} />
-              {' '}Only between{' '}
+              {' '}Only between
             </label>
-            <input type="time" className="plain" value={s.hours.from} aria-label="From" disabled={!s.hours.on}
-                   onChange={(e) => e.target.value && save({ hours: { from: e.target.value } })} />
-            <span className="muted">and</span>
-            <input type="time" className="plain" value={s.hours.to} aria-label="Until" disabled={!s.hours.on}
-                   onChange={(e) => e.target.value && save({ hours: { to: e.target.value } })} />
-          </div>
-          <p className="muted setting-note">For example only at night, between 22:00 and 07:00, when you aren't using Claude yourself.</p>
+            <span className="leftover-hours">
+              <input type="time" className="plain" value={s.hours.from} aria-label="From" disabled={!s.hours.on}
+                     onChange={(e) => e.target.value && save({ hours: { from: e.target.value } })} />
+              <span className="muted">and</span>
+              <input type="time" className="plain" value={s.hours.to} aria-label="Until" disabled={!s.hours.on}
+                     onChange={(e) => e.target.value && save({ hours: { to: e.target.value } })} />
+            </span>
+          </SettingRow>
         </fieldset>
       )}
       {data?.lastStarts?.length > 0 && (
@@ -121,6 +115,6 @@ export function LeftoverSection({ Section, Switch }) {
         </div>
       )}
       {error && <p className="error">{error}</p>}
-    </Section>
+    </SettingsSection>
   );
 }

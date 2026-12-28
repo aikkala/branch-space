@@ -24,6 +24,7 @@ import { loadShowForkPrs, saveShowForkPrs, SHOW_FORK_PRS_EVENT, loadShowPrLines,
 import { useUsedUpModels, usedUpNote } from './ModelPick.jsx';
 import { consolesInUse, waitSentence, WAITS_FOR } from './updateWait.js';
 import { defaultEffortOption, defaultModelOption, defaultsTitle } from './taskModel.js';
+import { SettingsSection, SettingRow, SettingSwitch } from './SettingsLayout.jsx';
 
 // The Settings window: choices about how Branch Space looks and works: the theme, which branch is this project's
 // main line, whether autopilot carries on by itself after Claude's usage limit resets (kept with the project's task
@@ -140,8 +141,7 @@ export function SettingsDialog({ onClose, update, testCopy = null, checkingUpdat
         </div>
         <div role="tabpanel">
         {tab === 'look' && (<>
-        <SettingsSection title="Theme" scope="Saved in this browser">
-          <p className="muted">How the picture looks, in every project.</p>
+        <SettingsSection title="Theme" scope="Saved in this browser" note="How the picture looks, in every project.">
           <div className="theme-list" role="radiogroup" aria-label="Theme">
             {THEMES.map((t) => (
               <button key={t.id} role="radio" aria-checked={current.id === t.id}
@@ -161,11 +161,11 @@ export function SettingsDialog({ onClose, update, testCopy = null, checkingUpdat
                          title="Show lines for open PRs"
                          hint="A dashed line from each branch with an open PR curves into the branch it is proposed to go into, labelled with the PR (“PR #6 → main”). When off, the lines are gone from the picture, and so are the rows of PRs from other people's forks; the branch's side panel still tells about its PR. To hide just one, click its line and pick “Hide this line”." />
           {hiddenPrLines.size > 0 && (
-            <p className="muted small hidden-pr-lines">
-              {hiddenPrLines.size === 1 ? '1 PR line is' : `${hiddenPrLines.size} PR lines are`} hidden in this project.{' '}
-              <button className="link" onClick={showAllPrLines}
+            <SettingRow name="Hidden PR lines"
+                        hint={`${hiddenPrLines.size === 1 ? '1 PR line is' : `${hiddenPrLines.size} PR lines are`} hidden in this project.`}>
+              <button onClick={showAllPrLines}
                       title="Draws the lines you hid one by one again (in this project)">Show {hiddenPrLines.size === 1 ? 'it' : 'them'} again</button>
-            </p>
+            </SettingRow>
           )}
         </SettingsSection>
         </>)}
@@ -182,33 +182,31 @@ export function SettingsDialog({ onClose, update, testCopy = null, checkingUpdat
         )}
         {project?.repo?.path && (
           <AccountSection path={project.repo.path} current={project.account?.id} onChanged={onChanged}
-                          onManage={() => setManagingAccounts(true)} Section={SettingsSection}
+                          onManage={() => setManagingAccounts(true)}
                           onModels={() => jump('claude', 'Claude models')} />
         )}
         {project?.repo?.path && <HowCodeRunsSection onChange={() => setEditing('env')} />}
         {project?.repo?.path && (
           <SettingsSection title="Projects this one uses" scope="Saved in this browser only, so not on other computers">
-            <div className="setting-row">
-              <p className="muted setting-summary">
-                {project.links?.length
-                  ? <>In use: {project.links.map((l) => l.name).join(', ')}{project.links.some((l) => l.missing) ? ' (one or more could not be found)' : ''}</>
-                  : 'None picked. Pick other projects this one uses (for example a library in a folder next to it); tasks then use the main line of each, unless you pick another branch.'}
-              </p>
+            <SettingRow name={project.links?.length ? 'In use' : 'None picked'} className="setting-summary"
+                        hint={project.links?.length
+                          ? `${project.links.map((l) => l.name).join(', ')}${project.links.some((l) => l.missing) ? ' (one or more could not be found)' : ''}`
+                          : 'Pick other projects this one uses (for example a library in a folder next to it); tasks then use the main line of each, unless you pick another branch.'}>
               <button onClick={() => setEditing('links')}>Change…</button>
-            </div>
+            </SettingRow>
             <SettingSwitch checked={showDepChips && !!project.links?.length} disabled={!project.links?.length} onChange={setShowDepChips}
                            title="Show chips for other projects' branches"
                            hint={(project.links?.length ? '' : 'Nothing to show until you pick a project above. ') + "A chip beside a branch's name (⇄ bike-fit: feature/x) for each branch of another project it goes in together with, while there is something to do. When off, the side panel still says which branch was used."} />
           </SettingsSection>
         )}
         {project?.repo?.path && <TagsSection project={project} onChanged={onChanged} />}
-        {project?.repo?.path && <BringAlongSection Section={SettingsSection} />}
-        {project?.repo?.path && <LinkedBringAlongSection Section={SettingsSection} />}
-        {project?.repo?.path && <SlotsSection Section={SettingsSection} />}
+        {project?.repo?.path && <BringAlongSection />}
+        {project?.repo?.path && <LinkedBringAlongSection />}
+        {project?.repo?.path && <SlotsSection />}
         {project?.repo?.path && <SkipFoldersSection />}
         {project?.repo?.path && <ChatReadFoldersSection />}
-        {project?.repo?.path && <BuildTimeSection Section={SettingsSection} />}
-        {project?.repo?.path && <DiskUseSection Section={SettingsSection} />}
+        {project?.repo?.path && <BuildTimeSection />}
+        {project?.repo?.path && <DiskUseSection />}
         </>)}
         {tab === 'claude' && (<>
         {project?.repo?.path && (
@@ -219,26 +217,24 @@ export function SettingsDialog({ onClose, update, testCopy = null, checkingUpdat
           </p>
         )}
         <ModelsSection project={project} />
-        <LeftoverSection Section={SettingsSection} Switch={SettingSwitch} />
+        <LeftoverSection />
         <ChatsSection />
         </>)}
         {tab === 'app' && (<>
-        <NotificationsSection Section={SettingsSection} Switch={SettingSwitch} />
+        <NotificationsSection />
         {testCopy && <TestCopySection testCopy={testCopy} />}
         {update && !testCopy && <UpdateSection update={update} checking={checkingUpdate} updating={updating} onCheck={onCheckUpdate} onUpdate={onUpdate} blocked={updateBlocked} onChanged={onUpdateChanged ?? onChanged} />}
-        <LoginStartSection Section={SettingsSection} Switch={SettingSwitch} />
-        <DeviceLoginSection Section={SettingsSection} />
+        <LoginStartSection />
+        <DeviceLoginSection />
         <SettingsSection title="App log">
-          <div className="setting-row">
-            <p className="muted">What the app did lately (starting, updating) and anything that went wrong, also from before it last restarted.</p>
+          <SettingRow name="What the app did lately" hint="Starting, updating and anything that went wrong, also from before it last restarted.">
             <button onClick={() => setShowingLog(true)}>Show the app log…</button>
-          </div>
+          </SettingRow>
         </SettingsSection>
         <SettingsSection title="Report an issue">
-          <div className="setting-row">
-            <p className="muted">Found a problem, or have an idea? Tell the people who make Branch Space. You can write it yourself or with Claude.</p>
+          <SettingRow name="Found a problem, or have an idea?" hint="Tell the people who make Branch Space. You can write it yourself or with Claude.">
             <button onClick={() => setReporting(true)}>Report an issue…</button>
-          </div>
+          </SettingRow>
         </SettingsSection>
         </>)}
         </div>
@@ -265,20 +261,14 @@ function HowCodeRunsSection({ onChange }) {
   }, []);
   return (
     <SettingsSection title="How the code runs" scope="Saved for this project">
-      <div className="setting-row">
-        <div className="setting-summary">
-          <p className={summary?.warn ? 'warn' : undefined}>
-            {summary ? <><span className="muted">{summary.label}:</span> {summary.warn && <span aria-hidden="true">⚠ </span>}<strong>{summary.text}</strong></> : <span className="muted">Looking…</span>}
-          </p>
-          {vars !== null && (
-            <p className="muted code-runs-vars">
-              Variables for its commands: {vars === undefined ? '…' : varsWords(vars)}
-            </p>
-          )}
-          {summary?.note && <p className="muted small">{summary.note}</p>}
-        </div>
+      <SettingRow className={`setting-summary${summary?.warn ? ' warn' : ''}`}
+                  name={summary ? <><span className="setting-label">{summary.label}:</span> {summary.warn && <span aria-hidden="true">⚠ </span>}{summary.text}</> : 'Looking…'}
+                  hint={<>
+                    {vars !== null && <span className="code-runs-vars">Variables for its commands: {vars === undefined ? '…' : varsWords(vars)}</span>}
+                    {summary?.note && <span className="code-runs-note">{summary.note}</span>}
+                  </>}>
         <button onClick={onChange} title="Change the variables for this project’s commands, and for a Python project which environment tool it uses">Change…</button>
-      </div>
+      </SettingRow>
     </SettingsSection>
   );
 }
@@ -305,23 +295,17 @@ export function JoinMethodSection({ project, onChanged }) {
     }
   };
   return (
-    <SettingsSection title="How finished branches join the main line" scope="Saved for this project">
-      <div className="join-options" role="radiogroup" aria-label="How finished branches join the main line">
-        {['merge', 'squash'].map((m) => (
-          <label key={m} className={`check join-option${current === m ? ' on' : ''}`}>
-            <input type="radio" name="join-method" checked={current === m} disabled={saving} onChange={() => choose(m)} />
-            <span>
-              <strong>{JOIN_WORDS[m].name}</strong>{m === 'merge' && <span className="muted"> (usual)</span>}
-              <br /><span className="muted small">{JOIN_WORDS[m].hint}</span>
-            </span>
-          </label>
-        ))}
-      </div>
-      <p className="muted setting-note">
-        Used when you bring a branch into the main line here and when you accept a PR into it; each time, you can switch
-        to the other way just for that one. Autopilot's work joins its round the same way, and the round itself always
-        keeps its commits when it joins the main line, so separate pieces of work are never squashed together.
-      </p>
+    <SettingsSection title="How finished branches join the main line" scope="Saved for this project"
+                     note={'Used when you bring a branch into the main line here and when you accept a PR into it; each time, you can switch '
+                       + "to the other way just for that one. Autopilot's work joins its round the same way, and the round itself always "
+                       + 'keeps its commits when it joins the main line, so separate pieces of work are never squashed together.'}>
+      <SettingRow name={JOIN_WORDS[current].name} hint={JOIN_WORDS[current].hint}>
+        <select className="plain-select" value={current} disabled={saving} aria-label="How finished branches join the main line"
+                title={['merge', 'squash'].map((m) => `${JOIN_WORDS[m].name}${m === 'merge' ? ' (usual)' : ''}: ${JOIN_WORDS[m].hint}`).join('\n\n')}
+                onChange={(e) => choose(e.target.value)}>
+          {['merge', 'squash'].map((m) => <option key={m} value={m}>{JOIN_WORDS[m].name}</option>)}
+        </select>
+      </SettingRow>
       {error && <p className="error">{error}</p>}
     </SettingsSection>
   );
@@ -397,11 +381,9 @@ export function SkipFoldersSection() {
         : undefined);
   const removed = data?.removed ?? [];
   return (
-    <SettingsSection title="Folders not looked in for files a run made" scope="Saved for this project">
-      <p className="muted setting-note">
-        When a command in the Console ends, its card lists the files it made or changed. Folders with these names are
-        never looked in, wherever they are in the folder it ran in. <code>.git/</code> always stays: git’s own files are never a run’s.
-      </p>
+    <SettingsSection title="Folders not looked in for files a run made" scope="Saved for this project"
+                     note="When a command in the Console ends, its card lists the files it made or changed, except in folders with these names."
+                     noteTitle="Folders with these names are never looked in, wherever they are in the folder the command ran in. .git/ always stays: git’s own files are never a run’s.">
       {!data && !error && <p className="muted">Loading…</p>}
       {data && (
         <ul className="skip-chips">
@@ -421,31 +403,24 @@ export function SkipFoldersSection() {
         </ul>
       )}
       {data && (
-        <label className="skip-add">
-          <span className="skip-add-label small">Add a folder name <span className="muted">(just the name, with or without a trailing /)</span></span>
-          <span className="setting-row skip-add-row">
-            <input className="plain" placeholder="e.g. build" value={typed} disabled={saving}
-                   aria-label="Name of a folder not to look in"
-                   onChange={(e) => setTyped(e.target.value)}
-                   onKeyDown={(e) => { if (e.key === 'Enter' && typed.trim()) add(); }} />
-            <button disabled={saving || !typed.trim()} onClick={(e) => { e.preventDefault(); add(); }} title="Never look in folders with this name for the files a run made">Add</button>
-          </span>
-        </label>
+        <SettingRow name="Add a folder name" hint="Just the name, with or without a trailing /." className="setting-add">
+          <input className="plain" placeholder="e.g. build" value={typed} disabled={saving}
+                 aria-label="Name of a folder not to look in"
+                 onChange={(e) => setTyped(e.target.value)}
+                 onKeyDown={(e) => { if (e.key === 'Enter' && typed.trim()) add(); }} />
+          <button disabled={saving || !typed.trim()} onClick={add} title="Never look in folders with this name for the files a run made">Add</button>
+        </SettingRow>
       )}
       {data?.changed && (
-        <div className="setting-row skip-reset">
-          <p className="muted">
-            {removed.length ? <>Taken off: {removed.map((n) => `${n}/`).join(', ')}</> : 'Changed from the defaults.'}
-          </p>
-          <span className="skip-reset-buttons">
-            {removed.length > 0 && (
-              <button disabled={saving} onClick={() => change({ restore: true })}
-                      title={`Put ${removed.map((n) => `${n}/`).join(', ')} back on the list, keeping the names you added`}>Restore defaults</button>
-            )}
-            <button disabled={saving} onClick={() => change({ reset: true })}
-                    title="Put back the default list (tools’ folders, installed packages and caches) and drop the names you added">Reset all</button>
-          </span>
-        </div>
+        <SettingRow name="Changed from the defaults"
+                    hint={removed.length ? `Taken off: ${removed.map((n) => `${n}/`).join(', ')}` : 'Names added for this project.'}>
+          {removed.length > 0 && (
+            <button disabled={saving} onClick={() => change({ restore: true })}
+                    title={`Put ${removed.map((n) => `${n}/`).join(', ')} back on the list, keeping the names you added`}>Restore defaults</button>
+          )}
+          <button disabled={saving} onClick={() => change({ reset: true })}
+                  title="Put back the default list (tools’ folders, installed packages and caches) and drop the names you added">Reset all</button>
+        </SettingRow>
       )}
       {error && <p className="error">{error}</p>}
     </SettingsSection>
@@ -508,17 +483,14 @@ export function ChatReadFoldersSection() {
         <p className="muted setting-note" title={READ_FOLDERS_HINT}>None: chats read only the project and its copies.</p>
       ))}
       {data && (
-        <label className="skip-add" title={READ_FOLDERS_HINT}>
-          <span className="skip-add-label small">Add a folder outside the project <span className="muted">(full path; read-only)</span></span>
-          <span className="setting-row skip-add-row">
-            <input className="plain" placeholder="e.g. ~/data/shared" value={typed} disabled={saving || full}
-                   aria-label="Full path of a folder chat Claude may read" spellCheck={false}
-                   onChange={(e) => setTyped(e.target.value)}
-                   onKeyDown={(e) => { if (e.key === 'Enter' && typed.trim()) add(); }} />
-            <button disabled={saving || full || !typed.trim()} onClick={(e) => { e.preventDefault(); add(); }}
-                    title={full ? `At most ${data.max} folders: remove one first` : 'Let this project’s chats read everything inside this folder, from the next message on'}>Add</button>
-          </span>
-        </label>
+        <SettingRow name="Add a folder outside the project" hint="Its full path; chats may only read it." className="setting-add" title={READ_FOLDERS_HINT}>
+          <input className="plain" placeholder="e.g. ~/data/shared" value={typed} disabled={saving || full}
+                 aria-label="Full path of a folder chat Claude may read" spellCheck={false}
+                 onChange={(e) => setTyped(e.target.value)}
+                 onKeyDown={(e) => { if (e.key === 'Enter' && typed.trim()) add(); }} />
+          <button disabled={saving || full || !typed.trim()} onClick={add}
+                  title={full ? `At most ${data.max} folders: remove one first` : 'Let this project’s chats read everything inside this folder, from the next message on'}>Add</button>
+        </SettingRow>
       )}
       {error && <p className="error">{error}</p>}
     </SettingsSection>
@@ -548,15 +520,13 @@ export function MainLineSection({ project, onChanged }) {
   };
   return (
     <SettingsSection title="Main line" scope="Saved for this project">
-      <div className="setting-row">
-        <p className="muted">
-          The line finished work goes into and new work starts from; the other lines branch off it. Now: <strong>{defaultBranch}</strong>.
-        </p>
+      <SettingRow name={<>Now: {defaultBranch}</>}
+                  hint="The line finished work goes into and new work starts from; the other lines branch off it.">
         <select className="plain-select" value={chosen} disabled={saving} aria-label="Main line" onChange={(e) => choose(e.target.value)}>
           <option value="">Automatic ({mainLine.automatic})</option>
           {branches.map((b) => b.name).sort().map((name) => <option key={name} value={name}>{name}</option>)}
         </select>
-      </div>
+      </SettingRow>
       {mainLine.chosen && !chosen && (
         <p className="muted setting-note">The branch chosen before, {mainLine.chosen}, is gone, so Branch Space works it out again.</p>
       )}
@@ -633,30 +603,30 @@ export function UpdateSection({ update, checking, updating = false, onCheck, onU
       </button>
     );
   }
+  // The status row's name: the state in a few words (the sentence under it says the rest).
+  const statusName = update.restarting ? 'Restarting'
+    : update.pending ? 'Update waiting'
+      : update.releasesOnly && !update.release ? 'No releases yet'
+        : found ? (update.releasesOnly && update.release ? `Release ${update.release} found` : 'Newer version found')
+          : 'No newer version found';
   return (
     <SettingsSection title="App updates">
       {update.canChooseReleases && (
-        <>
-          <div className="setting-row">
-            <p className="muted">Update to</p>
-            <select className="plain-select" value={update.releasesOnly ? 'releases' : 'every'} disabled={saving} aria-label="Update to"
-                    onChange={(e) => choose(e.target.value === 'releases')}>
-              <option value="releases">Releases only</option>
-              <option value="every">Every change</option>
-            </select>
-          </div>
-          <p className="muted setting-note">
-            {update.releasesOnly
-              ? '“Releases only” is recommended: the app updates only to a new release, a tested version such as v1.4. “Every change” gets every change as soon as it’s made, but may be less tested.'
-              : 'You get every change as soon as it’s made; it may be less tested. “Releases only” (recommended) waits for tested versions.'}
-          </p>
-        </>
+        <SettingRow name="Update to"
+                    hint={update.releasesOnly
+                      ? '“Releases only” is recommended: the app updates only to a new release, a tested version such as v1.4. “Every change” gets every change as soon as it’s made, but may be less tested.'
+                      : 'You get every change as soon as it’s made; it may be less tested. “Releases only” (recommended) waits for tested versions.'}>
+          <select className="plain-select" value={update.releasesOnly ? 'releases' : 'every'} disabled={saving} aria-label="Update to"
+                  onChange={(e) => choose(e.target.value === 'releases')}>
+            <option value="releases">Releases only</option>
+            <option value="every">Every change</option>
+          </select>
+        </SettingRow>
       )}
       {error && <p className="error">{error}</p>}
-      <div className="setting-row">
-        <p className={`update-status${found ? ' new' : ''}`}>{status}</p>
+      <SettingRow name={statusName} hint={status} hintClass={`update-status${found ? ' new' : ' muted'}`}>
         {button}
-      </div>
+      </SettingRow>
     </SettingsSection>
   );
 }
@@ -698,39 +668,32 @@ export function ModelsSection({ project = null } = {}) {
     }
   };
   return (
-    <SettingsSection title="Claude models" scope="Saved for all projects">
-      <p className="muted">
-        Which Claude does each kind of work, and how hard it thinks. A smaller model is quicker and uses less of your
-        Claude usage limit; a higher reasoning level thinks longer before answering. “Default” leaves it to Claude Code, and
-        says what that is where its settings tell.
-      </p>
+    <SettingsSection title="Claude models" scope="Saved for all projects"
+                     note={<>
+                       <p>
+                         Which Claude does each kind of work, and how hard it thinks. A smaller model is quicker and uses less of your
+                         Claude usage limit; a higher reasoning level thinks longer before answering. “Default” leaves it to Claude Code, and
+                         says what that is where its settings tell.
+                       </p>
+                       <p>A change is used from the next time Claude starts on that kind of work; work already going on carries on as it is.</p>
+                     </>}>
       {!data && !error && <p className="muted">Loading…</p>}
-      {data && (
-        <div className="model-list">
-          {data.uses.map((u) => {
-            const c = data.choices[u.id] ?? { model: '', effort: '' };
-            return (
-              <div key={u.id} className="setting-row model-row">
-                <span className="setting-text">
-                  <strong>{u.name}</strong>
-                  <span className="muted">{u.hint}</span>
-                </span>
-                <span className="model-picks" title={!c.model || !c.effort ? defaultsTitle(data) : undefined}>
-                  <select className="plain-select" value={c.model} disabled={saving === u.id} aria-label={`Model for ${u.name}`}
-                          onChange={(e) => choose(u.id, { model: e.target.value })}>
-                    {data.models.map((m) => <option key={m.id} value={m.id}>{m.id ? m.name : defaultModelOption(data)}{usedUpNote(m.id, usedUp)}</option>)}
-                  </select>
-                  <select className="plain-select" value={c.effort} disabled={saving === u.id} aria-label={`Reasoning level for ${u.name}`}
-                          onChange={(e) => choose(u.id, { effort: e.target.value })}>
-                    {data.efforts.map((r) => <option key={r.id} value={r.id}>{r.id ? `${r.name} reasoning` : defaultEffortOption(data)}</option>)}
-                  </select>
-                </span>
-              </div>
-            );
-          })}
-        </div>
-      )}
-      <p className="muted setting-note">A change is used from the next time Claude starts on that kind of work; work already going on carries on as it is.</p>
+      {data && data.uses.map((u) => {
+        const c = data.choices[u.id] ?? { model: '', effort: '' };
+        const why = !c.model || !c.effort ? defaultsTitle(data) : undefined;
+        return (
+          <SettingRow key={u.id} name={u.name} hint={u.hint} className="model-row">
+            <select className="plain-select" value={c.model} disabled={saving === u.id} aria-label={`Model for ${u.name}`} title={why}
+                    onChange={(e) => choose(u.id, { model: e.target.value })}>
+              {data.models.map((m) => <option key={m.id} value={m.id}>{m.id ? m.name : defaultModelOption(data)}{usedUpNote(m.id, usedUp)}</option>)}
+            </select>
+            <select className="plain-select" value={c.effort} disabled={saving === u.id} aria-label={`Reasoning level for ${u.name}`} title={why}
+                    onChange={(e) => choose(u.id, { effort: e.target.value })}>
+              {data.efforts.map((r) => <option key={r.id} value={r.id}>{r.id ? `${r.name} reasoning` : defaultEffortOption(data)}</option>)}
+            </select>
+          </SettingRow>
+        );
+      })}
       {Object.keys(usedUp).length > 0 && (
         <p className="muted setting-note">
           A model marked “used up” has reached its own usage limit, as Claude last reported it; other models can still
@@ -759,7 +722,7 @@ function PlanModels({ data, saving, onSave, usedUp = {} }) {
     if (next.length) onSave({ allowed: next });
   };
   return (
-    <div className="plan-models">
+    <>
       <SettingSwitch checked={suggest} disabled={saving} onChange={(on) => onSave({ suggest: on })}
                      title="Let Claude choose a model for each task"
                      hint="When Claude plans the tasks (✦ Plan tasks, or autopilot), it also suggests a model and reasoning level for each waiting task. Off: tasks use the model for building branches above. A model you pick for a task yourself is always kept." />
@@ -772,7 +735,7 @@ function PlanModels({ data, saving, onSave, usedUp = {} }) {
               : 'Has no effect while Claude doesn\'t choose models for tasks.'}
           </span>
         </span>
-        <span className="plan-models-ticks">
+        <span className="setting-control plan-models-ticks">
           {models.map((m) => {
             const on = allowed.includes(m.id);
             const last = on && allowed.length === 1;
@@ -785,7 +748,7 @@ function PlanModels({ data, saving, onSave, usedUp = {} }) {
           })}
         </span>
       </fieldset>
-    </div>
+    </>
   );
 }
 
@@ -863,11 +826,7 @@ export function ChatsSection() {
     }
   };
   const field = (key, label, hint, unit) => (
-    <label className="setting-row">
-      <span className="setting-text">
-        <strong>{label}</strong>
-        <span className="muted">{hint}</span>
-      </span>
+    <SettingRow label compact name={label} hint={hint}>
       <span className="setting-number">
         <input type="number" className="plain" min={data.limits[key].min} max={data.limits[key].max} step={1}
                value={draft[key] ?? data.settings[key]} disabled={saving} aria-label={label}
@@ -876,7 +835,7 @@ export function ChatsSection() {
                onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
         <span className="muted setting-unit">{unit}</span>
       </span>
-    </label>
+    </SettingRow>
   );
   return (
     <>
@@ -890,7 +849,7 @@ export function ChatsSection() {
         'After this long unused, the buttons in “Earlier chats” offer to close a chat, or to delete it once closed.',
         Number(draft.oldDays ?? data.settings.oldDays) === 1 ? 'day' : 'days')}
       {data && (
-        <SettingSwitch checked={data.settings.showReplyDetails === true} disabled={saving} onChange={saveShowReplyDetails} inList
+        <SettingSwitch checked={data.settings.showReplyDetails === true} disabled={saving} onChange={saveShowReplyDetails}
                        title="Show reply details (time, tokens)"
                        hint="Adds a “Details” toggle under each of Claude's chat replies with when it started, how long it took, tokens, context, cost and model. Replies keep recording them either way, so turning this on also shows them for older replies. The context size by the message box is always shown." />
       )}
@@ -924,79 +883,35 @@ function WebSitesField({ data, saving, onSave }) {
     if (await onSave(text)) setText(null);
   };
   return (
-    <div className="setting-row web-sites">
-      <span className="setting-text">
-        <strong>Sites Claude may open</strong>
-        <span className="muted">
-          The sites chat Claude may read pages from (WebFetch), each with its subdomains, one per line. Searching the web
-          works anyway, and Claude reads files only in the project and its copies, so text in an issue or a page can't
-          have it send your files somewhere. Empty: no pages; * for any site.
-        </span>
-      </span>
-      <span className="web-sites-edit">
-        <textarea rows={6} value={shown} disabled={saving} aria-label="Sites Claude may open" spellCheck={false}
-                  onChange={(e) => setText(e.target.value)} onBlur={save} />
-        {!isDefault && (
-          <button disabled={saving} title={`Put back the default list: ${(data.defaults.webSites ?? []).join(', ')}`}
-                  onClick={async () => { if (await onSave(null)) setText(null); }}>Use the default list</button>
-        )}
-      </span>
-    </div>
+    <SettingRow className="web-sites" name="Sites Claude may open"
+                hint={'The sites chat Claude may read pages from (WebFetch), each with its subdomains, one per line. Searching the web '
+                  + "works anyway, and Claude reads files only in the project and its copies, so text in an issue or a page can't "
+                  + 'have it send your files somewhere. Empty: no pages; * for any site.'}>
+      <textarea rows={6} value={shown} disabled={saving} aria-label="Sites Claude may open" spellCheck={false}
+                onChange={(e) => setText(e.target.value)} onBlur={save} />
+      {!isDefault && (
+        <button disabled={saving} title={`Put back the default list: ${(data.defaults.webSites ?? []).join(', ')}`}
+                onClick={async () => { if (await onSave(null)) setText(null); }}>Use the default list</button>
+      )}
+    </SettingRow>
   );
 }
 
-/** One part of the Settings window, set apart as its own card; `scope` says where the choice is kept. */
 /**
  * "App updates" in a test copy (started with --home): greyed out, saying why. A test copy shares the installed app
  * with the person's main Branch Space, so updating and switching versions are only there.
  */
 function TestCopySection({ testCopy }) {
   return (
-    <SettingsSection title="App updates">
-      <p className="muted">
-        This is a test copy of Branch Space. It keeps everything it saves in <code>{testCopy.home}</code>, apart from your
-        main Branch Space. The projects are still the real ones, though: branches Claude makes and merges here are real.
-      </p>
-      <div className="setting-row test-copy-off">
-        <p className="muted">
-          Updating the app, running your own version of it, trying a branch in it and going back to the official version
-          are only available in your main Branch Space, because this copy runs from the same installed app.
-        </p>
+    <SettingsSection title="App updates"
+                     note={<>This is a test copy of Branch Space. It keeps everything it saves in <code>{testCopy.home}</code>, apart from your
+                       main Branch Space. The projects are still the real ones, though: branches Claude makes and merges here are real.</>}>
+      <SettingRow className="test-copy-off" name="Only in your main Branch Space"
+                  hint={'Updating the app, running your own version of it, trying a branch in it and going back to the official version '
+                    + 'are only available in your main Branch Space, because this copy runs from the same installed app.'}>
         <button disabled title="Only available in your main Branch Space">Check for updates now</button>
-      </div>
+      </SettingRow>
     </SettingsSection>
-  );
-}
-
-function SettingsSection({ title, scope = null, children }) {
-  return (
-    <section className="settings-section">
-      <header>
-        <h3>{title}</h3>
-        {scope && <span className="settings-scope">{scope}</span>}
-      </header>
-      {children}
-    </section>
-  );
-}
-
-/**
- * An on/off choice: its name and a short explanation on the left, a switch on the right. `inList`: it sits among the
- * number rows (same space above, and a switch slot as wide as theirs so every description wraps at the same edge).
- */
-function SettingSwitch({ checked, onChange, title, hint, disabled = false, inList = false }) {
-  const box = (
-    <input type="checkbox" role="switch" className="switch" checked={checked} disabled={disabled}
-           onChange={(e) => onChange(e.target.checked)} />
-  );
-  return (
-    <label className={`setting-row setting-switch${inList ? ' in-list' : ''}`}>
-      <span className="setting-text">
-        <strong>{title}</strong>
-        {hint && <span className="muted">{hint}</span>}
-      </span>
-      {inList ? <span className="setting-switch-slot">{box}</span> : box}
-    </label>
   );
 }
 

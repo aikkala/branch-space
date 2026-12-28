@@ -4,6 +4,7 @@ import { Modal } from './Dialogs.jsx';
 import { switchNote } from './usageStop.js';
 import { ClaudeSignIn } from './ClaudeSignIn.jsx';
 import { endsSoon, untilWords } from './signInNotice.js';
+import { SettingsSection, SettingRow } from './SettingsLayout.jsx';
 
 // Which Claude account (a personal plan, a team plan…) each project uses: a small picker on each project on the
 // start screen and in a project's Settings, and the window for adding accounts and signing them in. The accounts
@@ -397,10 +398,10 @@ function SignInSteps({ account }) {
 
 /**
  * Settings → Claude account: which account this project uses (the project in the folder `path`, using `current`).
- * `onChanged()` once another one is chosen; `onManage()` opens the accounts window. `Section`: Settings' section frame.
+ * `onChanged()` once another one is chosen; `onManage()` opens the accounts window.
  * `onModels()` (optional): a link to the Claude tab's models, so the two places about Claude find each other.
  */
-export function AccountSection({ path, current, onChanged, onManage, Section, onModels = null }) {
+export function AccountSection({ path, current, onChanged, onManage, onModels = null }) {
   const [accounts, setAccounts] = useState(null);
   const [value, setValue] = useState(current ?? 'default');
   useEffect(() => setValue(current ?? 'default'), [current]);
@@ -408,25 +409,20 @@ export function AccountSection({ path, current, onChanged, onManage, Section, on
     api('/api/accounts').then((res) => setAccounts(res.accounts)).catch(() => setAccounts([]));
   }, []);
   return (
-    <Section title="Claude account" scope="Saved for this project">
-      <div className="setting-row">
-        <p className="muted">
-          The Claude account Claude uses in this project. {ACCOUNT_NOTE} A change applies to Claude’s next piece of work; work already going carries on as it is.
-        </p>
-        {/* The choice on the right like the other settings, the link to manage accounts under it (the section's
-            heading already names it, so the picker's own small label is left out here). */}
-        <span className="setting-controls">
-          <AccountPicker path={path} value={value} accounts={accounts} className="no-label"
-                         onChanged={(id) => { setValue(id); onChanged?.(); }} />
-          {onManage && <button className="link" onClick={onManage}>Add or remove accounts…</button>}
-        </span>
-      </div>
+    <SettingsSection title="Claude account" scope="Saved for this project">
+      {/* The choice on the right like the other settings, the link to manage accounts under it (the section's
+          heading already names it, so the picker's own small label is left out here). */}
+      <SettingRow name="Account for this project"
+                  hint={`The Claude account Claude uses in this project. ${ACCOUNT_NOTE} A change applies to Claude’s next piece of work; work already going carries on as it is.`}>
+        <AccountPicker path={path} value={value} accounts={accounts} className="no-label"
+                       onChanged={(id) => { setValue(id); onChanged?.(); }} />
+        {onManage && <button className="link" onClick={onManage}>Add or remove accounts…</button>}
+      </SettingRow>
       {onModels && (
-        <p className="muted small settings-crosslink">
-          Which model and reasoning level Claude uses (for all projects):{' '}
-          <button className="link" onClick={onModels} title="Opens the Claude tab at “Claude models”">Claude → Claude models</button>
-        </p>
+        <SettingRow name="Models" hint="Which model and reasoning level Claude uses, for all projects.">
+          <button onClick={onModels} title="Opens the Claude tab at “Claude models”">Open Claude models</button>
+        </SettingRow>
       )}
-    </Section>
+    </SettingsSection>
   );
 }

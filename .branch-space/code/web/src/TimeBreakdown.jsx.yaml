@@ -9,4 +9,4 @@ symbols:
     fingerprint: fa9c3ee9
   BuildTimeSection:
     description: Settings → Project → "Where build time goes" for this project's latest finished tasks, worked out by the server - a typical and average task time, the average split, the commands most often slow and the longest tasks; until a task finishes, a line saying it fills in as tasks finish.
-    fingerprint: b155b56f
+    fingerprint: 82ba2fab

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from './api.js';
 import { formatShare, formatTime, jobTimeChoices, partsByTime, slowCommandText, timeParts } from './buildTime.js';
+import { SettingsSection } from './SettingsLayout.jsx';
 
 // Where the time went while Claude built a task (see server/buildTime.js): one thin stacked bar and a short list of
 // the categories, shared by the branch panel ("Where the time went") and Settings → Project ("Where build time goes").
@@ -88,7 +89,7 @@ export function BranchTime({ job }) {
  * Settings → Project → "Where build time goes": the last 20 or so finished tasks of this project, worked out by the
  * server (GET /api/build-time): the average split, the commands most often slow, and the median and longest tasks.
  */
-export function BuildTimeSection({ Section }) {
+export function BuildTimeSection() {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   useEffect(() => {
@@ -97,7 +98,7 @@ export function BuildTimeSection({ Section }) {
     return () => { live = false; };
   }, []);
   return (
-    <Section title="Where build time goes" scope="This project, its latest finished tasks">
+    <SettingsSection title="Where build time goes" scope="This project, its latest finished tasks">
       {!data && !error && <p className="muted"><span className="spinner" />Adding up…</p>}
       {data && !data.tasks && (
         <p className="muted setting-note">Nothing yet: this fills in as Claude finishes tasks in this project.</p>
@@ -115,7 +116,7 @@ export function BuildTimeSection({ Section }) {
           <TimeBreakdown totals={data.totals} note="* approximate: worked out from the gaps between the entries of Claude's log." />
           {data.slowCommands?.length > 0 && (
             <>
-              <h4 className="time-subhead">Commands that are often slow</h4>
+              <h4 className="setting-subhead time-subhead">Commands that are often slow</h4>
               <ul className="time-slowest">
                 {data.slowCommands.map((c) => (
                   <li key={c.command} className="time-often-row">
@@ -128,7 +129,7 @@ export function BuildTimeSection({ Section }) {
           )}
           {data.longest?.length > 0 && (
             <>
-              <h4 className="time-subhead">{data.longest.length === 1 ? 'Longest task' : 'Longest tasks'}</h4>
+              <h4 className="setting-subhead time-subhead">{data.longest.length === 1 ? 'Longest task' : 'Longest tasks'}</h4>
               <ul className="time-slowest">
                 {data.longest.map((t) => (
                   <li key={t.id ?? t.branch}>
@@ -142,6 +143,6 @@ export function BuildTimeSection({ Section }) {
         </div>
       )}
       {error && <p className="error">{error}</p>}
-    </Section>
+    </SettingsSection>
   );
 }

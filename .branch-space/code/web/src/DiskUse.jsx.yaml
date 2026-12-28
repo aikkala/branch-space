@@ -3,4 +3,4 @@ description: >
 symbols:
   DiskUseSection:
     description: "The Disk use card: a bar per group (what each holds on hover) and a line saying what Other holds and its biggest entries. Clean up first shows what it frees (branch logs and evidence, removed branches' kept results with their size, old Console tab output, leftover test copy folders, and idle copies and setups of other projects' branches) and for how many branches (and, unfolded, which ones), asks for confirmation, then shows how much was freed and the new sizes. When there is nothing to clean, one short line says so, the reasons in hover text."
-    fingerprint: 2a515bb5
+    fingerprint: 51ed3df5

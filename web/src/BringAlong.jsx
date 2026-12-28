@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { api } from './api.js';
 import { addItem, itemNote, linkedSource, removeItem, setMode, typedPath, unpicked } from './bringAlong.js';
+import { SettingsSection, SettingRow } from './SettingsLayout.jsx';
 
 // Settings → "Bring along into branch copies": the files and folders kept out of the project's saved history on
 // purpose (.env, data/, …) that are brought into the copies where Claude works on a branch and where a branch chat's
 // commands run. Each is copied or shared (linked to the real one). Saved for the project (see server/bringAlong.js);
 // every change is saved at once.
-export function BringAlongSection({ Section }) {
+export function BringAlongSection() {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   useEffect(() => {
@@ -16,30 +17,24 @@ export function BringAlongSection({ Section }) {
   }, []);
   const save = async (items) => setData(await api('/api/bring-along', { items: items.map(({ path, mode }) => ({ path, mode })) }));
   return (
-    <Section title="Bring along into branch copies" scope="Saved for this project">
-      <p className="muted setting-note">
-        Claude works on each branch in a copy of the project, and a branch chat’s commands run in one too. A copy only
-        has what is saved with the project, so files kept out on purpose, such as secrets and settings (.env) or big
-        data and model folders, are missing there. Pick the ones to bring along into every new copy. Something already
-        there is never replaced.
-      </p>
-      <p className="muted setting-note">
-        <strong>Copy</strong> gives each copy its own (usual for single files). <strong>Share</strong> links to the
-        real one in your project folder, so big data takes no extra space (usual for folders), but <strong>anything
-        written into a shared item changes the real one in your project folder</strong>. When a copy is cleared away,
-        a shared item only loses its link: your own files are never deleted.
-      </p>
+    <SettingsSection title="Bring along into branch copies" scope="Saved for this project"
+                     note="Claude works on each branch in a copy of the project, which lacks files kept out of git on purpose (.env, data folders); pick the ones to bring along."
+                     noteTitle={'A copy only has what is saved with the project, so files kept out on purpose, such as secrets and settings (.env) or big '
+                       + 'data and model folders, are missing there. The ones you pick are brought into every new copy; something already there is '
+                       + 'never replaced. Copy gives each copy its own (usual for single files). Share links to the real one in your project folder, '
+                       + 'so big data takes no extra space (usual for folders), but anything written into a shared item changes the real one in your '
+                       + 'project folder. When a copy is cleared away, a shared item only loses its link: your own files are never deleted.'}>
       {!data && !error && <p className="muted">Loading…</p>}
       {data && <BringAlongEditor items={data.items} options={data.options} save={save} />}
       {error && <p className="error">{error}</p>}
-    </Section>
+    </SettingsSection>
   );
 }
 
 // Settings → "Bring along into copies of the projects this one uses": the same, for the copy of each linked project a
 // task works with (see server/deps.js). A project's own list, set in its own Settings, is shown (and used) when it has
 // one; otherwise the list is picked here. Shown only when this project uses other projects.
-export function LinkedBringAlongSection({ Section }) {
+export function LinkedBringAlongSection() {
   const [projects, setProjects] = useState(null);
   const [error, setError] = useState(null);
   useEffect(() => {
@@ -53,17 +48,14 @@ export function LinkedBringAlongSection({ Section }) {
     setProjects((all) => all.map((q) => (q.path === p.path ? next : q)));
   };
   return (
-    <Section title="Bring along into copies of the projects this one uses" scope="Saved for this project">
-      <p className="muted setting-note">
-        When a task works with another project, Claude gets its own copy of that project too, and it has the same gap:
-        files kept out on purpose (.env, data folders, installed packages) are missing. Pick what to bring into those
-        copies. Something already there is never replaced, and a shared item only loses its link when the copy is
-        cleared away.
-      </p>
+    <SettingsSection title="Bring along into copies of the projects this one uses" scope="Saved for this project"
+                     note="Claude gets a copy of each project a task works with too; pick the files kept out of git to bring into those copies."
+                     noteTitle={'Those copies have the same gap: files kept out on purpose (.env, data folders, installed packages) are missing. '
+                       + 'Something already there is never replaced, and a shared item only loses its link when the copy is cleared away.'}>
       {error && <p className="error">{error}</p>}
       {projects?.map((p) => (
         <div key={p.path} className="bring-along-linked">
-          <h4>{p.name}</h4>
+          <h4 className="setting-subhead">{p.name}</h4>
           <p className="muted setting-note">{linkedSource(p)}</p>
           {!p.missing && (
             <BringAlongEditor items={p.items} options={p.options} save={save(p)} where={`the ${p.name} folder`}
@@ -71,7 +63,7 @@ export function LinkedBringAlongSection({ Section }) {
           )}
         </div>
       ))}
-    </Section>
+    </SettingsSection>
   );
 }
 
@@ -113,11 +105,8 @@ function BringAlongEditor({ items, options, save: send, where = 'your project fo
           const note = itemNote(item, where);
           return (
             <li key={item.path} className="bring-along-item">
-              <div className="setting-row">
-                <span className="setting-text">
-                  <strong className="bring-along-path">{item.path}{item.kind === 'folder' ? '/' : ''}</strong>
-                  <span className={note.warn ? 'bring-along-warn' : 'muted'}>{note.text}</span>
-                </span>
+              <SettingRow name={<span className="bring-along-path">{item.path}{item.kind === 'folder' ? '/' : ''}</span>}
+                          hint={note.text} hintClass={note.warn ? 'bring-along-warn' : 'muted'}>
                 {readOnly ? (
                   <span className="muted">{item.mode === 'share' ? 'Shared' : 'Copied'}</span>
                 ) : (<>
@@ -126,17 +115,18 @@ function BringAlongEditor({ items, options, save: send, where = 'your project fo
                     <option value="copy">Copy</option>
                     <option value="share">Share the real one</option>
                   </select>
-                  <button disabled={saving} onClick={() => save(removeItem(items, item.path))} aria-label={`Stop bringing ${item.path} along`}>
+                  <button className="link" disabled={saving} onClick={() => save(removeItem(items, item.path))} aria-label={`Stop bringing ${item.path} along`}>
                     Remove
                   </button>
                 </>)}
-              </div>
+              </SettingRow>
             </li>
           );
         })}
       </ul>
       {!readOnly && (
-        <div className="setting-row bring-along-add">
+        <SettingRow className="bring-along-add" name="Add a file or folder"
+                    hint={choices.length ? 'Pick one of the ignored files and folders found, or type its place.' : 'Type its place: no other ignored files or folders were found.'}>
           <select className="plain-select" value="" disabled={saving || !choices.length} aria-label="Add a file or folder"
                   onChange={(e) => {
                     const o = choices.find((c) => c.path === e.target.value);
@@ -145,12 +135,12 @@ function BringAlongEditor({ items, options, save: send, where = 'your project fo
             <option value="">{choices.length ? 'Add a file or folder…' : 'No other ignored files or folders found'}</option>
             {choices.map((o) => <option key={o.path} value={o.path}>{o.path}{o.kind === 'folder' ? '/' : ''}</option>)}
           </select>
-          <input className="plain" placeholder="or type its place, e.g. config/dev.yaml" value={typed} disabled={saving}
+          <input className="plain" placeholder="e.g. config/dev.yaml" value={typed} disabled={saving}
                  aria-label={`Place of a file or folder in ${where}`}
                  onChange={(e) => setTyped(e.target.value)}
                  onKeyDown={(e) => { if (e.key === 'Enter') addTyped(); }} />
           <button disabled={saving || !typed.trim()} onClick={addTyped}>Add</button>
-        </div>
+        </SettingRow>
       )}
       {error && <p className="error">{error}</p>}
     </>

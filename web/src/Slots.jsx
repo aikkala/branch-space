@@ -4,6 +4,7 @@ import { api } from './api.js';
 import { Resources } from './Resources.jsx';
 import { popoverPlace, samePlace } from './slotPopover.js';
 import { SLOTS_LINE, canMove, jobName, newSlotNumber, newSlotOffer, newSlotWords, pausedSlotWords, slotChoices, slotLines, slotName, slotOf, slotOffers, slotLegend, slotPickWords, slotState, startNowTitle, startNowWords, suggestionWords } from './runQueue.js';
+import { SettingsSection, SettingRow } from './SettingsLayout.jsx';
 
 // The slots of the project's queue on the page (see server/runQueue.js): lines of jobs that run side by side, a project
 // setting (1 by default). Within a slot jobs run one at a time, in order, so a job put in the same slot as another waits
@@ -581,7 +582,7 @@ export function SlotStrip({ jobs = [], slots = 1, tabs = [], toast, sheet = fals
 /**
  * Settings → Project → "Job slots": how many lines of the queue run side by side (1 to 8), saved for the project at once.
  */
-export function SlotsSection({ Section }) {
+export function SlotsSection() {
   const [slots, setSlots] = useState(null);
   const [error, setError] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -602,27 +603,24 @@ export function SlotsSection({ Section }) {
     }
   };
   return (
-    <Section title="Job slots" scope="Saved for this project">
-      <p className="muted setting-note">
-        Jobs (heavy or long runs) wait in the project's queue. With more than one slot, that many run side by side; within
-        a slot they still run one at a time, in order, so a job you put in the same slot as another waits for its
-        results. When Claude asks to run a job, its card shows the slots: click one to add the job there. Slots limit how many jobs run
-        at once, not how much memory they use, so look at the computer's free memory before running heavy jobs together.
-        The card also offers “+ New slot”: a slot just for that job (and any you add behind it), which goes away once it is
-        empty. If you find yourself adding one often, raise the number here.
-      </p>
+    <SettingsSection title="Job slots" scope="Saved for this project"
+                     note="Jobs (heavy or long runs) wait in the project's queue; each slot runs its jobs one at a time, and slots run side by side."
+                     noteTitle={'Within a slot, jobs run one at a time, in order, so a job you put in the same slot as another waits for its '
+                       + 'results. When Claude asks to run a job, its card shows the slots: click one to add the job there. Slots limit how many jobs run '
+                       + "at once, not how much memory they use, so look at the computer's free memory before running heavy jobs together. "
+                       + 'The card also offers “+ New slot”: a slot just for that job (and any you add behind it), which goes away once it is '
+                       + 'empty. If you find yourself adding one often, raise the number here.'}>
       {slots != null && (
-        <label className="setting-row">
-          <span>Slots</span>
-          <select value={slots} disabled={saving} onChange={(e) => save(Number(e.target.value))} aria-label="Number of slots">
+        <SettingRow label name="Slots" hint="How many jobs may run at once in this project.">
+          <select className="plain-select" value={slots} disabled={saving} onChange={(e) => save(Number(e.target.value))} aria-label="Number of slots">
             {Array.from({ length: 8 }, (_, i) => i + 1).map((n) => (
-              <option key={n} value={n}>{n === 1 ? '1 (one job at a time)' : `${n} (up to ${n} jobs at once)`}</option>
+              <option key={n} value={n}>{n === 1 ? '1 (one at a time)' : `${n} at once`}</option>
             ))}
           </select>
-        </label>
+        </SettingRow>
       )}
       {!slots && !error && <p className="muted">Loading…</p>}
       {error && <p className="error">{error}</p>}
-    </Section>
+    </SettingsSection>
   );
 }

@@ -22,13 +22,36 @@ const rule = (selector) => {
   return css.slice(at, css.indexOf('}', at));
 };
 
-test('Settings: a setting\'s single button is as wide as the pickers, so the buttons line up from card to card', () => {
-  const picker = rule('.settings .setting-row .plain-select').match(/width: (\d+px)/)[1];
-  assert.match(rule('.settings .setting-row > p + button'), new RegExp(`width: ${picker}`));
-  // The rows it applies to: words, then one button.
+test('Settings: the words take the free width and the control sits at the right edge at its own width; only pickers and number boxes share one width', () => {
+  // The words take what is left; the control is as wide as its content, pinned right.
+  assert.match(rule('.setting-text'), /flex: 1 1 0/);
+  assert.match(rule('.settings .setting-control'), /align-items: flex-end;[^}]*flex: none;/);
+  assert.doesNotMatch(rule('.settings .setting-control'), /width: var\(/);
+  assert.doesNotMatch(css, /--setting-control-width/);
+  // Buttons keep their own width, at the branch panel's compact size (.panel .card-row > button), not stretched.
+  const button = rule('.settings .setting-control > button');
+  assert.match(button, /width: auto;/);
+  // Every button the same height, padding and font size, with one shared minimum width; longer labels grow past it.
+  assert.match(button, /padding: 8px 14px; font-size: 13\.5px; line-height: 1\.3;/);
+  assert.match(button, /min-width: var\(--setting-button-min-width\)/);
+  assert.match(rule('.settings'), /--setting-button-min-width: 110px/);
+  // "Models Claude may use": the group stays right, its ticks are left-aligned into one column.
+  assert.match(rule('.settings .setting-control.plan-models-ticks'), /align-items: flex-start/);
+  assert.doesNotMatch(css, /\.settings \.setting-control > :is\(button/);
+  // Pickers and number boxes share one width (wider for the Claude models pair, so "Claude Code's default" fits).
+  assert.match(rule('.settings'), /--setting-field-width: 160px/);
+  assert.match(rule('.settings .setting-control > select, .settings .setting-control .account-picker .plain-select'), /width: var\(--setting-field-width\)/);
+  assert.match(rule('.settings .setting-number'), /width: var\(--setting-field-width\)/);
+  assert.match(rule('.settings .model-row'), /--setting-field-width: 190px/);
+  // The old one-off widths are gone: only a button after a <p> got the pickers' width.
+  assert.doesNotMatch(css, /\.setting-row > p \+ button/);
+  assert.doesNotMatch(css, /\.settings \.setting-row \.plain-select \{/);
+  // The rows that used to differ: a button after a summary, after a plain sentence, and the update status.
   const settings = read('Settings.jsx');
-  assert.match(settings, /<p className="muted">What the app did lately[^<]*<\/p>\s*<button onClick=\{\(\) => setShowingLog\(true\)\}>/);
-  assert.match(settings, /<p className=\{`update-status[^\n]*\{status\}<\/p>\s*\{button\}/);
+  assert.match(settings, /<SettingRow name="What the app did lately"[^>]*>\s*<button onClick=\{\(\) => setShowingLog\(true\)\}>/);
+  assert.match(settings, /hint=\{status\}[^>]*>\s*\{button\}\s*<\/SettingRow>/);
+  assert.match(settings, /<SettingRow className=\{`setting-summary[\s\S]*?<button onClick=\{onChange\}/, 'How the code runs: Change… in the slot');
+  assert.match(settings, /<SettingRow name=\{project\.links\?\.length \? 'In use' : 'None picked'\}[\s\S]*?<button onClick=\{\(\) => setEditing\('links'\)\}>Change…<\/button>/, 'Projects this one uses: Change… in the slot');
 });
 
 test('the account picker lists only accounts; adding or removing them is the link beside it', () => {
