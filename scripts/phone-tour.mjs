@@ -676,6 +676,8 @@ export const WRAP_OK = [
   // The progress line of Claude's plan in a branch panel ("3 of 5 steps done · now: <the step it is on>"): it opens the
   // list of steps, but holds a sentence naming the current step, which may take two lines on a narrow phone.
   '.plan-progress summary',
+  // The task window's build menu: "Build now with <the Settings model · reasoning>" names a model, so it may be long.
+  '.task-details .choice-menu .menu-action',
 ];
 
 /**
