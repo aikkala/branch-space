@@ -584,6 +584,7 @@ export const SCREENS = [
   { name: 'remove-branch', page: 'project', situation: 'The person wants to remove a branch and needs to know what goes with it, and whether it can be undone.', steps: [branch('feature/formal'), tap('Remove branch')], shows: ['Remove this branch?'] },
   // While Claude still builds the branch, removing it says first that Claude stops and its work in progress is lost.
   { name: 'remove-branch-working', page: 'project', situation: 'Claude is still building this branch and the person wants to remove it; they must understand that Claude stops and its work in progress is lost.', steps: [branch(WORKING_BRANCH), tap('Remove branch')], shows: ['Remove this branch?', 'Claude is still building', 'Stop Claude and remove branch'] },
+  { name: 'console-python-run', page: 'project', situation: 'The person checks which Python environment a finished job ran in and which other projects it used.', steps: [tap('Console'), tap('python plot_greetings'), js(`document.querySelector('.console-tab .ran-with-block')?.scrollIntoView({ block: 'center' })`)], wait: 500, shows: ['Ran with', 'conda environment “greetings”', 'css:.used-tag', 'greeting-data', 'name-lists'] },
   { name: 'console-branch-removed', page: 'project', situation: 'The person looks at a job that ran on a branch that has since been removed.', steps: [tap('Console'), tap('python plot_greetings')], shows: ['plot_greetings'] },
   // Its jobs in the Console, each with a tick box of its own (none ticked to start with): one ticked.
   { name: 'remove-branch-with-jobs', page: 'project', situation: 'The person removes a branch that has jobs in the Console, and picks which of them go too.', steps: [branch('feature/formal'), tap('Remove branch'), tap('Job 1 · node greet.js')], shows: ['Remove this branch?'] },
@@ -1218,7 +1219,14 @@ function seedProject(dataDir) {
   // A command on feature/formal's chat card and one in a Console tab, so removing that branch has something to ask about;
   // and a tab kept from a branch that was removed since, which says so.
   const commands = [
-    { id: 'tour-cmd-3', branch: 'feature/old-greeting', sha: 'a1b2c3d4e5f6', command: 'python plot_greetings.py', type: 'terminal', source: 'person', tab: 'tour-tab-2', status: 'done', exitCode: 0, startedAt: at(300), endedAt: at(299) },
+    { id: 'tour-cmd-3', branch: 'feature/old-greeting', sha: 'a1b2c3d4e5f6', command: 'python plot_greetings.py', type: 'terminal', source: 'person', tab: 'tour-tab-2', status: 'done', exitCode: 0, startedAt: at(300), endedAt: at(299),
+      // (The one Python run: it ran in a conda environment and used two other projects, so its "Ran with" block shows the
+      // environment label and the coloured project chips, which the JavaScript demo project can't make by itself.)
+      ranWith: { env: 'conda environment “greetings”', vars: [] },
+      deps: [
+        { path: '/tour/other-projects/greeting-data', name: 'greeting-data', use: null, chosen: null, sha: '3f9c2ab71d04', on: 'main', unsaved: 0 },
+        { path: '/tour/other-projects/name-lists', name: 'name-lists', use: 'feature/more-names', chosen: 'feature/more-names', sha: '8e1d5c0a92b7', copy: null },
+      ] },
     { id: 'tour-cmd-1', chat: { id: 'tour-chat-feature-formal', branch: 'feature/formal' }, branch: 'feature/formal', command: 'npm test', type: 'terminal', source: 'chat', status: 'done', exitCode: 0, startedAt: at(34), endedAt: at(33) },
     { id: 'tour-cmd-2', branch: 'feature/formal', command: 'node greet.js --formal', type: 'terminal', source: 'person', tab: 'tour-tab-1', status: 'done', exitCode: 0, startedAt: at(32), endedAt: at(31) },
   ];
