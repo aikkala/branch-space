@@ -1,0 +1,27 @@
+done:
+  - The start screen has one customisation card (heading, state line, one left-aligned button row) instead of two, in five stages - not customising, customising, running your own version, trying a branch, suggestion accepted.
+  - The card shows when either the customisation or the running-your-version state applies, including with the customised copy gone, and keeps the pink border while your version or a branch runs.
+  - The launcher fetches both pieces of data; MyVersionNotice is gone and the dialogs and hover texts behave as before.
+  - The stage choice is a plain tested function.
+  - The phone tour shows every stage on the start screen at phone and desktop sizes.
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: One card chooses its heading, text and buttons from the customisation and myVersion data through a tested pure function.
+    done: [1, 2, 4]
+    files: [web/src/customiseCard.js, server/customiseCard.test.js]
+    evidence:
+      - { kind: test, what: Stage table (start, customising, running, running with copy gone, trying, accepted), test: server/customiseCard.test.js }
+  - claim: CustomiseCard renders the merged card, the launcher fetches myVersion next to the customisation, and the old MyVersionNotice and its CSS are removed.
+    done: [1, 2, 3]
+    files: [web/src/Customise.jsx, web/src/Launcher.jsx, web/src/MyVersion.jsx, web/src/styles.css, docs/customising.md, .branch-space/]
+    evidence:
+      - { kind: command, what: Lint and build pass, command: "npm run lint && npx vite build" }
+      - { kind: picture, what: Running your own version at phone size (pink border, three buttons, discard disabled), file: customise-running-390x844.png }
+      - { kind: picture, what: Trying a long branch name at phone size, file: customise-trying-390x844.png }
+      - { kind: picture, what: Accepted, copy gone, desktop - primary switch button next to start a new one, file: customise-accepted-new-390x844.png }
+  - claim: The phone tour has start-screen screens for every stage, using sample answers because a sealed-off test copy can neither make nor run a customised copy.
+    done: [5]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: command, what: Tour of the customise screens passes its layout checks, command: "npm run phone-tour -- --out /tmp/customise-tour --only customise --no-compare", expect: "Phone tour passed" }
+      - { kind: test, what: Tour screens have situations and texts that exist in the app, test: [server/tourWording.test.js, server/tourSense.test.js, server/tourChecks.test.js] }

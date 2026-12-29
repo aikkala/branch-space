@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { api } from './api.js';
 import { Modal } from './Dialogs.jsx';
 import { waitSentence } from './updateWait.js';
@@ -21,7 +21,7 @@ const whyBlocked = (reason, title) => reason || title;
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
-const BACK_TITLE = "If the app is too broken for this button to work, the dialog shows a terminal command to go back.";
+export const BACK_TITLE = "If the app is too broken for this button to work, the dialog shows a terminal command to go back.";
 
 /** What to type in a terminal to go back when the app's own buttons don't work. */
 function TerminalWayBack({ myVersion }) {
@@ -373,49 +373,5 @@ export function MyVersionButtons({ myVersion, update, busyAll, toast, showUpdate
       )}
       {dialog === 'clash' && <ClashDialog myVersion={myVersion} onClose={() => setDialog(null)} />}
     </>
-  );
-}
-
-/** On the start screen: say that the app runs a customised version, with the way back. */
-export function MyVersionNotice() {
-  const [myVersion, setMyVersion] = useState(null);
-  const [asking, setAsking] = useState(false);
-  const [message, setMessage] = useState(null);
-  useEffect(() => {
-    api('/api/update/my-version')
-      .then((res) => setMyVersion(res.myVersion))
-      .catch(() => setMyVersion(null));
-  }, []);
-  if (!myVersion?.running) return null;
-  return (
-    <section className="card my-version-notice">
-      <h2>{myVersion.trying ? `Branch Space is trying the branch ${myVersion.trying.branch ?? ''}` : 'You are running your own version of Branch Space'}</h2>
-      <p className="muted">
-        {myVersion.trying
-          ? 'It runs the code on that branch of your customised copy. Open your customised copy to go back to your version.'
-          : myVersion.accepted
-          ? 'Your changes are now part of the official Branch Space, so you can switch back to it without losing them.'
-          : 'Branch Space is running the version from your customised copy, not the official one.'}
-      </p>
-      {message && <p className="muted">{message}</p>}
-      <div className="card-buttons">
-        <button className={myVersion.accepted ? 'primary' : ''} onClick={() => setAsking(true)} disabled={!!myVersion.blocked?.back}
-                title={myVersion.blocked?.back || BACK_TITLE}>
-          {myVersion.accepted ? 'Switch to the official version' : 'Go back to the official version'}
-        </button>
-      </div>
-      {asking && (
-        <BackToOfficialDialog
-          myVersion={myVersion}
-          onCancel={() => setAsking(false)}
-          onDone={(res) => {
-            setAsking(false);
-            setMessage(res.update?.restarting
-              ? 'Going back to the official version: the app restarts in a moment.'
-              : 'The app will go back to the official version as soon as Claude has finished.');
-          }}
-        />
-      )}
-    </section>
   );
 }

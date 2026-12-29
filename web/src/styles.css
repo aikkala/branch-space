@@ -2994,8 +2994,9 @@ button.my-version { border-color: var(--c-my-version); color: var(--c-my-version
 button.my-version-back { border-color: var(--c-my-version); color: var(--c-my-version); background: var(--c-my-version-bg); }
 button.my-version-accepted { border-color: var(--c-my-version-accepted); color: var(--c-my-version-accepted); }
 button.my-version-clash { border-color: var(--c-my-version-clash); color: var(--c-my-version-clash); }
-.my-version-notice { border-color: var(--c-my-version); overflow-wrap: anywhere; }
-.my-version-notice code, .modal code { font-size: 12px; }
+/* The start screen's customisation card while the app runs your own version or a branch of it: the warning colour stays. */
+.customise-card.my-version-running { border-color: var(--c-my-version); overflow-wrap: anywhere; }
+.customise-card code, .modal code { font-size: 12px; }
 
 /* "Suggest this to Branch Space" (see Suggest.jsx) */
 button.suggest { border-color: var(--c-suggest); color: var(--c-suggest); }
