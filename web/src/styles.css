@@ -397,6 +397,7 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
   box-shadow: 0 18px 50px var(--c-menu-shadow);
 }
 .tb-more-menu:not(.open) { visibility: hidden; pointer-events: none; }
+.tb-more-menu > .tb-item-last:not(:empty) { border-top: 1px solid var(--border); padding-top: 6px; margin-top: 2px; } /* Settings: last, under a divider */
 .tb-more-menu .backdrop { visibility: visible; pointer-events: auto; }
 .tb-more-menu:not(:has(> .tb-item:not(:empty))) { padding: 0; border: 0; }
 /* The branch picture's bar is three columns of equal side widths, so the middle pair stays in the true middle of the

@@ -3,16 +3,17 @@
 // App.jsx measures the buttons and the room each side of the bar has; this works out the rest, without the page.
 
 /**
- * The order buttons fold in when the bar runs out of room: the first folds first. ("Go to…" is not here: it is
- * always in "More", see ALWAYS_FOLDED.)
+ * The order buttons fold in when the bar runs out of room: the first folds first. ("Go to…" and Settings are not
+ * here: they are always in "More", see ALWAYS_FOLDED.)
  */
 export const FOLD_ORDER = ['suggest', 'latest', 'github', 'clear', 'myversion', 'usage', 'trying'];
 
 /**
  * Buttons that are always in "More", at every width, and never stand in the bar: "Go to…", which is seldom clicked
- * (Ctrl+K, ⌘K or "/" open it). Since they are always folded, the "More" button always shows.
+ * (Ctrl+K, ⌘K or "/" open it), and Settings (last in the menu, under a divider). Since they are always folded, the
+ * "More" button always shows.
  */
-export const ALWAYS_FOLDED = ['goto'];
+export const ALWAYS_FOLDED = ['goto', 'settings'];
 
 /** The key of the "More ▾" button in the layout; it counts only while something is folded into it. */
 export const MORE = 'more';

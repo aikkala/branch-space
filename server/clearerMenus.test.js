@@ -17,13 +17,12 @@ test('the job queue says "queued" like the Console does, and "Job" so it is not 
   assert.match(read('TasksPanel.jsx'), /`\$\{waiting\.length\} to build`/);
 });
 
-test('the GitHub count says it is about GitHub, in the bar and in More; Settings comes before the upkeep buttons', () => {
+test('the GitHub count says it is about GitHub, in the bar and in More; Settings is last in More', () => {
   const app = read('App.jsx');
   assert.match(app, /`GitHub: \$\{plural\(githubOverview\.data\.prs\.length, 'PR', 'PRs'\)\} · /);
   assert.match(app, /: 'GitHub: PRs & issues'/);
   const order = app.match(/const TOPBAR_MENU_ORDER = \[([^\]]+)\]/)[1].match(/'(\w+)'/g).map((k) => k.slice(1, -1));
-  assert.ok(order.indexOf('settings') < order.indexOf('github'), `Settings is above the GitHub check: ${order}`);
-  assert.ok(order.indexOf('settings') < order.indexOf('clear') && order.indexOf('settings') === order.indexOf('codespace') + 1);
+  assert.equal(order.at(-1), 'settings', `Settings is the last item in More: ${order}`);
   // Code Space says what it is.
   assert.match(app, /className="tb-hint">Explore the code: parts, files and how they connect</);
 });

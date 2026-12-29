@@ -8,12 +8,12 @@ import { phoneFolded } from './touch.js';
 // it is closed, so folded buttons can be measured too) and topbarFit.js works out which ones fold, whether the title
 // shows only the logo, and whether the middle pair has to give up its place in the middle: first it moves off-centre
 // a little to give a crowded side room, and only when that is not enough does it drop to a row of its own.
-// The buttons in ALWAYS_FOLDED ("Go to…") are always in the menu and never in the bar, so "More" always shows.
+// The buttons in ALWAYS_FOLDED ("Go to…" and Settings) are always in the menu and never in the bar, so "More" always shows.
 
 /** Where each button sits in the bar: the side it is on and its group there, from left to right. */
 const LAYOUT = [
   { cell: '.topbar-start', groups: [['title'], ['clear', 'trying']], separator: false },
-  { cell: '.topbar-actions', groups: [['github', 'latest', 'send'], ['myversion', 'suggest', 'update'], ['usage', 'settings', MORE]], separator: true },
+  { cell: '.topbar-actions', groups: [['github', 'latest', 'send'], ['myversion', 'suggest', 'update'], ['usage', MORE]], separator: true },
 ];
 
 /** The thin line between two groups on the right: its 1px border and 10px padding (see .tb-group in styles.css). */
@@ -121,7 +121,7 @@ export function useTopBarFit(foldable, { phone = false } = {}) {
 }
 
 /**
- * The "More ▾" button at the right end of the top bar and its menu, holding "Go to…" and the buttons that don't fit
+ * The "More ▾" button at the right end of the top bar and its menu, holding "Go to…", Settings and the buttons that don't fit
  * (`children`). Shown only when something is folded (`count`), which with ALWAYS_FOLDED is always. The menu stays drawn while closed, only hidden, so the folded
  * buttons can be measured and the windows they open stay open after the menu closes.
  */
@@ -155,7 +155,7 @@ export function MoreMenu({ count, children }) {
         aria-haspopup="true"
         aria-expanded={open}
         tabIndex={count ? undefined : -1}
-        title={'"Go to…" and the buttons that don\'t fit in the bar right now'}
+        title={'"Go to…", Settings and the buttons that don\'t fit in the bar right now'}
       >
         More <span className="caret" aria-hidden="true">▾</span>
       </button>
