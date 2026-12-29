@@ -72,7 +72,7 @@ web/ (React, SVG)  ⇄  /api + /ws  ⇄  server/ (Express)  ⇄  local git repo
 
 `npm run self-host` runs Branch Space on its own repository, from a pinned copy of `main`, so merges don't change the
 code under the running server. **Update app** then restarts it on the latest `main`, and **Try this branch** in a
-branch's side panel runs that branch instead. `BRANCH=<name> npm run self-host` starts from another branch, and
+branch's side panel runs that branch instead (the **Trying <branch> ▾** chip next to the logo then has **Back to main**). `BRANCH=<name> npm run self-host` starts from another branch, and
 `-- --background` and `-- --stop` work as they do for `branch-space`.
 
 Trying a PR runs its code on your computer with access to your files and sign-ins, so review it first.

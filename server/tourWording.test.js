@@ -53,6 +53,8 @@ const JOINED = {
   'output of npm test': ['output of'],
   'task 2: add a goodbye message': ['task'],
   'autopilot is building greet people by the time of day. stop it too?': ['autopilot is building', 'too?'],
+  // (The "Trying … ▾" chip's menu, with the tried branch of the tour's sample state, TRYING_SAMPLE.)
+  'suggest feature/greet-people-in-more-languages to branch space': ['label: `suggest ${name} to branch space`', 'feature/greet-people-in-more-languages'],
   // (A sample run's own variable, NAME=value, joined by the page from the name and value the tour sets.)
   'node_env=test': ["name: 'node_env', value: 'test'"],
   'seed=3': ["name: 'seed', value: '3'"],

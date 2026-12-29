@@ -3,7 +3,7 @@
 //
 //   node scripts/screenshot.mjs <url> <out.png> [--width 1400] [--height 1000] [--wait 1000]
 //                               [--click "<button text>"] [--eval "<js>"] [--timeout 60000] [--touch] [--theme <id>]
-//                               [--scale 2]
+//                               [--scale 2] [--init "<js>"]
 //
 // --touch makes the page see a phone's touch screen (no mouse), so the app's touch-only phone styles apply too.
 // --click and --eval may be given more than once; they run in the order given, each followed by --wait ms.
@@ -11,6 +11,8 @@
 // --eval runs JavaScript in the page (awaited if it returns a promise), e.g. to scroll to an element.
 // --theme shows the page in that theme (web/src/themes.js): it is put in the fresh profile's localStorage before the
 // page's own scripts run, as if chosen in Settings.
+// --init runs JavaScript in the page before any of its own scripts (may be given more than once), e.g. to put sample
+// state into the page's answers from the server (the phone tour's "Trying …" chip, see TRYING_SAMPLE there).
 // --scale is the device scale factor (default 1): --scale 2 takes a picture twice as wide and high, as on a HiDPI screen,
 // with the page laid out at --width x --height.
 //
@@ -30,11 +32,11 @@ import WebSocket from 'ws';
 export const BROWSERS = ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser'];
 
 const USAGE = 'Usage: node scripts/screenshot.mjs <url> <out.png> [--width 1400] [--height 1000] [--wait 1000] ' +
-  '[--click "<button text>"] [--eval "<js>"] [--timeout 60000] [--touch] [--theme <id>] [--scale 2]';
+  '[--click "<button text>"] [--eval "<js>"] [--timeout 60000] [--touch] [--theme <id>] [--scale 2] [--init "<js>"]';
 
-/** The command line as { url, out, width, height, wait, timeout, touch, theme, scale, steps: [{ click } | { eval }] }; throws on mistakes. */
+/** The command line as { url, out, width, height, wait, timeout, touch, theme, scale, init: [js], steps: [{ click } | { eval }] }; throws on mistakes. */
 export function parseArgs(argv) {
-  const opts = { width: 1400, height: 1000, wait: 1000, timeout: 60000, touch: false, scale: 1, steps: [] };
+  const opts = { width: 1400, height: 1000, wait: 1000, timeout: 60000, touch: false, scale: 1, init: [], steps: [] };
   const plain = [];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -54,6 +56,7 @@ export function parseArgs(argv) {
     } else if (name === 'click') opts.steps.push({ click: value });
     else if (name === 'eval') opts.steps.push({ eval: value });
     else if (name === 'theme') opts.theme = value;
+    else if (name === 'init') opts.init.push(value);
     else throw new Error(`Unknown option --${name}. ${USAGE}`);
   }
   if (plain.length !== 2) throw new Error(USAGE);
@@ -231,6 +234,8 @@ export async function screenshot(opts, { log = (s) => process.stderr.write(`${s}
       if (opts.touch) await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }, s);
       // The theme to show, set where the page looks for it (themes.js) before any of its own scripts run.
       if (opts.theme) await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: themeScript(opts.theme) }, s);
+      // Scripts asked for with --init (or `init` from the tour), also before the page's own.
+      for (const source of [opts.init ?? []].flat()) await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source }, s);
       const loaded = cdp.once('Page.loadEventFired', s);
       const nav = await cdp.send('Page.navigate', { url: opts.url }, s);
       if (nav.errorText) throw new Error(`Could not open ${opts.url}: ${nav.errorText}`);

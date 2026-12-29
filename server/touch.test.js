@@ -45,8 +45,8 @@ test('fingers on the same spot never divide by zero', () => {
   assert.ok(Number.isFinite(v.x) && Number.isFinite(v.y));
 });
 
-test('on a phone every button that may fold goes into More', () => {
-  const foldable = { suggest: true, latest: true, github: true, clear: true, myversion: true, usage: true, trying: true };
+test('on a phone every button that may fold goes into More (Settings is left to ALWAYS_FOLDED)', () => {
+  const foldable = { suggest: true, latest: true, github: true, clear: true, myversion: true, usage: true, discard: true, settings: true };
   assert.deepEqual(phoneFolded(foldable, FOLD_ORDER), FOLD_ORDER);
 });
 
@@ -57,7 +57,7 @@ test('on a phone Code Space is in More (its edge button is out of a finger\'s re
 });
 
 test('on a phone a button that needs attention stays in the bar', () => {
-  const foldable = { suggest: true, latest: true, github: false, clear: true, myversion: true, usage: false, trying: true };
+  const foldable = { suggest: true, latest: true, github: false, clear: true, myversion: true, usage: false, discard: true, settings: true };
   const folded = phoneFolded(foldable, FOLD_ORDER);
   assert.ok(!folded.includes('github'));
   assert.ok(!folded.includes('usage'));
