@@ -1,8 +1,8 @@
 // "Go to…" (GoTo.jsx): what a typed text matches among the releases, branches and loaded commits, and where to move
 // the picture so a commit is in the middle of what is in sight. Pure, so the server tests check them.
 
-/** How many of each kind the list shows at most. */
-export const GO_TO_LIMITS = { release: 6, branch: 6, commit: 5, subject: 8 };
+/** How many of each kind the list shows at most (`older`: commits older than the loaded ones, found by message on the server). */
+export const GO_TO_LIMITS = { release: 6, branch: 6, commit: 5, subject: 8, older: 6 };
 
 /** Whether `text` could be (the start of) a commit hash: 4 to 40 hex digits. */
 export const looksLikeHash = (text) => /^[0-9a-f]{4,40}$/i.test(String(text ?? '').trim());

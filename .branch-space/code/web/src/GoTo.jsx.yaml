@@ -3,8 +3,8 @@ description: >
 symbols:
   GoToPanel:
     description: >
-      The box under the top bar with the text field and what matches it (see goToMatches). A hash no loaded commit has is looked up on the server after a short pause; when nothing matches it says so ("No such commit" for an unknown hash). Esc or a click outside closes it.
-    fingerprint: 7bfea38e
+      The box under the top bar with the text field and what matches it (see goToMatches). A hash no loaded commit has is looked up on the server after a short pause, and words from a message (3 or more characters) are also searched over all of history there, listing older commits not loaded; when nothing matches it says so ("No such commit" for an unknown hash). Esc or a click outside closes it.
+    fingerprint: 7bc4d734
   GoToButton:
     description: The top bar's "Go to…" button with its key shown (in "More" on a phone, without the key).
     fingerprint: 960ed2ee

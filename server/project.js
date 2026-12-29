@@ -1148,6 +1148,10 @@ export async function openProject(repoArg, opts = {}) {
   router.get('/commits/resolve', wrap(async (req, res) => {
     res.json(await repo.resolveCommit(req.query.hash));
   }));
+  // Commits whose message contains the text, from the whole history (not only the commits drawn).
+  router.get('/commits/search', wrap(async (req, res) => {
+    res.json({ commits: await repo.searchCommits(req.query.q, req.query.limit) });
+  }));
   router.post('/commits/show', wrap(async (req, res) => {
     const found = await repo.resolveCommit(req.body?.sha);
     if (found.error) return res.status(404).json({ error: found.error === 'ambiguous' ? 'More than one commit starts with that' : 'No such commit' });

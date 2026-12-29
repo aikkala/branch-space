@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { goToMatches } from './goTo.js';
+import { GO_TO_LIMITS, goToMatches } from './goTo.js';
 
 /** Whether a key press happened while typing somewhere (then "/" is just a character, not "Go to…"). */
 const typing = (target) => !!target?.closest?.('input, textarea, select, [contenteditable=""], [contenteditable="true"]');
@@ -52,10 +52,11 @@ function rowTitle(r) {
  * A hash that no loaded commit starts with is looked up on the server (`resolveHash(hash)`, resolving to the commit or
  * { error: 'none' | 'ambiguous' }); `onPick(result)` gets the chosen result (with `notLoaded` for such a commit).
  */
-export function GoToPanel({ state, onPick, onClose, resolveHash, phone }) {
+export function GoToPanel({ state, onPick, onClose, resolveHash, searchMessages, phone }) {
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const [lookup, setLookup] = useState(null); // { hash, status: 'looking' | 'found' | 'none' | 'ambiguous', commit }
+  const [found, setFound] = useState({ q: '', commits: [] }); // commits whose message has `q`, from the server
   const inputRef = useRef(null);
   const boxRef = useRef(null);
   const listRef = useRef(null);
@@ -88,12 +89,38 @@ export function GoToPanel({ state, onPick, onClose, resolveHash, phone }) {
     };
   }, [hashLookup, hash, resolveHash]);
 
+  // Words in a commit message: the server searches all of history, as only the newest commits are loaded here.
+  const q = query.trim();
+  useEffect(() => {
+    if (!searchMessages || q.length < 3) return undefined;
+    let stale = false;
+    const t = setTimeout(async () => {
+      let commits = [];
+      try {
+        commits = (await searchMessages(q))?.commits ?? [];
+      } catch {
+        // (the loaded commits' matches are still listed)
+      }
+      if (!stale) setFound({ q, commits });
+    }, 300);
+    return () => {
+      stale = true;
+      clearTimeout(t);
+    };
+  }, [q, searchMessages]);
+
   const all = useMemo(() => {
+    const have = new Set(results.map((r) => r.sha));
+    const loaded = new Set((state?.commits ?? []).map((c) => c.sha));
+    const older = found.q === q ? found.commits.filter((c) => !have.has(c.sha) && !loaded.has(c.sha)) : [];
+    const olderRows = older.slice(0, GO_TO_LIMITS.older).map((c) => ({
+      kind: 'commit', key: `message:${c.sha}`, label: c.sha.slice(0, 7), sha: c.sha, detail: c.subject ?? '', why: 'message', notLoaded: true,
+    }));
     const extra = lookup?.status === 'found' && lookup.hash === hash
       ? [{ kind: 'commit', key: `lookup:${lookup.commit.sha}`, label: lookup.commit.sha.slice(0, 7), sha: lookup.commit.sha, detail: lookup.commit.subject ?? '', why: 'hash', notLoaded: true }]
       : [];
-    return [...results, ...extra];
-  }, [results, lookup, hash]);
+    return [...results, ...olderRows, ...extra];
+  }, [results, lookup, hash, found, q, state?.commits]);
 
   useEffect(() => setActive(0), [query]);
   useEffect(() => {
