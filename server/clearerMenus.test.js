@@ -17,12 +17,29 @@ test('the job queue says "queued" like the Console does, and "Job" so it is not 
   assert.match(read('TasksPanel.jsx'), /`\$\{waiting\.length\} to build`/);
 });
 
-test('the GitHub count says it is about GitHub, in the bar and in More; Settings is last in More', () => {
+test('the GitHub count says it is about GitHub, in the bar and in More; More is in groups, Discard on its own, Settings last', () => {
   const app = read('App.jsx');
   assert.match(app, /`GitHub: \$\{plural\(githubOverview\.data\.prs\.length, 'PR', 'PRs'\)\} · /);
   assert.match(app, /: 'GitHub: PRs & issues'/);
-  const order = app.match(/const TOPBAR_MENU_ORDER = \[([^\]]+)\]/)[1].match(/'(\w+)'/g).map((k) => k.slice(1, -1));
-  assert.equal(order.at(-1), 'settings', `Settings is the last item in More: ${order}`);
+  // The menu's groups, in order: [heading or null, [keys]].
+  const block = app.match(/const TOPBAR_MENU_ORDER = \[([\s\S]*?)\n\];/)[1];
+  const groups = [...block.matchAll(/\{ (?:heading: '([^']+)', )?keys: \[([^\]]+)\] \}/g)]
+    .map(([, heading, keys]) => [heading ?? null, keys.match(/'(\w+)'/g).map((k) => k.slice(1, -1))]);
+  assert.deepEqual(groups, [
+    [null, ['goto', 'prs', 'queue', 'codespace']],
+    ['Suggestions', ['suggest']],
+    ['Your version', ['myversion']],
+    ['Project', ['clear', 'github', 'latest', 'usage']],
+    [null, ['discard']],
+    [null, ['settings']],
+  ]);
+  // Every key that may fold is in exactly one group, and trying a branch is not among them (it is a chip in the title).
+  const keys = groups.flatMap(([, k]) => k);
+  assert.equal(new Set(keys).size, keys.length);
+  assert.ok(!keys.includes('trying'));
+  // Each group is drawn with its heading, and the empty ones are left out.
+  assert.match(app, /keys\.length > 0 && \(\s*<div className="tb-menu-group"/);
+  assert.match(app, /group\.heading && <div className="tb-menu-heading">\{group\.heading\}<\/div>/);
   // Code Space says what it is.
   assert.match(app, /className="tb-hint">Explore the code: parts, files and how they connect</);
 });

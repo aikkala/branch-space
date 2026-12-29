@@ -4,16 +4,19 @@ import { phoneFolded } from './touch.js';
 
 // Keeps the branch picture's top bar on one line whenever it fits: every button that may fold is drawn in a `.tb-item`
 // marked with its key (`data-tb`), either in the bar or in the "More ▾" menu at its right end. After each render, and
-// whenever the bar or a button changes size, the buttons are measured where they are (the menu is laid out even while
-// it is closed, so folded buttons can be measured too) and topbarFit.js works out which ones fold, whether the title
+// whenever the bar or a button changes size, the buttons are measured (the ones in the bar where they are, the folded
+// ones as described below) and topbarFit.js works out which ones fold, whether the title
 // shows only the logo, and whether the middle pair has to give up its place in the middle: first it moves off-centre
 // a little to give a crowded side room, and only when that is not enough does it drop to a row of its own.
 // The buttons in ALWAYS_FOLDED ("Go to…" and Settings) are always in the menu and never in the bar, so "More" always shows.
+// In the menu, the buttons are drawn as plain menu rows, as wide as the menu (see .tb-more-menu in styles.css), so a
+// folded button's width there says nothing about the room it would take in the bar: it is measured from a copy put
+// for a moment in a hidden spot of the bar (.tb-measure, drawn by MoreMenu), where it has its bar look.
 
 /** Where each button sits in the bar: the side it is on and its group there, from left to right. */
 const LAYOUT = [
-  { cell: '.topbar-start', groups: [['title'], ['clear', 'trying']], separator: false },
-  { cell: '.topbar-actions', groups: [['github', 'latest', 'send'], ['myversion', 'suggest', 'update'], ['usage', MORE]], separator: true },
+  { cell: '.topbar-start', groups: [['title'], ['clear']], separator: false },
+  { cell: '.topbar-actions', groups: [['github', 'latest', 'send'], ['myversion', 'suggest', 'discard', 'update'], ['usage', MORE]], separator: true },
 ];
 
 /** The thin line between two groups on the right: its 1px border and 10px padding (see .tb-group in styles.css). */
@@ -55,9 +58,11 @@ export function useTopBarFit(foldable, { phone = false } = {}) {
     const bar = barRef.current;
     const middle = bar?.querySelector('.topbar-middle');
     if (!bar || !middle) return;
+    const measure = bar.querySelector('.tb-measure');
     const width = (key) => {
       const el = key === MORE ? bar.querySelector('.tb-more-button') : bar.querySelector(`[data-tb="${key}"]`);
-      return el ? el.getBoundingClientRect().width : 0;
+      if (!el) return 0;
+      return measure && el.closest('.tb-more-menu') ? barWidth(el, measure) : el.getBoundingClientRect().width;
     };
     // The title's "Branch Space" wording hides in the "-logo" layouts, where it is still laid out, unseen, so it can be
     // measured (see .branch-topbar.logo-only in styles.css): the title is measured with and without it.
@@ -121,27 +126,50 @@ export function useTopBarFit(foldable, { phone = false } = {}) {
 }
 
 /**
- * The "More ▾" button at the right end of the top bar and its menu, holding "Go to…", Settings and the buttons that don't fit
- * (`children`). Shown only when something is folded (`count`), which with ALWAYS_FOLDED is always. The menu stays drawn while closed, only hidden, so the folded
- * buttons can be measured and the windows they open stay open after the menu closes.
+ * How wide a button folded into "More" (`el`, its `.tb-item`) would be in the bar: a copy of it is put in the bar's
+ * hidden measuring spot (`measure`, where the bar's button styles apply and the menu's don't), measured and taken out
+ * again before anything is drawn. (Windows a button opened, drawn inside it, are left out of the copy.)
  */
-export function MoreMenu({ count, children }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef(null);
-  useEffect(() => {
-    if (!count) setOpen(false);
-  }, [count]);
+function barWidth(el, measure) {
+  const copy = el.cloneNode(true);
+  copy.removeAttribute('data-tb');
+  copy.querySelectorAll('.backdrop').forEach((b) => b.remove());
+  measure.appendChild(copy);
+  const width = copy.getBoundingClientRect().width;
+  copy.remove();
+  return width;
+}
+
+/** Closes a small menu (`close`) on a press outside `ref` or on Escape, while it is `open`. */
+export function useMenuDismiss(open, close, ref) {
   useEffect(() => {
     if (!open) return undefined;
-    const away = (e) => !ref.current?.contains(e.target) && setOpen(false);
-    const esc = (e) => e.key === 'Escape' && setOpen(false);
+    const away = (e) => !ref.current?.contains(e.target) && close();
+    const esc = (e) => e.key === 'Escape' && close();
     document.addEventListener('pointerdown', away);
     document.addEventListener('keydown', esc);
     return () => {
       document.removeEventListener('pointerdown', away);
       document.removeEventListener('keydown', esc);
     };
-  }, [open]);
+  }, [open, close, ref]);
+}
+
+/**
+ * The "More ▾" button at the right end of the top bar and its menu, holding "Go to…", Settings and the buttons that
+ * don't fit (`children`, in the branch picture's bar in groups, see TOPBAR_MENU_ORDER in App.jsx). Shown only when something
+ * is folded (`count`), which with ALWAYS_FOLDED is always. The menu stays drawn while closed, only hidden, so the
+ * windows its buttons open stay open after the menu closes. Next to it, the hidden spot where useTopBarFit measures
+ * the folded buttons at their bar width (`.tb-measure`).
+ */
+export function MoreMenu({ count, children }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  const close = useCallback(() => setOpen(false), []);
+  useEffect(() => {
+    if (!count) setOpen(false);
+  }, [count]);
+  useMenuDismiss(open, close, ref);
   // Picking a button in the menu closes it, except the usage button, which opens its own small menu here, and
   // anything in a window one of the buttons opened.
   const picked = (e) => {
@@ -159,9 +187,10 @@ export function MoreMenu({ count, children }) {
       >
         More <span className="caret" aria-hidden="true">▾</span>
       </button>
-      <div className={`tb-more-menu${open ? ' open' : ''}`} onClick={picked}>
+      <div className={`tb-more-menu tb-menu${open ? ' open' : ''}`} onClick={picked}>
         {children}
       </div>
+      <span className="tb-measure" aria-hidden="true" />
     </span>
   );
 }

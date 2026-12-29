@@ -251,6 +251,23 @@ const scrollTop = js(`document.querySelectorAll('*').forEach((el) => { if (el.sc
 // runs its first step before the page has drawn it).
 const branch = (name) => js(`(async () => { const find = () => [...document.querySelectorAll('svg g.label text')].find((t) => (t.firstChild?.textContent ?? '').trim() === ${JSON.stringify(name)}); let el = find(); for (let i = 0; !el && i < 80; i++) { await new Promise((r) => setTimeout(r, 100)); el = find(); } if (!el) throw new Error('No branch ${name} in the picture'); el.dispatchEvent(new MouseEvent('click', { bubbles: true })); })()`);
 const settings = (tab) => [more, tap('Settings'), ...(tab ? [click(tab)] : [])];
+/**
+ * A screen's `init`: put sample state into the page's answers from the server (each /api/…/state), before the page's
+ * own scripts run (see --init in screenshot.mjs). For what a sealed-off test copy can't be in for real, such as the app
+ * itself trying a branch (a test copy never switches the app's version or tries a branch).
+ */
+const sampleState = (patch) => `(() => { const patch = ${JSON.stringify(patch)}; const real = window.fetch; ` +
+  'window.fetch = async (...args) => { const res = await real(...args); const url = String(args[0]?.url ?? args[0]); ' +
+  'if (!/\\/api\\/(p\\/[^/]+\\/)?state(\\?|$)/.test(url)) return res; const data = await res.clone().json().catch(() => null); ' +
+  'return data ? new Response(JSON.stringify({ ...data, ...patch }), { status: res.status, headers: res.headers }) : res; }; })()';
+/** The installed app trying a branch of the person's customised copy, with a long name (see TryingChip in MyVersion.jsx). */
+export const TRYING_SAMPLE = sampleState({
+  myVersion: { running: true, newer: 0, accepted: false, clash: false, blocked: { switch: null, back: null },
+    trying: { branch: 'feature/greet-people-in-more-languages', from: 'mine', merged: false, gone: false, newer: 0 } },
+  customisation: { isCustomisation: false, suggestions: [] },
+});
+/** The self-hosted app ("npm run self-host") trying a PR. */
+export const SELF_TRYING_SAMPLE = sampleState({ update: { canSwitch: true, tried: { kind: 'pr', label: 'PR #7', branch: null, number: 7, prState: 'open' } } });
 // (Settings → App: scrolled to the top of "Log in another device".)
 const deviceSection = js(`(() => { const h = [...document.querySelectorAll('.settings-section h3')].find((e) => e.textContent.trim() === 'Log in another device'); if (!h) throw new Error('No "Log in another device" section'); h.scrollIntoView({ block: 'start' }); })()`);
 // Drag the "Your project folder" pin onto the commit farthest from it (the demo folder has uncommitted changes, so this opens
@@ -361,6 +378,9 @@ export const SCREENS = [
   { name: 'notices-close', page: 'project', situation: 'The person closed an error notice and expects it to fade away smoothly, with the next notice taking its place.', steps: [js(`(async () => { const wait = (ms) => new Promise((r) => setTimeout(r, ms)); const fail = (m) => { throw new Error('Closing a notice: ' + m); }; const say = (text, kind) => window.dispatchEvent(new CustomEvent('branch-space:toast', { detail: { text, kind } })); say('Something went wrong (closing check)', 'error'); say('Next notice (closing check)', 'ok'); await wait(400); const slot = [...document.querySelectorAll('.toast-slot')].find((s) => s.innerText.includes('closing check') && s.querySelector('.toast.error')); if (!slot) fail('the error did not show'); const h = slot.getBoundingClientRect().height; const x = slot.querySelector('.toast-close'); x.click(); await wait(0); if (!slot.classList.contains('leaving')) fail('not marked leaving'); if (![...document.querySelectorAll('.toast-slot:not(.leaving)')].some((s) => s.innerText.includes('Next notice'))) fail('the next notice did not show at once'); await wait(110); const mid = slot.getBoundingClientRect().height; const o = parseFloat(getComputedStyle(slot.querySelector('.toast')).opacity); if (!(mid < h - 2)) fail('its place did not fold (' + h + ' -> ' + mid + ')'); if (!(o < 0.95)) fail('it did not fade (opacity ' + o + ')'); x.click(); await wait(0); if (document.querySelectorAll('.toast-slot.leaving').length !== 1) fail('a second close closed another notice'); await wait(300); if (slot.isConnected) fail('still there after its fade'); document.body.dataset.noticeCheck = 'ok'; })()`)], wait: 200, shows: ['css:body[data-notice-check="ok"]', 'css:.toast.ok'] },
   // The "More ▾" menu of the top bar (on a desktop everything fits in the bar itself).
   { name: 'more', page: 'project', situation: "On a phone, the person opened the top bar's extra menu to find something that doesn't fit in the bar.", steps: [more], shows: ['Check GitHub now', `GitHub: ${TOUR_PR_COUNT}`, 'Job queue: 1 queued', 'Explore the code'], only: 'phone' },
+  // The "Trying … ▾" chip by the logo while the app tries a branch (sample state, see TRYING_SAMPLE), its menu open.
+  { name: 'trying-chip', page: 'project', situation: 'Branch Space itself is running a branch of the person\'s customised copy to try it; they want to see that and go back to their own version, or suggest the branch.', init: TRYING_SAMPLE, steps: [press('.trying-chip')], wait: 600, shows: ['Back to my version', 'Back to the official version', 'Suggest feature/greet-people-in-more-languages to Branch Space'] },
+  { name: 'trying-chip-self', page: 'project', situation: 'The self-hosted Branch Space is running a PR to try it; the person wants to go back to the main line.', init: SELF_TRYING_SAMPLE, steps: [press('.trying-chip')], wait: 600, shows: ['Trying PR #7', 'Back to main'], only: 'desktop' },
   { name: 'project-menu', page: 'project', situation: "The person tapped the project's name to switch projects or change something about this project.", steps: [click('demo')], shows: ['Open another project', 'Open another project in a new tab'] },
   // On "notes": the demo itself has a (stand-in) GitHub address now, so it no longer offers this.
   { name: 'project-put-on-github', page: 'notes', situation: 'The person wants to put this project on GitHub for the first time, so it is backed up and can be shared.', steps: [click('notes'), tap('Put it on GitHub')], shows: ['Put the project “notes” on GitHub', 'Sign in to GitHub'] },
@@ -689,6 +709,8 @@ export const WRAP_OK = [
   '.plan-progress summary',
   // The task window's build menu: "Build now with <the Settings model · reasoning>" names a model, so it may be long.
   '.task-details .choice-menu .menu-action',
+  // The "Trying … ▾" chip's menu: "Suggest <the tried branch> to Branch Space" names a branch, so it may be long.
+  '.trying-chip-menu',
 ];
 
 /**
@@ -1690,7 +1712,7 @@ async function main() {
         try {
           await screenshot({
             url: screen.page === 'launcher' ? copy.url : screen.page === 'notes' ? copy.notesUrl : screen.page === 'solo' ? copy.soloUrl : screen.page === 'stuck' ? copy.stuckUrl : screen.page === 'autopilot' ? copy.autopilotUrl : screen.page === 'fresh' ? copy.freshUrl : screen.page === 'login' ? copy.loginUrl : copy.projectUrl, out: file, width: size.width, height, touch: size.touch,
-            wait: screen.wait ?? 1200, timeout: 60000, steps, theme: opts.theme,
+            wait: screen.wait ?? 1200, timeout: 60000, steps, theme: opts.theme, init: screen.init,
             // (With --sense, also the headings and buttons on screen, top to bottom, for Claude's judgement.)
             measure: `(() => { ${steady}; ${steadyLive}; const found = ${measureScript({ touch: size.touch, shows: screen.shows ?? [], typing: size.keyboard ? screen.typing : null, stackOk: STACK_OK, wrapOk: WRAP_OK })};${opts.sense && screen.situation && !size.keyboard ? ` found.outline = ${outlineScript()};` : ''}${opts.styles ? ` found.styles = ${stylesScript()};` : ''} return found; })()`,
           }, { log: () => {}, onMeasure: (v) => (found = v) });

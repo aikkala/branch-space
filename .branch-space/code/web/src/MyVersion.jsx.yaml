@@ -1,6 +1,16 @@
 description: >
-  Running the app from the person's customised copy ("Use my version"), going back to the official version, and what to do when an official update clashes with the customisation. While a branch of the copy is being tried, the top bar says so and offers the ways back. Also the "test copy" tag shown next to the app's name when Branch Space was started with --home.
+  Running the app from the person's customised copy ("Use my version"), going back to the official version, and what to do when an official update clashes with the customisation. While a branch of the copy (or, self-hosted, a branch or PR of the app's own project) is being tried, the "Trying … ▾" chip by the logo says so and offers the ways back. Also the "test copy" tag shown next to the app's name when Branch Space was started with --home.
 symbols:
+  MyVersionTag:
+    description: The small tag by the app's name on every page, part of the title so it never folds - "your version" while the app runs a customised version, or the "Trying … ▾" chip while it tries a branch or a PR.
+    fingerprint: d0bbbac0
+  TryingChip:
+    description: The "Trying feature/x ▾" chip (what it says and offers comes from tryingChip.js), whose small menu has the ways back (to my version, the official version or, self-hosted, the main line) and suggesting the tried branch, each with its usual dialog. A plain tag while the app waits to switch.
+    notes: The name is cut short with an ellipsis (in full in the hover text) and on a phone it says only "Trying ▾", so the title stays narrow; its width is the same in every layout of the bar, since the title is measured as one.
+    fingerprint: 31c8695d
+  MyVersionButtons:
+    description: The top bar's "Use my version", "Go back to the official version" and the help when an official update clashes. Nothing while a branch is being tried (the chip has the ways back then) or while the app waits to restart.
+    fingerprint: dfb4de7c
   TestCopyTag:
     description: The "test copy" tag next to the app's name when Branch Space was started with --home; its tooltip says which folder it keeps its things in and that the projects are still the real ones.
     fingerprint: 9034f288
@@ -11,7 +21,7 @@ symbols:
     description: Confirms going back to the official version; the customised copy and its changes are kept.
     fingerprint: "521f85e0"
   BackToMineDialog:
-    description: While a branch is being tried, confirms going back to the person's version.
+    description: While a branch is being tried, confirms going back to the person's version (from the "Trying … ▾" chip).
     fingerprint: 0a56e744
   ClashDialog:
     description: Explains, step by step, how to sort out an official update that clashes with the person's changes.

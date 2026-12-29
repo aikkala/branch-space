@@ -1,13 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api } from './api.js';
 import { Modal } from './Dialogs.jsx';
 import { waitSentence } from './updateWait.js';
+import { tryingChip } from './tryingChip.js';
+import { branchSuggestion } from './suggestions.js';
+import { useMenuDismiss } from './TopBarFit.jsx';
 
 // Running Branch Space from the person's customised version ("Use my version"), and going back to the official
 // version (see server/myversion.js). `myVersion` comes from the server's state:
 // { running, canSwitch, isCustomisation, newer, accepted, clash, backScript, trying }.
 // While a branch of the customised copy is being tried ("Try this branch", see Trying.jsx), `trying` is
-// { branch, from: 'mine' | 'official', merged, gone, newer }, and the top bar offers the ways back.
+// { branch, from: 'mine' | 'official', merged, gone, newer }, and the "Trying … ▾" chip by the logo (TryingChip)
+// offers the ways back; it does the same for the self-hosted app trying a branch or a PR (state.update.tried).
 // `blocked` ({ switch, back }) says why the buttons that switch the app, or go back to the official version, don't work
 // right now (the app runs from a project folder, or the folder has uncommitted changes): they are disabled, with that
 // reason as their hover text.
@@ -200,19 +204,92 @@ function ClashDialog({ myVersion, onClose }) {
   );
 }
 
-/** A small tag by the app's name while it runs a customised version or tries a branch (shown on every page). */
-export function MyVersionTag({ myVersion }) {
-  if (!myVersion?.running) return null;
-  if (myVersion.trying) {
-    return (
-      <span className="my-version-tag trying" title={`Branch Space is trying the branch ${myVersion.trying.branch ?? ''} of your customised copy: not your version, and not the official one.`}>
-        trying a branch
-      </span>
-    );
+/**
+ * A small tag by the app's name (shown on every page): "your version" while it runs a customised version, or, while
+ * it tries a branch or a PR (of the customised copy, or of its own project when self-hosted), the "Trying … ▾" chip.
+ */
+export function MyVersionTag({ myVersion, update, customisation, defaultBranch, prs, busyAll, toast, showUpdate, suggest, onTry }) {
+  const tried = myVersion?.trying?.branch;
+  const chip = tryingChip({
+    myVersion, update, customisation, defaultBranch, prs,
+    triedSuggestion: tried && customisation ? branchSuggestion(customisation, tried) : null,
+  });
+  if (chip) {
+    return <TryingChip chip={chip} myVersion={myVersion} defaultBranch={defaultBranch} busyAll={busyAll} toast={toast} showUpdate={showUpdate} suggest={suggest} onTry={onTry} />;
   }
+  if (!myVersion?.running) return null;
   return (
     <span className="my-version-tag" title="Branch Space is running your customised version, not the official one.">
       your version
+    </span>
+  );
+}
+
+/**
+ * The "Trying feature/x ▾" chip (see tryingChip.js for what it says and offers): a press opens its small menu with
+ * the ways back and suggesting the branch, each confirmed in its own dialog as before. While the app waits to switch,
+ * a plain tag. The name is cut short when long (in full in the hover text); on a phone it says only "Trying ▾".
+ */
+function TryingChip({ chip, myVersion, defaultBranch, busyAll, toast, showUpdate, suggest, onTry }) {
+  const [open, setOpen] = useState(false);
+  const [dialog, setDialog] = useState(null); // 'mine' | 'back'
+  const ref = useRef(null);
+  const close = useCallback(() => setOpen(false), []);
+  useMenuDismiss(open, close, ref);
+  const done = (res, text) => {
+    setDialog(null);
+    if (!res.update?.restarting) toast(text, 'warn');
+    showUpdate(res); // the top bar says so at once, even if the app restarts straight away
+  };
+  const run = (id) => {
+    setOpen(false);
+    if (id === 'mine') setDialog('mine');
+    else if (id === 'official') setDialog('back');
+    else if (id === 'suggest') suggest?.suggestBranch(myVersion.trying.branch);
+    else if (id === 'main') onTry({ branch: defaultBranch }, defaultBranch);
+  };
+  const cls = `my-version-tag trying trying-chip ${chip.state}`;
+  const words = (
+    <>
+      <span className="tc-long">{chip.lead}<span className="tc-name">{chip.name}</span>{chip.tail}</span>
+      <span className="tc-short">{chip.short}</span>
+    </>
+  );
+  const title = `${chip.title}${chip.actions.length ? ` Click for the ways back${chip.actions.some((a) => a.id === 'suggest') ? ' and to suggest it' : ''}.` : ''}`;
+  return (
+    <span className="trying-chip-wrap" ref={ref}>
+      {chip.actions.length ? (
+        <button className={`${cls}${open ? ' active' : ''}`} onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} title={title}>
+          {words}<span className="caret" aria-hidden="true">▾</span>
+        </button>
+      ) : (
+        <span className={cls} title={title}>{words}</span>
+      )}
+      {open && (
+        <div className="tb-menu trying-chip-menu" role="menu">
+          {chip.actions.map((a) => (
+            <button key={a.id} className="fit" role="menuitem" onClick={() => run(a.id)} disabled={!!a.blocked} title={a.blocked || a.title}>
+              {a.label}
+            </button>
+          ))}
+        </div>
+      )}
+      {dialog === 'mine' && (
+        <BackToMineDialog
+          myVersion={myVersion}
+          busyAll={busyAll}
+          onCancel={() => setDialog(null)}
+          onDone={(res) => done(res, `The app will go back to your version ${waitSentence(res.update, busyAll)}.`)}
+        />
+      )}
+      {dialog === 'back' && (
+        <BackToOfficialDialog
+          myVersion={myVersion}
+          busyAll={busyAll}
+          onCancel={() => setDialog(null)}
+          onDone={(res) => done(res, `The app will go back to the official version ${waitSentence(res.update, busyAll)}.`)}
+        />
+      )}
     </span>
   );
 }
@@ -232,78 +309,20 @@ export function TestCopyTag({ testCopy }) {
 
 /**
  * The top bar's buttons: "Use my version" (in the customised project), "Go back to the official version", and what
- * to do when an official update clashes. Hidden while the app waits to restart (the update button says so then).
+ * to do when an official update clashes. Hidden while the app waits to restart (the update button says so then), and
+ * while a branch is being tried (the "Trying … ▾" chip has the ways back then, see TryingChip).
  */
 export function MyVersionButtons({ myVersion, update, busyAll, toast, showUpdate }) {
-  const [dialog, setDialog] = useState(null); // 'use' | 'back' | 'mine' | 'clash'
-  if (!myVersion) return null;
+  const [dialog, setDialog] = useState(null); // 'use' | 'back' | 'clash'
+  if (!myVersion || myVersion.trying) return null;
   const waiting = update?.pending || update?.restarting;
   const done = (res, text) => {
     setDialog(null);
     if (!res.update?.restarting) toast(text, 'warn');
     showUpdate(res); // the top bar says so at once, even if the app restarts straight away
   };
-  const t = myVersion.trying;
   const noSwitch = myVersion.blocked?.switch ?? null;
   const noBack = myVersion.blocked?.back ?? null;
-  const dialogs = (
-    <>
-      {dialog === 'mine' && (
-        <BackToMineDialog
-          myVersion={myVersion}
-          busyAll={busyAll}
-          onCancel={() => setDialog(null)}
-          onDone={(res) => done(res, `The app will go back to your version ${waitSentence(res.update, busyAll)}.`)}
-        />
-      )}
-      {dialog === 'back' && (
-        <BackToOfficialDialog
-          myVersion={myVersion}
-          busyAll={busyAll}
-          onCancel={() => setDialog(null)}
-          onDone={(res) => done(res, `The app will go back to the official version ${waitSentence(res.update, busyAll)}.`)}
-        />
-      )}
-    </>
-  );
-  if (t) {
-    // Trying a branch: say so, with the ways back (offered first once the branch is merged or removed).
-    if (waiting) return dialogs;
-    const name = t.branch ?? 'a branch';
-    const toMine = t.from === 'mine' || t.merged;
-    return (
-      <>
-        {t.merged ? (
-          <button className="fit my-version-accepted" onClick={() => setDialog('mine')} disabled={!!noSwitch}
-                  title={whyBlocked(noSwitch, `${name} is merged into the main line of your customised copy now. Click to go back to your version, which has it.`)}>
-            {name} is in your version now · Back to my version
-          </button>
-        ) : t.gone ? (
-          <button className="fit my-version-accepted" onClick={() => setDialog(toMine ? 'mine' : 'back')} disabled={!!(toMine ? noSwitch : noBack)}
-                  title={whyBlocked(toMine ? noSwitch : noBack, `${name} was removed from your customised copy. Click to go back to ${toMine ? 'your version' : 'the official version'}.`)}>
-            {name} was removed · Back to {toMine ? 'my version' : 'the official version'}
-          </button>
-        ) : (
-          <span className="trying-label" title={`Branch Space is running the code on the branch ${name} of your customised copy, to try it before it is merged.`}>
-            Trying {name}
-          </span>
-        )}
-        {!t.merged && !(t.gone && toMine) && t.from === 'mine' && (
-          <button className="fit my-version-back" onClick={() => setDialog('mine')} disabled={!!noSwitch}
-                  title={whyBlocked(noSwitch, 'Stop trying this branch and run your version again (the main line of your customised copy).')}>
-            Back to my version
-          </button>
-        )}
-        {!(t.gone && !toMine) && (
-          <button className="fit my-version-back" onClick={() => setDialog('back')} disabled={!!noBack}
-                  title={whyBlocked(noBack, 'Stop trying this branch and run the official Branch Space again.')}>
-            Back to the official version
-          </button>
-        )}
-        {dialogs}
-      </>
-    );
-  }
   const canUse = myVersion.isCustomisation && myVersion.canSwitch && myVersion.newer > 0;
   return (
     <>
@@ -342,7 +361,14 @@ export function MyVersionButtons({ myVersion, update, busyAll, toast, showUpdate
           onDone={(res) => done(res, `The app will switch to your version ${waitSentence(res.update, busyAll)}.`)}
         />
       )}
-      {dialogs}
+      {dialog === 'back' && (
+        <BackToOfficialDialog
+          myVersion={myVersion}
+          busyAll={busyAll}
+          onCancel={() => setDialog(null)}
+          onDone={(res) => done(res, `The app will go back to the official version ${waitSentence(res.update, busyAll)}.`)}
+        />
+      )}
       {dialog === 'clash' && <ClashDialog myVersion={myVersion} onClose={() => setDialog(null)} />}
     </>
   );

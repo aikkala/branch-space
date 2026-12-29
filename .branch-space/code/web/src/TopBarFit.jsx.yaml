@@ -3,9 +3,12 @@ description: >
 symbols:
   useTopBarFit:
     description: Always puts "Go to…" and Settings (ALWAYS_FOLDED) into "More". On a phone, also puts every button that may fold there without measuring. Otherwise measures the top bar after every render and whenever it or a button changes size, and says which layout to use (with the classes that draw it, including logo-only, and the column widths while the middle pair sits off-centre) and which buttons are folded into "More".
-    notes: Folded buttons are measured inside the closed menu, and the hidden "Branch Space" wording next to the logo, both of which stay laid out (only hidden) for that reason. A new plan is set only when it differs from the one on show (samePlan), never the same one again after each render, since that kept React drawing the page over and over while another update waited (the blank page after "Ask Claude" on a second Console job).
-    fingerprint: c0457105
+    notes: Folded buttons are drawn in the menu as plain rows as wide as the menu, so each is measured from a copy put for a moment in the bar's hidden measuring spot (.tb-measure), where it has its bar look; the hidden "Branch Space" wording next to the logo stays laid out (only hidden) to be measured too. A new plan is set only when it differs from the one on show (samePlan), never the same one again after each render, since that kept React drawing the page over and over while another update waited (the blank page after "Ask Claude" on a second Console job).
+    fingerprint: 492039bf
   MoreMenu:
-    description: The "More" button at the right end of the top bar and its menu of folded buttons, shown whenever something is folded, which with "Go to…" and Settings always in it is always.
+    description: The "More" button at the right end of the top bar and its menu of folded buttons (in the branch picture's bar in groups with small headings, drawn as plain menu rows), shown whenever something is folded, which with "Go to…" and Settings always in it is always. Also draws the hidden spot where folded buttons are measured at their bar width.
     notes: The menu stays drawn while closed so windows opened from its buttons stay open; picking a button closes it.
-    fingerprint: 1114e13c
+    fingerprint: e6d2212a
+  useMenuDismiss:
+    description: Closes a small menu of the top bar ("More", the "Trying … ▾" chip's) on a press outside it or on Escape.
+    fingerprint: 57cbe641
