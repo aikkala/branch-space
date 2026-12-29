@@ -129,6 +129,18 @@ suggestion starts (back to the main line, another branch, or **Continue**); that
 the earlier task off the list (**Clear finished**, or removing it) keeps its branch as the follow-up's start. There
 is no need to merge a branch into the main line first just so a suggestion can build on it.
 
+## Going to a release, branch or commit
+
+**Go to…** in the top bar (Ctrl+K or ⌘K, or `/` when you're not typing in a field; in **More** on a phone) finds a
+release, a branch, a commit by its hash (short or full) or a commit by words from its message, and moves the picture
+there: the commit is centred, rings for a moment and its panel opens. With nothing typed it lists the newest releases,
+so fixing an earlier release is two steps: pick it, then **🔧 Fix v1.4…** in its panel.
+
+The picture loads the newest 400 commits. Every release is drawn however old: one further back sits on its line before
+the loaded part, with a dotted gap for the commits in between. A hash older than that is looked up in the project and
+added to the picture the same way when you pick it (**No such commit** when none matches). Words are matched only
+against the loaded commits' messages, not the whole history.
+
 ## Claude's sign-in
 
 A Claude sign-in has a fixed end (about a month) that using it doesn't move, and only you can renew it, in a browser.

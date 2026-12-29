@@ -566,6 +566,9 @@ export const SCREENS = [
   { name: 'commit', page: 'project', situation: 'The person tapped a dot in the picture and wants to see what that step changed.', steps: [press('svg circle.commit')], shows: ['What it changed'] },
   // The same commit panel scrolled to its end: marking a release and rolling a branch back to this commit.
   { name: 'commit-end', page: 'project', situation: 'The person looks at an older commit and wants to mark it as a release or roll a branch back to it.', steps: [press('svg circle.commit'), scrollEnd], wait: 800, shows: ['Mark as release', 'Go back to this point'] },
+  // "Go to…" (GoTo.jsx), opened from "More" on a phone (from the bar on a desktop) with "fare" typed: the matching
+  // branch and commit messages listed under the box. (The demo project has no releases, which would come first.)
+  { name: 'go-to', page: 'project', situation: 'The person wants to jump straight to a release, branch or commit in the picture, for example to fix an earlier release, and is typing what they look for.', steps: [more, tap('Go to'), js(`(() => { const i = document.querySelector('.goto-input'); if (!i) throw new Error('No Go to box'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'fare'); i.dispatchEvent(new Event('input', { bubbles: true })); })()`)], wait: 600, shows: ['css:.goto-pop', 'css:.goto-row', 'feature/farewell'] },
   // The commands that ran on a version: its "▶ 3" badge tapped (the sample data runs several on main's newest one).
   { name: 'commit-runs', page: 'project', situation: 'The person wants to see which jobs ran on this version of the project.', steps: [press('svg g.runs-badge')], shows: ['Jobs that ran on this commit'] },
   // The same on feature/farewell's newest version: two jobs, "Unit tests" with two runs there (and three on main, which it

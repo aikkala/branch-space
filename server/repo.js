@@ -849,23 +849,30 @@ export class Repo {
   /**
    * For each of `shas`, the branch whose first-parent line it is on and how many steps back from that branch's tip,
    * as git's name-rev names it (`main~523`): { [sha]: { line, steps } }, leaving out commits only reached through a
-   * merge or not on any branch. One git call, the last answer kept while the commits and branch tips stay the same.
+   * merge or not on any branch. One git call for the commits not asked about before: an answer is kept while its
+   * branch is there (the steps only order old commits on the same line, which branches moving on doesn't change), and
+   * "on no line" until a branch is made or removed.
    */
   async firstParentLines(shas) {
     if (!shas.length) return {};
-    const tips = await this.run(['for-each-ref', '--format=%(objectname)', 'refs/heads'], { allowFail: true });
-    const key = `${[...shas].sort().join(',')}|${crypto.createHash('sha1').update(tips.stdout).digest('hex')}`;
-    if (this.lineCache?.key === key) return this.lineCache.lines;
-    const { code, stdout } = await this.run(['name-rev', '--name-only', '--refs=refs/heads/*', ...shas], { allowFail: true });
-    const lines = {};
-    if (code === 0) {
-      stdout.split('\n').forEach((name, i) => {
-        const m = /^(.+?)~(\d+)$/.exec(name.trim());
-        if (m && i < shas.length && !m[1].includes('^')) lines[shas[i]] = { line: m[1], steps: Number(m[2]) };
+    const refs = await this.run(['for-each-ref', '--format=%(refname:lstrip=2)', 'refs/heads'], { allowFail: true });
+    const names = new Set(refs.stdout.split('\n').filter(Boolean));
+    const namesKey = [...names].sort().join('\n');
+    if (!this.lineCache || this.lineCache.size > 2000) this.lineCache = new Map(); // sha -> { line, steps } | null
+    if (this.lineNames !== namesKey) {
+      for (const [sha, at] of this.lineCache) if (!at || !names.has(at.line.replace(/^heads\//, ''))) this.lineCache.delete(sha);
+      this.lineNames = namesKey;
+    }
+    const unknown = shas.filter((sha) => !this.lineCache.has(sha));
+    if (unknown.length) {
+      const { code, stdout } = await this.run(['name-rev', '--name-only', '--refs=refs/heads/*', ...unknown], { allowFail: true });
+      const named = code === 0 ? stdout.split('\n') : [];
+      unknown.forEach((sha, i) => {
+        const m = /^(.+?)~(\d+)$/.exec((named[i] ?? '').trim());
+        if (code === 0) this.lineCache.set(sha, m && !m[1].includes('^') ? { line: m[1], steps: Number(m[2]) } : null);
       });
     }
-    this.lineCache = { key, lines };
-    return lines;
+    return Object.fromEntries(shas.map((sha) => [sha, this.lineCache.get(sha)]).filter(([, at]) => at));
   }
 
   /**
