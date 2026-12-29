@@ -2273,6 +2273,7 @@ button.clear-merged { border-color: var(--c-clear-merged); color: var(--c-clear-
 .launcher-cards { max-width: 920px; margin: 0 auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; align-items: start; }
 .card { background: var(--panel); border: 1px solid var(--border); border-radius: 16px; padding: 20px 20px 22px; }
 .card h2 { margin: 0 0 4px; font-size: 18px; }
+.card-buttons { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 8px; margin: 0; }
 .card h3 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 18px 0 8px; }
 .card > p { margin: 0 0 14px; font-size: 14px; }
 .card label { display: block; margin-top: 12px; font-size: 13px; color: var(--muted); }
@@ -2954,8 +2955,6 @@ button.rl-top-go:hover .rl-top-name { color: var(--c-link); text-decoration: und
 
 /* "Customise Branch Space" (start screen and project menu) */
 .customise-row { margin-top: 18px; }
-.customise-card .primary { margin-top: 4px; }
-.customise-card .danger { margin: 4px 0 0 8px; }
 .customise-rules { margin: 12px 0 0; padding-left: 20px; font-size: 14px; color: var(--muted); }
 .customise-rules li { margin-top: 6px; }
 
