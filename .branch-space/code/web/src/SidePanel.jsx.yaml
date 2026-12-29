@@ -37,8 +37,8 @@ symbols:
     description: One branch in that list, opening its panel, with how many newer commits it has after the commit.
     fingerprint: 43209ecd
   CommitPanel:
-    description: What clicking a commit dot shows - its author, date and message under the header, then cards like the branch panel's for the branches it is on, what it changed, building a new branch on it, its release and rolling a branch back to it.
-    fingerprint: 18c23e78
+    description: What clicking a commit dot shows - its author, date and message under the header, then cards like the branch panel's for the branches it is on, what it changed, building on it (a release gets a primary "Fix <name>" button next to the plain new-branch one), its release and rolling a branch back to it.
+    fingerprint: eec0f462
   CombinedStep:
     description: For a step that holds a whole branch combined into one, a card in the commit panel saying which branch it came from and listing that branch's original steps, with a button to open the branch while it is still there.
     fingerprint: e9ae1b08
