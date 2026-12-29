@@ -1,0 +1,17 @@
+done:
+  - Sending the whole main line is refused (nothing pushed, no fork, no PR) when it clashes with the freshly fetched official main, new or added to a waiting suggestion
+  - The refusal uses the same wording and check as the branch case
+  - prepare() reports behind and clash; the dialog shows the clash with a disabled Send (reason as hover text) and a small note when only behind
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: Main-line suggestions are checked against the official main with git merge-tree and refused on a clash, sharing check and wording with the branch path
+    done: [1, 2]
+    files: [server/contribute.js, .branch-space/code/server/contribute.js.yaml]
+    evidence:
+      - { kind: test, what: Clash refused with nothing pushed; adding to a waiting suggestion refused, test: server/contribute.test.js }
+  - claim: prepare reports behind and clash, and the dialog shows them
+    done: [3]
+    files: [server/contribute.js, web/src/Suggest.jsx]
+    evidence:
+      - { kind: test, what: Behind but clean is sent and reported as behind 1, clash false, test: server/contribute.test.js }
+      - { kind: text, what: Dialog not driven in a browser; lint and vite build pass, result: UI verified by build only }

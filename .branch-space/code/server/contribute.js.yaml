@@ -9,8 +9,9 @@ symbols:
       - Have Claude write the title and description
       - Send each suggestion to its own branch of the person's GitHub copy and open its pull request
       - Add new changes to a waiting suggestion
+      - Check, before sending the whole main line (new or added to a waiting suggestion), that it merges cleanly into the latest official main line, and tell the dialog up front (how far behind it is, and whether it clashes)
       - Follow each pull request on GitHub, and tell when an accepted one has reached this computer's Branch Space
-    fingerprint: 6d685f27
+    fingerprint: 9a183ed8
   headBranchName:
     description: >
       The branch name a suggestion is sent on, made from its title, like suggestion/show-a-clock. The title's words are cut to about 30 characters between two words, so the name stays short enough to read in the picture.
