@@ -380,6 +380,65 @@ test('a branch that clashes with the official version is not sent, with a plain 
   }
 });
 
+async function officialCommit(tmp, officialBare, file, text, message) {
+  const work = path.join(tmp, `official-work-${Math.random().toString(36).slice(2)}`);
+  await git(['clone', '-q', officialBare, work]);
+  await commit(work, file, text, message);
+  await git(['push', '-q', 'origin', 'main'], { cwd: work });
+}
+
+test('the whole main line is not sent when it clashes with the official main line', async () => {
+  const { tmp, gh, suggestions, custom, officialBare, hub } = await setup();
+  try {
+    await commit(custom.path, 'app.js', 'mine', 'Change the app');
+    await officialCommit(tmp, officialBare, 'app.js', 'theirs', 'Official change');
+    const ready = await suggestions.prepare(custom);
+    assert.equal(ready.clash, true);
+    assert.equal(ready.behind, 1);
+    await assert.rejects(
+      suggestions.send(custom, { title: 'All', body: '', confirmed: true }),
+      /Your version clashes with the latest official Branch Space.*merge that into the main line/,
+    );
+    assert.equal(gh.prs, 0);
+    assert.equal(suggestions.list().length, 0);
+    assert.equal(fs.existsSync(path.join(hub, 'someone', 'branch-space.git')), false);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('a main line that is behind the official one without clashing is sent, and prepare says so', async () => {
+  const { tmp, gh, suggestions, custom, officialBare } = await setup();
+  try {
+    let ready = await suggestions.prepare(custom);
+    assert.deepEqual([ready.behind, ready.clash], [0, false]);
+    await officialCommit(tmp, officialBare, 'other.js', 'x', 'Official change elsewhere');
+    ready = await suggestions.prepare(custom);
+    assert.deepEqual([ready.behind, ready.clash], [1, false]);
+    const sent = await suggestions.send(custom, { title: 'Show a clock', body: '', confirmed: true });
+    assert.equal(sent.state, 'waiting');
+    assert.equal(gh.prs, 1);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('adding to a waiting main-line suggestion is refused once the official main line clashes', async () => {
+  const { tmp, gh, suggestions, custom, officialBare, repoUrl } = await setup();
+  try {
+    const sent = await suggestions.send(custom, { title: 'Show a clock', body: '', confirmed: true });
+    const pushed = await out(repoUrl('someone/branch-space'), ['rev-parse', sent.head]);
+    await commit(custom.path, 'app.js', 'mine', 'Change the app');
+    await officialCommit(tmp, officialBare, 'app.js', 'theirs', 'Official change');
+    assert.equal((await suggestions.prepare(custom)).clash, true);
+    await assert.rejects(suggestions.send(custom, { confirmed: true }), /Your version clashes with the latest official/);
+    assert.equal(await out(repoUrl('someone/branch-space'), ['rev-parse', sent.head]), pushed);
+    assert.equal(gh.prs, 1);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
 test('the one suggestion older versions remembered is kept and followed', async () => {
   const { tmp, gh, suggestions, stateDir, custom } = await setup();
   try {

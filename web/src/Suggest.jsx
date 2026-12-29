@@ -113,6 +113,16 @@ function SuggestDialog({ branch = null, onCancel, onSent }) {
     setEdited(true);
   };
 
+  const clash = !!ready?.clash;
+  const clashHelp = 'Your version clashes with the latest official Branch Space. Ask Claude in your customised copy to bring in the latest official Branch Space and sort out the clashes, merge that into the main line, then try again.';
+  const officialNote = clash ? (
+    <div className="error">
+      Your version clashes with the latest official Branch Space. Ask Claude in your customised copy to bring in the latest official Branch Space, sort out the clashes and merge that into the main line; then try again.
+    </div>
+  ) : ready?.behind > 0 ? (
+    <p className="muted small">Official Branch Space has {plural(ready.behind, 'newer commit', 'newer commits')}; they don't clash with yours.</p>
+  ) : null;
+
   let content;
   if (!ready) {
     content = checking ? <p className="muted">Checking your changes and GitHub…</p> : null;
@@ -135,6 +145,7 @@ function SuggestDialog({ branch = null, onCancel, onSent }) {
           waiting for review. You have made changes {branch ? `on ${branch} ` : ''}since you sent it. Add them to it, so
           the people reviewing it see the latest version?
         </p>
+        {officialNote}
         <OneFeatureRule />
         <label className="check">
           <input type="checkbox" checked={single} onChange={(e) => setSingle(e.target.checked)} disabled={busy} />
@@ -157,6 +168,7 @@ function SuggestDialog({ branch = null, onCancel, onSent }) {
           Branch Space's maintainers can then look at it, and accept it or turn it down. Your changes and the text below
           will be public on GitHub.
         </p>
+        {officialNote}
         <OneFeatureRule />
         <details className="suggest-changes">
           <summary>
@@ -195,7 +207,7 @@ function SuggestDialog({ branch = null, onCancel, onSent }) {
     );
   }
 
-  const canSend = ready?.signedIn.ok && !nothing && single && !busy && (adding || (title.trim() && !drafting));
+  const canSend = ready?.signedIn.ok && !nothing && !clash && single && !busy && (adding || (title.trim() && !drafting));
   return (
     <Modal onCancel={busy ? () => {} : onCancel}>
       <form onSubmit={send}>
@@ -207,7 +219,7 @@ function SuggestDialog({ branch = null, onCancel, onSent }) {
         <div className="actions">
           <button type="button" onClick={onCancel} disabled={busy}>{ready?.signedIn.ok && !nothing ? 'Not now' : 'Close'}</button>
           {ready?.signedIn.ok && !nothing && (
-            <button type="submit" className="primary" disabled={!canSend} title={single ? undefined : 'Tick the box above first'}>
+            <button type="submit" className="primary" disabled={!canSend} title={clash ? clashHelp : single ? undefined : 'Tick the box above first'}>
               {sending ? 'Sending to GitHub…' : adding ? 'Add my changes' : 'Send suggestion'}
             </button>
           )}
