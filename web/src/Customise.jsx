@@ -170,24 +170,26 @@ export function CustomiseCard({ customisation, onChanged }) {
         </p>
       )}
       {error && <p className="problem">{error}</p>}
-      <button
-        className="primary"
-        onClick={() => (suggestionWaiting(customisation) ? setWarning(true) : customisation.inProgress ? carryOn() : setAsking(true))}
-        disabled={busy}
-        title={customisation.inProgress ? customisation.path : undefined}
-      >
-        {busy ? 'Opening…' : customiseLabel(customisation)}
-      </button>
-      {customisation.inProgress && (
+      <div className="card-buttons">
         <button
-          className="danger"
-          onClick={() => setDiscarding(true)}
-          disabled={busy || !!customisation.running}
-          title={customisation.running ? RUNNING_NOTE : 'Throw away your customised copy of Branch Space and its changes.'}
+          className="primary"
+          onClick={() => (suggestionWaiting(customisation) ? setWarning(true) : customisation.inProgress ? carryOn() : setAsking(true))}
+          disabled={busy}
+          title={customisation.inProgress ? customisation.path : undefined}
         >
-          Discard this customisation
+          {busy ? 'Opening…' : customiseLabel(customisation)}
         </button>
-      )}
+        {customisation.inProgress && (
+          <button
+            className="danger"
+            onClick={() => setDiscarding(true)}
+            disabled={busy || !!customisation.running}
+            title={customisation.running ? RUNNING_NOTE : 'Throw away your customised copy of Branch Space and its changes.'}
+          >
+            Discard this customisation
+          </button>
+        )}
+      </div>
       {discarding && (
         <DiscardDialog
           onCancel={() => setDiscarding(false)}

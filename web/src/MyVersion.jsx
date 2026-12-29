@@ -21,6 +21,8 @@ const whyBlocked = (reason, title) => reason || title;
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
+const BACK_TITLE = "If the app is too broken for this button to work, the dialog shows a terminal command to go back.";
+
 /** What to type in a terminal to go back when the app's own buttons don't work. */
 function TerminalWayBack({ myVersion }) {
   return (
@@ -396,11 +398,12 @@ export function MyVersionNotice() {
           : 'Branch Space is running the version from your customised copy, not the official one.'}
       </p>
       {message && <p className="muted">{message}</p>}
-      <button className={myVersion.accepted ? 'primary' : ''} onClick={() => setAsking(true)} disabled={!!myVersion.blocked?.back}
-              title={myVersion.blocked?.back || undefined}>
-        {myVersion.accepted ? 'Switch to the official version' : 'Go back to the official version'}
-      </button>
-      <TerminalWayBack myVersion={myVersion} />
+      <div className="card-buttons">
+        <button className={myVersion.accepted ? 'primary' : ''} onClick={() => setAsking(true)} disabled={!!myVersion.blocked?.back}
+                title={myVersion.blocked?.back || BACK_TITLE}>
+          {myVersion.accepted ? 'Switch to the official version' : 'Go back to the official version'}
+        </button>
+      </div>
       {asking && (
         <BackToOfficialDialog
           myVersion={myVersion}
