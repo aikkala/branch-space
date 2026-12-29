@@ -1,0 +1,36 @@
+done:
+  - By default, chats (the normal chat and the side chat while Claude builds) may read this project's job logs, read-only, and only <project data dir>/logs, not the rest of the data folder (other chats, settings, tokens)
+  - A setting in Settings → Project turns that off
+  - When the person's message names a branch, the chat is told that branch's latest job log and its run-after logs
+  - What chat Claude is told about what it may read matches what the guard allows (no more "job output and logs" it couldn't read)
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: Chats get the project's logs folder as one more read-only folder by default, and the guard allows reads there but refuses the rest of the data folder (including climbing out of logs/ with a Glob)
+    done: [1]
+    files: [server/chatJobLogs.js, server/chat.js, server/chatJobLogs.test.js, server/chatJobLog.test.js, server/question-chat.test.js]
+    evidence:
+      - { kind: test, what: A main chat's run gets --add-dir <data>/logs; guard allows a log, refuses chats.json, test: server/chatJobLogs.test.js }
+      - { kind: command, what: The job-logs tests, command: "node --test server/chatJobLogs.test.js", expect: "fail 0" }
+  - claim: Settings → Project → Folders chat Claude may read has a "Chats may read this project's job logs" switch (on by default, saved per project); off, a chat reads only its own branch's job logs, each as a single file, never the folder
+    done: [2]
+    files: [server/project.js, web/src/Settings.jsx, server/chatReadFolders.test.js]
+    evidence:
+      - { kind: test, what: The Settings route reads and changes the choice; off, no logs folder and the guard refuses other branches' logs, test: server/chatJobLogs.test.js }
+      - { kind: picture, what: The switch on (desktop), file: settings-job-logs.png }
+      - { kind: picture, what: The switch clicked off in the running app; the API then answered jobLogs false and chat-job-logs.json held read false, file: settings-job-logs-off.png }
+      - { kind: picture, what: The section at phone size, file: settings-job-logs-phone.png }
+  - claim: A message naming a branch (in full, or by a distinctive part after its last /) tells chat Claude that branch's latest job log and the logs of the commands run after its turn; the branch's own chat also hears of its run-after logs with the job note
+    done: [3]
+    files: [server/chatJobLogs.js, server/chat.js, server/jobLogNote.js, server/project.js]
+    evidence:
+      - { kind: test, what: namedBranches, runAfterLogs, branchLogsNote, and a main chat asked about feature/login-page gets both log paths, test: server/chatJobLogs.test.js }
+  - claim: The text chat Claude is told now says where the job logs are while it may read them, or that the person turned them off, instead of always claiming "job output and logs"
+    done: [4]
+    files: [server/chatGuard.js]
+    evidence:
+      - { kind: test, what: readFetchRule with and without the logs folder, test: server/chatJobLogs.test.js }
+  - claim: Docs and Code Space descriptions describe the new access and setting
+    done: [1, 2, 3, 4]
+    files: [docs/security.md, .branch-space/system.yaml, .branch-space/code/]
+    evidence:
+      - { kind: command, what: Full test suite, command: "npm test", expect: "fail 0", result: "3010 tests, 3004 pass, 0 fail (6 skip themselves)" }

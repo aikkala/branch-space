@@ -8,6 +8,7 @@
 
 import fs from 'node:fs';
 import { BackgroundWaits } from './backgroundWaits.js';
+import { runAfterLogs } from './chatJobLogs.js';
 
 /** At most this much of the end of a log is read (a stuck job's log can be tens of megabytes). */
 export const MAX_LOG_READ = 24 * 1024 * 1024;
@@ -182,9 +183,10 @@ const when = (ms, now) => {
 };
 
 /**
- * The note the chat is given about the job on its branch (`job`: { status, startedAt, endedAt, log, alive }, `alive`:
- * whether Claude's process is still running), or '' when there is no job. Small: the state, the times, what keeps the
- * process alive, a short tail of the log, and the log's path, which the chat may read for more.
+ * The note the chat is given about the job on its branch (`job`: { status, startedAt, endedAt, log, alive, handOvers },
+ * `alive`: whether Claude's process is still running), or '' when there is no job. Small: the state, the times, what
+ * keeps the process alive, a short tail of the log, and the paths of the log and of the full logs of the commands run
+ * after its turn (see runAfterLogs in chatJobLogs.js), which the chat may read for more.
  */
 export function jobLogNote(job, { now = Date.now(), digest } = {}) {
   if (!job) return '';
@@ -220,5 +222,9 @@ export function jobLogNote(job, { now = Date.now(), digest } = {}) {
     lines.push(job.log && !fs.existsSync(job.log) ? 'Its log is gone (cleaned up).' : 'It has no log to read.');
   }
   if (d && job.log) lines.push(`Its whole stream log (JSONL, one event per line, may be large: search it or read the end rather than all of it): ${job.log}`);
+  for (const r of runAfterLogs(job)) {
+    const how = r.running ? 'still running' : r.exitCode == null ? 'ended' : `exit code ${r.exitCode}`;
+    lines.push(`The full log of the command run after its turn (${r.n}, ${how}) \`${oneLine(r.command, 120)}\`: ${r.log}`);
+  }
   return `(About the Claude job that builds this branch, as of now:\n${lines.join('\n')})\n`;
 }

@@ -433,7 +433,8 @@ const READ_FOLDERS_HINT = 'Chat Claude can read everything inside these folders 
  * "Folders chat Claude may read": folders outside the project this project's chats may read, read-only (see
  * server/chatReadFolders.js). Each is a chip with × to take it off; a full path is added below, checked by the server,
  * which says why when it refuses one. A saved folder that no longer passes the checks (removed, or now a link to a
- * refused folder) is shown struck through and left out of chats. Counts from the next chat message.
+ * refused folder) is shown struck through and left out of chats. Below, a switch for whether chats may read the
+ * project's job logs (on by default, see server/chatJobLogs.js). Counts from the next chat message.
  */
 export function ChatReadFoldersSection() {
   const [data, setData] = useState(null);
@@ -480,7 +481,7 @@ export function ChatReadFoldersSection() {
           ))}
         </ul>
       ) : (
-        <p className="muted setting-note" title={READ_FOLDERS_HINT}>None: chats read only the project and its copies.</p>
+        <p className="muted setting-note" title={READ_FOLDERS_HINT}>None yet: chats read the project and its copies.</p>
       ))}
       {data && (
         <SettingRow name="Add a folder outside the project" hint="Its full path; chats may only read it." className="setting-add" title={READ_FOLDERS_HINT}>
@@ -492,10 +493,19 @@ export function ChatReadFoldersSection() {
                   title={full ? `At most ${data.max} folders: remove one first` : 'Let this project’s chats read everything inside this folder, from the next message on'}>Add</button>
         </SettingRow>
       )}
+      {data && (
+        <SettingSwitch checked={data.jobLogs !== false} disabled={saving} onChange={(on) => change({ jobLogs: on })}
+                       title="Chats may read this project’s job logs"
+                       hint="Read-only; Claude finds the latest logs of a branch you name."
+                       rowTitle={jobLogsHint(data.jobLogsFolder)} />
+      )}
       {error && <p className="error">{error}</p>}
     </SettingsSection>
   );
 }
+
+/** The hover text of "Chats may read this project's job logs" (`folder`: where the logs are, as the server shows it). */
+const jobLogsHint = (folder) => `Lets chat Claude read the logs of this project’s Claude jobs${folder ? ` (${folder})` : ''}, read-only: each job’s full transcript and the logs of the commands run after its turn, so it can answer what a job did or what happened while it ran. Nothing else in the project’s data (other chats, settings, tokens). A log holds everything said in its job, including anything pasted into it. Off: a chat reads only the logs of the job on its own branch, whose conversation it often continues anyway.`;
 
 /**
  * "Main line": which branch is this project's main line, the one finished work goes into and new work starts

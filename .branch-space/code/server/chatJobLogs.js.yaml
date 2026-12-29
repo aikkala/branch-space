@@ -1,0 +1,24 @@
+description: >
+  Settings → Project → "Chats may read this project's job logs" (on by default): lets the project's chats read its Claude job logs, read-only, and only the logs folder of its data folder (never other chats, settings or tokens), and points chat Claude at the latest logs of a branch the person's message names. Off, a chat reads only its own branch's job logs, each as a single file.
+symbols:
+  readChatJobLogs:
+    description: Whether the project's chats may read its job logs; on unless the person turned it off.
+    fingerprint: 4be60e36
+  saveChatJobLogs:
+    description: Saves the choice per project; turning it back on removes the file.
+    fingerprint: 990d1a4b
+  jobLogsDir:
+    description: The folder of the project's job logs in its data folder.
+    fingerprint: be36785c
+  runAfterLogs:
+    description: The logs of the commands Claude handed over in a job, preferring the full copy kept in the logs folder over the one in the job's run folder, leaving out those gone.
+    fingerprint: 77b932d2
+  jobLogFiles:
+    description: Every log of a job a chat may be pointed at that is still there, its stream log and its run-after logs.
+    fingerprint: "646e2613"
+  namedBranches:
+    description: The branches the person's message names, by full name or by the part after the last / when that is long and no other branch shares it, standing on their own (not inside a longer name or a file name), at most a few.
+    fingerprint: "91061e60"
+  branchLogsNote:
+    description: What chat Claude is told about the named branches' job logs, each branch's latest stream log and run-after logs with their state, or that it has none.
+    fingerprint: e5aa1751
