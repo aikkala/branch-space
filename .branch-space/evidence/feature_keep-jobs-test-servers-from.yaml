@@ -1,0 +1,22 @@
+done:
+  - CLAUDE.md, docs/development.md and the job setup text tell jobs to start test servers with --no-open
+  - The job hook turns down starting Branch Space's server without --no-open, with a message giving the fixed command
+  - map, --stop, --approve, --help, --version, --no-open and BRANCH_SPACE_NO_OPEN=1 are allowed; other commands untouched
+  - The phone tour, readme-shot and the server's restart are not affected
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: Jobs and developers are told to always give a hand-started test copy --no-open
+    done: [1]
+    files: [CLAUDE.md, docs/development.md, server/handOver.js]
+    evidence:
+      - { kind: command, what: The job setup text has the rule, command: "grep -c -e '--no-open' server/handOver.js", expect: "1" }
+  - claim: The hook refuses a server start without --no-open and allows the exceptions
+    done: [2, 3]
+    files: [server/jobHook.js, server/jobHandOver.test.js, .branch-space/code/server/jobHook.js.yaml]
+    evidence:
+      - { kind: test, what: Hook rule tests, test: server/jobHandOver.test.js }
+  - claim: The tour and README picture start the copy from server/index.js, which never opens a browser, and the restart already passes --no-open, so nothing needed changing
+    done: [4]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: text, what: startTestCopy spawns server/index.js directly, text: "scripts/phone-tour.mjs:1394 spawns server/index.js; bin/branch-space.js:607 passes --no-open" }

@@ -33,6 +33,8 @@ export const HAND_OVER_RULES = [
   `At most ${MAX_HAND_OVERS} per task. In that message the ${RUN_AFTER_MARK} line is the last line (no UNFINISHED or QUESTION line).`,
   'Run shorter commands in the foreground. A server you need while you work (for screenshots, say) may run with the',
   "Bash tool's run_in_background option; it is stopped when you finish.",
+  "A test copy of Branch Space started by hand (`node bin/branch-space.js --home <tmp> --port <spare port> --no-open <repo>`) must",
+  "always get `--no-open`, so nothing opens in the person's own browser; take screenshots with `scripts/screenshot.mjs`.",
 ];
 
 /**

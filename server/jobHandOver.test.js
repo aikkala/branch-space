@@ -341,3 +341,51 @@ test('make-files runs get the hook without the hand-over advice', () => {
   assert.equal(run.status, 2);
   assert.doesNotMatch(run.stderr, /RUN-AFTER/);
 });
+
+test('the hook turns down starting Branch Space without --no-open, and lets the rest through', () => {
+  for (const c of [
+    'node bin/branch-space.js --home /tmp/h --port 4100 /tmp/repo',
+    'node /w/bin/branch-space.js /tmp/repo',
+    'branch-space',
+    'branch-space --background',
+    'cd x && BRANCH_SPACE_HOME=/tmp/h node bin/branch-space.js --port 4100 repo',
+    'node bin/branch-space.js --port 4100 repo &\nsleep 2',
+  ]) {
+    assert.ok(['open', 'detach'].includes(blockedKind(c)), c);
+  }
+  assert.equal(blockedKind('node bin/branch-space.js --home /tmp/h repo'), 'open');
+  assert.equal(blockedKind('branch-space --background'), 'open');
+  const msg = blockedCommand('node bin/branch-space.js --home /tmp/h repo');
+  assert.match(msg, /--no-open/);
+  assert.match(msg, /node bin\/branch-space\.js --home <tmp> --port <spare port> --no-open <repo>/);
+  assert.match(blockedCommand('branch-space repo', { handOver: false }), /--no-open/);
+  for (const c of [
+    'node bin/branch-space.js --home /tmp/h --port 4100 --no-open /tmp/repo',
+    'node bin/branch-space.js --no-open --home /tmp/h repo',
+    'BRANCH_SPACE_NO_OPEN=1 node bin/branch-space.js --home /tmp/h repo',
+    'export BRANCH_SPACE_NO_OPEN=1; node bin/branch-space.js repo',
+    'branch-space --no-open repo',
+    'node bin/branch-space.js map status',
+    'branch-space map confirm web/src/App.jsx#App',
+    'node bin/branch-space.js --stop',
+    'node bin/branch-space.js --home /tmp/h --port 4100 --stop',
+    'branch-space --approve K7QF-2MX',
+    'branch-space --uninstall',
+    'node bin/branch-space.js --help',
+    'branch-space --version',
+    'node server/index.js /tmp/repo',
+    'echo "run branch-space to start it"',
+    'git commit -m "branch-space repo"',
+    'cat bin/branch-space.js',
+    'grep -n open bin/branch-space.js',
+    'npm run phone-tour -- --out /tmp/t',
+  ]) {
+    assert.equal(blockedKind(c), null, c);
+  }
+  assert.ok(hookDecision({ tool_name: 'Bash', tool_input: { command: 'branch-space repo' } }).block);
+  const run = (command) => spawnSync(process.execPath, [HOOK], { input: JSON.stringify({ tool_name: 'Bash', tool_input: { command } }), encoding: 'utf8' });
+  const blocked = run('node bin/branch-space.js --port 4100 repo');
+  assert.equal(blocked.status, 2);
+  assert.match(blocked.stderr, /--no-open/);
+  assert.equal(run('node bin/branch-space.js --port 4100 --no-open repo').status, 0);
+});
