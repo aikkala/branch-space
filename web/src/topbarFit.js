@@ -2,8 +2,17 @@
 // which layout the bar takes (one row, two rows or stacked, each first with the full title, then with only the logo).
 // App.jsx measures the buttons and the room each side of the bar has; this works out the rest, without the page.
 
-/** The order buttons fold in when the bar runs out of room: the first folds first. */
+/**
+ * The order buttons fold in when the bar runs out of room: the first folds first. ("Go to…" is not here: it is
+ * always in "More", see ALWAYS_FOLDED.)
+ */
 export const FOLD_ORDER = ['suggest', 'latest', 'github', 'clear', 'myversion', 'usage', 'trying'];
+
+/**
+ * Buttons that are always in "More", at every width, and never stand in the bar: "Go to…", which is seldom clicked
+ * (Ctrl+K, ⌘K or "/" open it). Since they are always folded, the "More" button always shows.
+ */
+export const ALWAYS_FOLDED = ['goto'];
 
 /** The key of the "More ▾" button in the layout; it counts only while something is folded into it. */
 export const MORE = 'more';
@@ -35,10 +44,11 @@ export function sideWidth(side, folded) {
  * The buttons to fold into "More", in `order` (FOLD_ORDER by default), until every side fits its room. `sides`:
  * [{ avail, itemGap, groupGap, groups: [[{ key, width, foldable }]] }], with the "More" button (key MORE) placed
  * where it shows. Only foldable buttons that are there (width above 0) fold, and only from a side that is too
- * wide; when nothing more can fold, the rest stays as it is.
+ * wide; when nothing more can fold, the rest stays as it is. The `always` keys (see ALWAYS_FOLDED) are folded from
+ * the start, need not be in `sides`, and come first in the result; with any of them, "More" always counts.
  */
-export function fitTopBar(sides, order = FOLD_ORDER) {
-  const folded = new Set();
+export function fitTopBar(sides, order = FOLD_ORDER, always = []) {
+  const folded = new Set(always);
   const where = new Map();
   sides.forEach((side, i) => side.groups.flat().forEach((item) => where.set(item.key, { side: i, item })));
   const tooWide = (side) => sideWidth(side, folded) > side.avail + 0.5;
@@ -52,7 +62,7 @@ export function fitTopBar(sides, order = FOLD_ORDER) {
     if (!next) break;
     folded.add(next);
   }
-  return order.filter((key) => folded.has(key));
+  return [...always, ...order.filter((key) => folded.has(key) && !always.includes(key))];
 }
 
 /** Window widths up to which the sides stack ('stacked'); wider windows let the measuring pick (see planTopBar). */
@@ -111,8 +121,9 @@ export function sideRooms(mode, dims, shift = 0) {
  * the one that folds the fewest buttons, the smaller move first). Only then does the next layout come. When nothing
  * fits, the last layout, with as much folded as can be. `sides` as for fitTopBar (left side first), without `avail`;
  * an item may have a `bare` width, used instead of its `width` in the "-logo" layouts (the title with only the logo).
+ * `always`: the keys always folded into "More" (see ALWAYS_FOLDED and fitTopBar).
  */
-export function planTopBar({ modes, inner, middle, gap, sides, order = FOLD_ORDER }) {
+export function planTopBar({ modes, inner, middle, gap, sides, order = FOLD_ORDER, always = [] }) {
   const dims = { inner, middle, gap };
   // The sides as they are in a layout with the given rooms (the title bare in the "-logo" layouts).
   const sizedFor = (mode, rooms) => sides.map((side, i) => ({
@@ -126,7 +137,7 @@ export function planTopBar({ modes, inner, middle, gap, sides, order = FOLD_ORDE
   // Tries a layout with the pair `shift` px off the middle: its plan when everything fits, else null.
   const tryMode = (mode, shift) => {
     const sized = sizedFor(mode, sideRooms(mode, dims, shift));
-    const folded = fitTopBar(sized, order);
+    const folded = fitTopBar(sized, order, always);
     if (!fits(sized, folded)) return null;
     return shift ? { mode, folded, shift } : { mode, folded };
   };
@@ -155,7 +166,7 @@ export function planTopBar({ modes, inner, middle, gap, sides, order = FOLD_ORDE
   }
   // Nothing fits: the last layout, centred, with as much folded as can be.
   const last = modes[modes.length - 1];
-  return { mode: last, folded: fitTopBar(sizedFor(last, sideRooms(last, dims)), order) };
+  return { mode: last, folded: fitTopBar(sizedFor(last, sideRooms(last, dims)), order, always) };
 }
 
 /**

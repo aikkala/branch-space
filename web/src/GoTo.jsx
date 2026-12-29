@@ -27,7 +27,7 @@ export function useGoToKeys(open, enabled = true) {
   }, [enabled]);
 }
 
-/** The top bar's button that opens "Go to…" (in "More" on a phone). */
+/** The button that opens "Go to…", always an item in the top bar's "More" menu (with its keys shown, except on a phone). */
 export function GoToButton({ onOpen, phone, active }) {
   const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform ?? '');
   return (

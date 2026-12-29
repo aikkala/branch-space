@@ -169,3 +169,8 @@ test('hints written for a mouse say tap, double-tap and pinch on a touch screen,
   assert.match(read('UnsavedChanges.jsx'), /Pick a file to see its diff\./);
   assert.doesNotMatch(read('unsavedChanges.js'), /Click a file/);
 });
+
+test('"Go to…" is not one of the phone\'s extra folds: it is in "More" at every width (ALWAYS_FOLDED)', async () => {
+  const { PHONE_EXTRA_FOLD } = await import('../web/src/touch.js');
+  assert.ok(!PHONE_EXTRA_FOLD.includes('goto'));
+});

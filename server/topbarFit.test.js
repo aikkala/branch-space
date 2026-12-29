@@ -1,7 +1,7 @@
 // Run with: npm test — which top-bar buttons fold into "More" so the branch picture's bar stays on one line.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fitTopBar, sideWidth, planTopBar, modesFor, sideRoom, sideRooms, MAX_SHIFT, MORE, MODES, logoOnly, arrangement } from '../web/src/topbarFit.js';
+import { fitTopBar, sideWidth, planTopBar, modesFor, sideRoom, sideRooms, MAX_SHIFT, MORE, MODES, logoOnly, arrangement, ALWAYS_FOLDED, FOLD_ORDER } from '../web/src/topbarFit.js';
 
 const item = (key, width, foldable = true) => ({ key, width, foldable });
 
@@ -169,4 +169,34 @@ test('the pair moves only as far as it must, never past MAX_SHIFT, and the row i
   assert.equal('shift' in over, false);
   // Nothing needs it: no shift, as before.
   assert.deepEqual(planTopBar(crowdedRight(0)), { mode: 'wide', folded: [] });
+});
+
+test('"Go to…" is always in "More", never in the bar, and is not one of the buttons that fold to fit', () => {
+  assert.deepEqual(ALWAYS_FOLDED, ['goto']);
+  assert.ok(!FOLD_ORDER.includes('goto'));
+});
+
+test('an always-folded button is folded even when everything fits, so the "More" button always counts', () => {
+  // Plenty of room: only "Go to…" is in "More", and "More" takes its room on the right.
+  assert.deepEqual(fitTopBar([left(1000), right(1000)], FOLD_ORDER, ['goto']), ['goto']);
+  assert.equal(sideWidth(right(1000), new Set(['goto'])), 80 + 21 + 90 + 6 + 70 + 6 + 60);
+});
+
+test('with an always-folded button, the "More" button\'s width counts from the start when deciding what else folds', () => {
+  // Without it, 267 fit in 270. With "Go to…" in "More", the side needs 267 + 6 + 60 = 333: "Get latest" folds
+  // (90 + 6 + 70 + 6 + 60 = 232 fits), and the always-folded key comes first.
+  assert.deepEqual(fitTopBar([left(1000), right(270)]), []);
+  assert.deepEqual(fitTopBar([left(1000), right(270)], FOLD_ORDER, ['goto']), ['goto', 'latest']);
+});
+
+test('planTopBar keeps the always-folded buttons in every layout it picks, also when nothing fits', () => {
+  const sides = [left(0), right(0)].map(({ avail, ...side }) => side);
+  const roomy = planTopBar({ modes: MODES, inner: 2000, middle: 200, gap: 12, sides, always: ['goto'] });
+  assert.equal(roomy.mode, 'wide');
+  assert.deepEqual(roomy.folded, ['goto']);
+  const cramped = planTopBar({ modes: MODES, inner: 100, middle: 200, gap: 12, sides, always: ['goto'] });
+  assert.equal(cramped.folded[0], 'goto');
+  assert.ok(cramped.folded.length > 1);
+  // Without `always`, a roomy bar folds nothing (and "More" stays hidden).
+  assert.deepEqual(planTopBar({ modes: MODES, inner: 2000, middle: 200, gap: 12, sides }).folded, []);
 });
