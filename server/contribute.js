@@ -354,7 +354,7 @@ export class Suggestions extends EventEmitter {
     }
     const sha = await this.out(custom.path, ['rev-parse', '--verify', '-q', `refs/heads/${branch ?? base}^{commit}`]);
     if (!sha) throw new Error(branch ? `There is no branch called ${branch} in your customised copy.` : `Your customised copy has no ${base} line to send.`);
-    const empty = { github, base, baseRef, branch, sha, from: baseRef, onTop: false, commits: [], diffstat: '', diff: '' };
+    const empty = { github, base, baseRef, branch, sha, from: baseRef, onTop: false, behind: 0, clash: false, commits: [], diffstat: '', diff: '' };
     if (!baseRef) return empty;
 
     let from = baseRef;
@@ -370,6 +370,13 @@ export class Suggestions extends EventEmitter {
         onTop = true;
       }
     }
+    // The main line is sent as it is: tell up front whether it merges cleanly into the official one, and how far behind it is.
+    let behind = 0;
+    let clash = false;
+    if (!branch) {
+      behind = Number(await this.out(custom.path, ['rev-list', '--count', `${sha}..${baseRef}`])) || 0;
+      clash = (await this.mergeTree(custom.path, baseRef, sha)).code !== 0;
+    }
     const [log, stat, diff] = await Promise.all([
       this.out(custom.path, ['log', '--no-merges', '--reverse', '-n100', '--format=%s%n%b%x1e', `${from}..${sha}`]),
       this.out(custom.path, ['diff', '--stat=100', `${from}...${sha}`]),
@@ -379,6 +386,8 @@ export class Suggestions extends EventEmitter {
       ...empty,
       from,
       onTop,
+      behind,
+      clash,
       commits: log.split('\x1e').map((c) => c.trim()).filter(Boolean),
       diffstat: stat,
       diff: clip(diff, MAX_DIFF, '[…the rest of the changes are cut short; see the list of changed files above]'),
@@ -405,6 +414,9 @@ export class Suggestions extends EventEmitter {
       base: changes.base,
       branch,
       changes: { count: changes.commits.length, list: changes.commits.map((c) => c.split('\n')[0]), files },
+      // How many commits the official main line has that yours doesn't, and whether yours clashes with it (main line only).
+      behind: changes.behind,
+      clash: changes.clash,
       // Changes made since the waiting suggestion was sent (they can be added to it).
       unsent: suggestion?.state === 'waiting' && suggestion.customisationPath === custom.path && suggestion.sentSha !== changes.sha,
       suggestion,
@@ -438,19 +450,23 @@ export class Suggestions extends EventEmitter {
    * on top of the official main line, made by the same person as the branch's last change.
    */
   async commitToSend(cwd, changes, title) {
-    if (!changes.onTop) return changes.sha;
-    const merged = await this.git(cwd, ['merge-tree', '--write-tree', '--no-messages', `--merge-base=${changes.from}`, changes.baseRef, changes.sha], { allowFail: true });
-    if (merged.code !== 0) {
-      throw new Error(
-        `The changes on ${changes.branch} clash with the latest official Branch Space, so they can't be sent by themselves. ` +
-          'Ask Claude on this branch to bring in the latest official Branch Space and sort out where they clash, then try again.',
-      );
+    if (!changes.onTop) {
+      // The main line goes as it is, but only if it merges cleanly into the freshly fetched official one (only the exit code matters).
+      if (!changes.branch && changes.baseRef && (await this.mergeTree(cwd, changes.baseRef, changes.sha)).code !== 0) throw new Error(clashText(null));
+      return changes.sha;
     }
+    const merged = await this.mergeTree(cwd, changes.baseRef, changes.sha, changes.from);
+    if (merged.code !== 0) throw new Error(clashText(changes.branch));
     const tree = merged.stdout.trim().split('\n')[0];
     const [name, email] = (await this.out(cwd, ['log', '-1', '--format=%an%x00%ae', changes.sha])).split('\0');
     const id = name && email ? ['-c', `user.name=${name}`, '-c', `user.email=${email}`] : [];
     const message = [title, '', ...changes.commits.map((c) => `- ${c.split('\n')[0]}`)].join('\n');
     return (await this.git(cwd, [...id, 'commit-tree', tree, '-p', changes.baseRef, '-m', message])).stdout.trim();
+  }
+
+  /** Try merging `sha` into `baseRef` without touching anything (from `mergeBase` when given): `code` 0 means no clash. */
+  mergeTree(cwd, baseRef, sha, mergeBase = null) {
+    return this.git(cwd, ['merge-tree', '--write-tree', '--no-messages', ...(mergeBase ? [`--merge-base=${mergeBase}`] : []), baseRef, sha], { allowFail: true });
   }
 
   /** Send `sha` to branch `head` of `fork`; a brand new fork can take a little while to be ready, so try a few times. */
@@ -490,6 +506,7 @@ export class Suggestions extends EventEmitter {
     if (!signedIn.ok) throw Object.assign(new Error(signedIn.help), { problem: signedIn.problem });
     const changes = await this.changes(custom, { branch });
     if (!changes.commits.length && !changes.diffstat) throw new Error(nothingText(branch));
+    if (changes.clash) throw new Error(clashText(null)); // before anything is made or sent (main line only)
 
     const previous = this.recordFor(custom, branch);
     const adding = previous?.state === 'waiting' && previous.customisationPath === custom.path;
@@ -633,3 +650,11 @@ export class Suggestions extends EventEmitter {
 }
 
 const nothingText = (branch) => (branch ? `${branch} has no changes to suggest yet.` : 'Your customised copy has no changes to suggest yet.');
+
+/** Why a suggestion that clashes with the latest official Branch Space isn't sent (`branch` null: the whole main line). */
+const clashText = (branch) =>
+  branch
+    ? `The changes on ${branch} clash with the latest official Branch Space, so they can't be sent by themselves. ` +
+      'Ask Claude on this branch to bring in the latest official Branch Space and sort out where they clash, then try again.'
+    : 'Your version clashes with the latest official Branch Space. Ask Claude in your customised copy to bring in the latest official Branch Space ' +
+      'and sort out the clashes, merge that into the main line, then try again.';

@@ -1,0 +1,14 @@
+done:
+  - On a release commit's panel, "Build on it" has a primary "Fix <name>…" button next to the secondary "New branch from this commit…" (with explanatory hover text)
+  - The "older point … start from <branch>" note is not shown on a release commit
+  - ReleaseSection no longer has the duplicate Fix button or the onFix prop
+  - Non-release commits are unchanged
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: A release commit's panel offers Fix <name> once, as the primary button in Build on it, and drops the older-point advice
+    done: [1, 2, 3, 4]
+    files: [web/src/SidePanel.jsx, web/src/Releases.jsx, server/graphPanelCards.test.js, scripts/phone-tour.mjs, .branch-space/code/web/src]
+    evidence:
+      - { kind: test, what: ReleaseSection has no Fix button; commit panel cards still follow conventions, test: server/graphPanelCards.test.js }
+      - { kind: picture, what: Release commit panel at 360x740 (new phone-tour screen commit-release), file: tour2/commit-release-360x740.png }
+      - { kind: command, what: Phone tour of the new screen passes, command: "npm run phone-tour -- --out /tmp/t --only commit-release --phone-only", expect: "Phone tour passed" }

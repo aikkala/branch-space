@@ -89,6 +89,26 @@ test('resolveCommit: a short or full hash names its commit; anything else is no 
   }
 });
 
+test('searchCommits: finds commits by message anywhere in history, ignoring case, as plain text', async () => {
+  const dir = tmp();
+  try {
+    const shas = await longRepo(dir, 12);
+    await git(['commit', '--allow-empty', '-m', 'Fix (weird) [bug]', '-m', 'body mentions Zebra'], { cwd: dir });
+    const repo = new Repo(dir);
+    assert.deepEqual((await repo.searchCommits('STEP 3')).map((c) => c.sha), [shas[2]]);
+    const many = await repo.searchCommits('step 1', 3);
+    assert.equal(many.length, 3);
+    assert.equal(many[0].subject, 'Step 12', 'newest first');
+    assert.equal((await repo.searchCommits('zebra')).length, 1, 'the body counts');
+    assert.equal((await repo.searchCommits('(weird) [bug]'))[0].subject, 'Fix (weird) [bug]', 'not a pattern');
+    assert.deepEqual(await repo.searchCommits('x'), []);
+    assert.deepEqual(await repo.searchCommits('--all'), []);
+    assert.deepEqual(await repo.searchCommits('nothing like this'), []);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('the picture gets every release however old, and a searched hash outside the newest 400 once asked for', async () => {
   const dir = tmp();
   let server;
@@ -132,6 +152,10 @@ test('the picture gets every release however old, and a searched hash outside th
     const step10 = s.commits.find((c) => c.sha === shas[9]);
     assert.ok(step10?.detached);
     assert.deepEqual(s.commits.slice(0, 2).map((c) => c.sha), [shas[2], shas[9]], 'old commits oldest first');
+
+    // Words from an old commit's message: found on the server, though it is not loaded.
+    const byMessage = await (await fetch(`${base}/commits/search?q=${encodeURIComponent('step 5')}&limit=50`)).json();
+    assert.ok(byMessage.commits.some((c) => c.sha === shas[4]));
 
     // An unknown hash: "No such commit".
     assert.deepEqual(await (await fetch(`${base}/commits/resolve?hash=0123456789abcdef`)).json(), { error: 'none' });

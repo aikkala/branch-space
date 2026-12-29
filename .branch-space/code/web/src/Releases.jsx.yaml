@@ -2,9 +2,9 @@ description: >
   The release parts of the page: a commit's release and its notes in the side panel, the main line's latest release, and the windows for marking and removing a release.
 symbols:
   ReleaseSection:
-    description: A card in a commit's side panel showing the releases marked there with their notes with a button to fix each on a new branch, or a button to mark the commit as a release.
+    description: A card in a commit's side panel showing the releases marked there with their notes and a link to remove the mark, or a button to mark the commit as a release.
     notes: Says so when the commit isn't on the main line, where releases usually go.
-    fingerprint: 96aa0abb
+    fingerprint: 8664c6a0
   MainLineReleases:
     description: In the main line's side panel, shows the latest release and how much work went in since, with a button to mark its newest point as a release.
     fingerprint: 82d1f940

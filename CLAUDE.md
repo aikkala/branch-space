@@ -73,6 +73,14 @@ fixed `--remote-debugging-port` (something else may answer there, such as the pe
 node scripts/screenshot.mjs "http://127.0.0.1:<test port>/?token=<token>" out.png [--width 1400 --height 1000] [--click "Console"] [--wait 1000] [--eval "<js>"]
 ```
 
+A test server started by hand always gets `--no-open`, so nothing opens in the person's own browser (without it
+`bin/branch-space.js` opens the project in the default browser; the job hook turns such a command down, see
+`server/jobHook.js`). Take pictures only with `scripts/screenshot.mjs`, which uses its own headless browser:
+
+```bash
+node bin/branch-space.js --home <tmp> --port <spare port> --no-open <repo>
+```
+
 The test server needs its login token (`<its home>/token`, see `server/loginToken.js`): the address it prints has it,
 and requests from scripts send `Authorization: Bearer <token>`.
 

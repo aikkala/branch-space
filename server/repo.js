@@ -895,6 +895,23 @@ export class Repo {
   }
 
   /**
+   * Commits on any branch, tag or remote branch whose message (subject or body) contains `text`, ignoring case
+   * (plain text, not a pattern), newest first, at most `limit`: [{ sha, subject, author, time, parents }]. Finds commits
+   * older than the ones the picture loads. Fewer than 2 characters finds nothing.
+   */
+  async searchCommits(text, limit = 8) {
+    const q = String(text ?? '').trim();
+    if (q.length < 2) return [];
+    const n = Math.min(50, Math.max(1, Number(limit) || 8));
+    const { stdout } = await this.run(
+      ['log', '--branches', '--tags', '--remotes', '--fixed-strings', '--regexp-ignore-case', `--max-count=${n}`,
+        `--format=%H${SEP}%P${SEP}%ct${SEP}%an${SEP}%s`, '--grep', q],
+      { allowFail: true },
+    );
+    return parseCommits(stdout);
+  }
+
+  /**
    * How many commits each branch has: all of them for the default branch, and for every other
    * branch the ones not (yet) on the default branch. Returns { [branchName]: count }.
    */

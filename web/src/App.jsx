@@ -442,6 +442,7 @@ export default function App() {
   const [goToOpen, setGoToOpen] = useState(false);
   const closeGoTo = useCallback(() => setGoToOpen(false), []);
   useGoToKeys(() => setGoToOpen(true), !!state && !codeSpace?.open);
+  const searchMessages = useCallback((text) => api(`/api/commits/search?q=${encodeURIComponent(text)}&limit=30`), []);
   const resolveHash = useCallback((hash) => api(`/api/commits/resolve?hash=${encodeURIComponent(hash)}`), []);
   // The commit jumped to rings for a moment so the eye finds it ({ sha, n }: `n` restarts the ring's animation).
   const [jumpFlash, setJumpFlash] = useState(null);
@@ -2053,7 +2054,7 @@ export default function App() {
           </div>
         </div>
       </header>
-      {goToOpen && <GoToPanel state={state} phone={phone} onPick={jumpTo} onClose={closeGoTo} resolveHash={resolveHash} />}
+      {goToOpen && <GoToPanel state={state} phone={phone} onPick={jumpTo} onClose={closeGoTo} resolveHash={resolveHash} searchMessages={searchMessages} />}
 
       <div className="stage">
         <Backdrop kind={theme.backdrop} view={view} />
