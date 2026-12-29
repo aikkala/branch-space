@@ -135,6 +135,7 @@ symbols:
   Repo.searchCommits:
     description: >
       Commits on any branch, tag or remote branch whose message contains some text (plain text, any case), newest first and capped, so "Go to…" finds commits older than the ones the picture loads.
+    fingerprint: 99c9e6b9
   Repo.resolveCommit:
     description: >
       The commit a typed hash (short or full) names, or why there is none (no such commit, or more than one starts with it). Takes only hashes, never branch names or other revisions.
