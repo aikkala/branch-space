@@ -1,0 +1,15 @@
+done:
+  - Found out whether commit-end fails on main too
+  - commit-end reaches "Mark as release" at every tour size
+claims:
+  - claim: commit-end failed on main too, because commit-release marked the first commit as a release and the later sizes reuse the same test server, so commit-end opened that marked commit.
+    done: [1]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: text, what: Reproduced before the fix, result: "commit-end failed at 360x740, 1280x800 and 1920x1080 with 'no Mark as release on screen'; the panel showed 'Release v395.0'" }
+  - claim: commit-release now marks the last commit dot, so commit-end's first dot stays unmarked.
+    done: [2]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: command, what: Tour run of both screens at all sizes, command: "npm run phone-tour -- --out /tmp/pt-check --only commit-end,commit-release", expect: "Phone tour passed" }
+      - { kind: picture, what: commit-end on desktop after the fix, file: commit-end-1280x800.png }
