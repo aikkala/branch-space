@@ -401,13 +401,14 @@ export class Suggestions extends EventEmitter {
 
   /**
    * Everything the "Suggest" dialog needs before anything is sent: { signedIn, changes: { count, list, files },
-   * github, base, branch, unsent, suggestion }. When GitHub can't be used, `signedIn` is { ok: false, problem, help }.
+   * github, base, branch, waitingHere, unsent, suggestion }. When GitHub can't be used, `signedIn` is { ok: false, problem, help }.
    */
   async prepare(custom, { branch = null } = {}) {
     if (!custom) throw new Error('There is no customisation to suggest. Press "Customise Branch Space…" to start one.');
     const [signedIn, changes] = await Promise.all([this.signedIn(), this.changes(custom, { branch })]);
     const files = changes.diffstat.split('\n').filter((l) => l.includes('|')).length;
     const suggestion = this.recordFor(custom, branch);
+    const waitingHere = suggestion?.state === 'waiting' && suggestion.customisationPath === custom.path;
     return {
       signedIn,
       github: changes.github,
@@ -418,7 +419,9 @@ export class Suggestions extends EventEmitter {
       behind: changes.behind,
       clash: changes.clash,
       // Changes made since the waiting suggestion was sent (they can be added to it).
-      unsent: suggestion?.state === 'waiting' && suggestion.customisationPath === custom.path && suggestion.sentSha !== changes.sha,
+      // A suggestion of this slot from this customisation waits for review, and whether changes came after it was sent.
+      waitingHere,
+      unsent: waitingHere && suggestion.sentSha !== changes.sha,
       suggestion,
     };
   }

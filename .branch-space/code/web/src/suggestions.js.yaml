@@ -7,6 +7,12 @@ symbols:
   hasNewChanges:
     description: Tells whether a branch changed after its waiting suggestion was sent.
     fingerprint: fea80b85
+  canAddChanges:
+    description: Tells whether "Add my latest changes…" should be offered, which is when the person's own waiting suggestion has changes made after it was sent.
+    fingerprint: 89617def
+  suggestOutcome:
+    description: Reads what the server's prepare answered and says whether the Suggest window should offer a new suggestion, add changes to a waiting one, or say nothing is new since it was sent.
+    fingerprint: eadf9518
   branchTag:
     description: The few words shown after a branch's name in the picture about its suggestion.
     fingerprint: c2d70085
