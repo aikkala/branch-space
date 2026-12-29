@@ -24,6 +24,21 @@ export function hasNewChanges(record, sha) {
   return record?.state === 'waiting' && !!sha && !!record.sentSha && record.sentSha !== sha;
 }
 
+/**
+ * Whether "Add my latest changes…" is worth offering: the suggestion waits, is the person's own, and its slot's tip
+ * (the branch's, or the main line's: `sha`) moved after it was sent.
+ */
+export const canAddChanges = (record, sha) => !!record?.mine && hasNewChanges(record, sha);
+
+/**
+ * What the Suggest window should do with what the server's /prepare said: 'add' (a waiting suggestion gets the
+ * changes made since), 'nothing-new' (it waits and nothing changed since: don't offer a second one) or 'new'.
+ */
+export function suggestOutcome(ready) {
+  if (!ready?.waitingHere) return 'new';
+  return ready.unsent ? 'add' : 'nothing-new';
+}
+
 /** The few words after a branch's name in the picture, or null. */
 export function branchTag(record) {
   if (!record) return null;

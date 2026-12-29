@@ -1,4 +1,5 @@
 // "Suggest this to Branch Space": run with npm test.
+import { suggestOutcome } from '../web/src/suggestions.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -202,11 +203,16 @@ test('drafts the text, makes a fork, sends the changes and opens the suggestion,
     // Changes made after sending can be added to the waiting suggestion (no second one is opened).
     await commit(custom.path, 'clock.js', 'tick tock', 'Make the clock tick');
     assert.equal((await suggestions.prepare(custom)).unsent, true);
+    assert.equal(suggestOutcome(await suggestions.prepare(custom)), 'add');
     const again = await suggestions.send(custom, { confirmed: true });
     assert.equal(again.number, 42);
     assert.equal(gh.prs, 1);
     assert.equal(await out(repoUrl('someone/branch-space'), ['rev-parse', 'suggestion/show-a-clock']), await out(custom.path, ['rev-parse', 'main']));
     assert.equal((await suggestions.prepare(custom)).unsent, false);
+    // Nothing changed since: the window says so, instead of offering a second suggestion.
+    const idle = await suggestions.prepare(custom);
+    assert.equal(idle.waitingHere, true);
+    assert.equal(suggestOutcome(idle), 'nothing-new');
 
     // Looked at again only now and then.
     const calls = gh.calls.length;

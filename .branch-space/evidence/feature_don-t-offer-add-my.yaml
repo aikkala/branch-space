@@ -1,0 +1,11 @@
+done:
+  - "Add my latest changes…" is shown only when the tip moved past sentSha (main line or branch)
+  - The Suggest window says "Nothing new since you sent <title>" with only Close, no draft, no form, when a waiting suggestion has no new commits
+  - Behaviour with new changes and for turned-down branch suggestions is kept
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The status window offers "Add my latest changes…" only with new changes, and the Suggest window shows a "nothing new" message instead of a duplicate form.
+    done: [1, 2, 3]
+    files: [server/contribute.js, web/src/suggestions.js, web/src/Suggest.jsx, web/src/App.jsx, .branch-space/code/web/src/suggestions.js.yaml]
+    evidence:
+      - { kind: test, what: add / nothing-new / new decisions, test: [server/suggestions.test.js, server/contribute.test.js] }

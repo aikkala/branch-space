@@ -4,7 +4,7 @@ import { Modal } from './Dialogs.jsx';
 import { MarkdownField } from './MarkdownField.jsx';
 import { BackToOfficialDialog } from './MyVersion.jsx';
 import { DiscardDialog, RUNNING_NOTE, openCustomisation } from './Customise.jsx';
-import { branchSuggestion, hasNewChanges, includedText, suggestionLabel, suggestionsSummary } from './suggestions.js';
+import { branchSuggestion, canAddChanges, hasNewChanges, suggestOutcome, includedText, suggestionLabel, suggestionsSummary } from './suggestions.js';
 import { GithubSignIn } from './GithubSignIn.jsx';
 
 // "Suggest this to Branch Space": offer a branch of the person's customised copy (or the whole of its main line) to
@@ -80,7 +80,7 @@ function SuggestDialog({ branch = null, onCancel, onSent }) {
     try {
       const res = await api('/api/launcher/suggestion/prepare', { branch });
       setReady(res);
-      if (andDraft && res.changes.count > 0 && !res.unsent) draft();
+      if (andDraft && res.changes.count > 0 && suggestOutcome(res) === 'new') draft();
     } catch (err) {
       setError(err.message);
     } finally {
@@ -106,7 +106,9 @@ function SuggestDialog({ branch = null, onCancel, onSent }) {
   };
 
   const busy = sending;
-  const adding = !!ready?.unsent;
+  const outcome = suggestOutcome(ready);
+  const adding = outcome === 'add';
+  const nothingNew = outcome === 'nothing-new' && !!ready?.signedIn.ok;
   const nothing = ready && ready.changes.count === 0;
   const editField = (set) => (e) => {
     set(e.target.value);
@@ -128,6 +130,13 @@ function SuggestDialog({ branch = null, onCancel, onSent }) {
     content = checking ? <p className="muted">Checking your changes and GitHub…</p> : null;
   } else if (!ready.signedIn.ok) {
     content = <GithubHelp signedIn={ready.signedIn} onRetry={() => check({ andDraft: true })} busy={checking} />;
+  } else if (nothingNew) {
+    content = (
+      <p>
+        Nothing new since you sent <a href={ready.suggestion.url} target="_blank" rel="noreferrer">{ready.suggestion.title}</a>.
+        It is waiting for review{branch ? `, and ${branch} has no changes since` : ''}.
+      </p>
+    );
   } else if (nothing) {
     content = branch ? (
       <p>There is nothing to suggest on {branch} yet: it has no changes that the official Branch Space doesn't have.</p>
@@ -207,18 +216,18 @@ function SuggestDialog({ branch = null, onCancel, onSent }) {
     );
   }
 
-  const canSend = ready?.signedIn.ok && !nothing && !clash && single && !busy && (adding || (title.trim() && !drafting));
+  const canSend = ready?.signedIn.ok && !nothing && !nothingNew && !clash && single && !busy && (adding || (title.trim() && !drafting));
   return (
     <Modal onCancel={busy ? () => {} : onCancel}>
       <form onSubmit={send}>
         <h2>
-          {adding ? 'Add your latest changes to your suggestion?' : branch ? `Suggest ${branch} to Branch Space` : 'Suggest all of your version to Branch Space'}
+          {adding ? 'Add your latest changes to your suggestion?' : nothingNew ? 'Nothing new to add' : branch ? `Suggest ${branch} to Branch Space` : 'Suggest all of your version to Branch Space'}
         </h2>
         {content}
         {error && <div className="error">{error}</div>}
         <div className="actions">
-          <button type="button" onClick={onCancel} disabled={busy}>{ready?.signedIn.ok && !nothing ? 'Not now' : 'Close'}</button>
-          {ready?.signedIn.ok && !nothing && (
+          <button type="button" onClick={onCancel} disabled={busy}>{ready?.signedIn.ok && !nothing && !nothingNew ? 'Not now' : 'Close'}</button>
+          {ready?.signedIn.ok && !nothing && !nothingNew && (
             <button type="submit" className="primary" disabled={!canSend} title={clash ? clashHelp : single ? undefined : 'Tick the box above first'}>
               {sending ? 'Sending to GitHub…' : adding ? 'Add my changes' : 'Send suggestion'}
             </button>
@@ -233,7 +242,7 @@ function SuggestDialog({ branch = null, onCancel, onSent }) {
  * How a suggestion stands, with what the person can do next. For the whole main line: finish the customisation once
  * it is answered (keep, discard, start anew). For a branch: add new changes, suggest it again, or stop following it.
  */
-function StatusDialog({ suggestion, myVersion, testCopy, busyAll, onCancel, onChanged, onSuggestMore }) {
+function StatusDialog({ suggestion, tip, myVersion, testCopy, busyAll, onCancel, onChanged, onSuggestMore }) {
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
   const [backDialog, setBackDialog] = useState(false);
@@ -326,7 +335,7 @@ function StatusDialog({ suggestion, myVersion, testCopy, busyAll, onCancel, onCh
       <div className="actions">
         <button onClick={onCancel} disabled={!!busy}>Close</button>
         <button onClick={checkNow} disabled={!!busy}>{busy === 'check' ? 'Checking…' : 'Check now'}</button>
-        {s.state === 'waiting' && s.mine && onSuggestMore && (
+        {canAddChanges(s, tip) && onSuggestMore && (
           <button onClick={onSuggestMore} disabled={!!busy}>Add my latest changes…</button>
         )}
         {s.branch && s.state !== 'waiting' && (
@@ -401,7 +410,7 @@ function SuggestionsDialog({ suggestions, onOpen, onCancel }) {
  * opens the "Suggest" window for a branch (or with null, for the whole main line), `showSuggestion(record)` how one
  * stands, `showAll()` the list. Render `dialog` somewhere.
  */
-export function useSuggest({ customisation, myVersion, testCopy, busyAll, toast, refresh }) {
+export function useSuggest({ customisation, mainSha, branches, myVersion, testCopy, busyAll, toast, refresh }) {
   const [open, setOpen] = useState(null); // { kind: 'send', branch } | { kind: 'status', number, record } | { kind: 'list' } | { kind: 'discard' }
   const list = customisation?.suggestions ?? (customisation?.suggestion ? [customisation.suggestion] : []);
   const close = () => setOpen(null);
@@ -428,6 +437,7 @@ export function useSuggest({ customisation, myVersion, testCopy, busyAll, toast,
     dialog = (
       <StatusDialog
         suggestion={record}
+        tip={record.branch ? branches?.find((b) => b.name === record.branch)?.sha : mainSha}
         myVersion={myVersion}
         testCopy={testCopy}
         busyAll={busyAll}
