@@ -56,3 +56,12 @@ claims:
     files: [.branch-space/]
     evidence:
       - { kind: command, what: Descriptions of the touched files are current, command: "node bin/branch-space.js map status | grep -E 'MyVersion|Suggest.jsx|TopBarFit|Trying|tryingChip' ; test $? -eq 1" }
+  - claim: The full phone tour passes with the new top bar (styles.css and the frame shared by every page changed)
+    done: [4, 6]
+    files: [web/src/styles.css]
+    evidence:
+      - kind: command
+        what: Full phone tour, every screen at phone and desktop sizes
+        command: "npm run phone-tour -- --out /tmp/tour-full-tidy-top-bar"
+        expect: Phone tour passed
+        result: "Passed: 740 screenshots of 187 screens, no failing checks (report in tour-full in the branch's outputs folder). Its 3 'text cut off' notes are the task list button's 'Autopilot' at the bottom of phone screens, which this branch doesn't touch."
