@@ -6,7 +6,7 @@ symbols:
     fingerprint: a311dcd4
   blockedKind:
     description: Whether a command detaches, waits in a loop, starts Branch Space's server without --no-open, or may run.
-    fingerprint: e294fa28
+    fingerprint: 2bd8b622
   blockedCommand:
     description: The message Claude gets for a command that is turned down, or nothing when it may run.
     fingerprint: ba959c5a
