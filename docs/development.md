@@ -27,6 +27,20 @@ npx vite build
 `CLAUDE.md` has the code's layout and conventions. `.branch-space/system.yaml` describes each part of the app, and the
 [Code Space design](code-space.md) explains those descriptions.
 
+## Running a test copy by hand
+
+To try the app or take screenshots without touching your own Branch Space, start a test copy with its own home folder and
+a spare port. Always give it `--no-open` (or set `BRANCH_SPACE_NO_OPEN=1`): without it `bin/branch-space.js` opens the
+project in your default browser. Jobs' Claude is told the same, and its hook (`server/jobHook.js`) turns down a command
+that starts the server without it. `map`, `--stop`, `--approve`, `--uninstall`, `--help` and `--version` never open a page.
+
+```bash
+node bin/branch-space.js --home <tmp> --port <spare port> --no-open <repo>
+node scripts/screenshot.mjs "http://127.0.0.1:<spare port>/?token=<token>" out.png   # its own headless browser
+```
+
+The phone tour and the README picture start their test copy from `server/index.js` directly, which never opens a browser.
+
 ## How it works
 
 ```

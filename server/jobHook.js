@@ -12,12 +12,20 @@ import { RUN_AFTER_MARK } from './handOver.js';
 // `bin/job-hook.js` before each Bash command, with the call as JSON on its stdin; exit code 2 turns the command down,
 // and what it printed on stderr is shown to Claude. The checks are kept conservative, so ordinary commands
 // (`a && b`, `2>&1`, `&>log`, quoted text that mentions nohup) always pass; only the shapes that detach or poll are
-// turned down.
+// turned down. Also turned down: starting Branch Space's own server without `--no-open`, which opens the project in
+// the person's own browser (see bin/branch-space.js).
 
 /** The line a job ends its final message with to hand a long command over (see handOver.js). */
 const HAND_OVER = `\`${RUN_AFTER_MARK} <command>\``;
 
 const SCRIPT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'job-hook.js');
+
+/** What Claude is told when it starts Branch Space's server without `--no-open` (it would open the person's browser). */
+const NO_OPEN_MESSAGE =
+  "Branch Space blocked this command: it starts Branch Space's server without `--no-open`, which opens a page in the " +
+  "person's own browser. Start a test copy with `--no-open` (or `BRANCH_SPACE_NO_OPEN=1` in front), for example " +
+  '`node bin/branch-space.js --home <tmp> --port <spare port> --no-open <repo>`, and take screenshots with ' +
+  '`scripts/screenshot.mjs`, which uses its own headless browser.';
 
 /** What Claude is told when a command is turned down, by kind. */
 export const BLOCK_MESSAGES = Object.freeze({
@@ -27,6 +35,8 @@ export const BLOCK_MESSAGES = Object.freeze({
     'Branch Space runs it in this folder after your turn and resumes this conversation with its exit code and output. ' +
     'Run shorter commands in the foreground. A server you need while you work (for screenshots, say) may run with the ' +
     "Bash tool's run_in_background option; it is stopped when you finish.",
+  open:
+    NO_OPEN_MESSAGE,
   wait:
     'Branch Space blocked this command: it waits in a loop (while/until with sleep or pgrep), which can keep you ' +
     `waiting on a command that nothing reports back from. For a command that may take more than a few minutes, commit your work and end your final message with the line ${HAND_OVER}: ` +
@@ -40,6 +50,7 @@ export const BLOCK_MESSAGES = Object.freeze({
  * commands short and in the foreground.
  */
 export const BLOCK_MESSAGES_NO_HAND_OVER = Object.freeze({
+  open: NO_OPEN_MESSAGE,
   detach:
     'Branch Space blocked this command: it detaches a process (nohup, setsid, disown or a trailing `&`), and nothing ' +
     'would wake you again when it ends. Run it in the foreground. A server you need while you work may run with the ' +
@@ -128,12 +139,35 @@ const WAIT_LOOP = new RegExp(
   'm',
 );
 
+// `branch-space …` or `node …/bin/branch-space.js …`, with the rest of that simple command after it.
+const BRANCH_SPACE_RUN = new RegExp(
+  `${AT_COMMAND}(?:branch-space|node(?:js)?[ \\t]+(?:-\\S+[ \\t]+)*\\S*bin/branch-space\\.js)${WORD_END}([^;&|\\n)]*)`,
+  'gm',
+);
+// What branch-space does without starting a server (so without opening a page): see bin/branch-space.js.
+const NO_SERVER_ARGS = new Set(['--stop', '--approve', '--uninstall', '-h', '--help', '-v', '--version', '--update', '--official']);
+const NO_OPEN_ENV = /BRANCH_SPACE_NO_OPEN=["']?1/;
+
+/** Whether `command` starts Branch Space's server (which opens the browser) without `--no-open`. */
+function opensBrowser(command, shape) {
+  if (NO_OPEN_ENV.test(String(command ?? ''))) return false;
+  for (const m of shape.matchAll(BRANCH_SPACE_RUN)) {
+    const args = m[1].split(/[ \t]+/).filter(Boolean);
+    if (args[0] === 'map' || args.includes('--no-open')) continue; // (`map` only as the first word: see bin/branch-space.js)
+    if (args.some((a) => NO_SERVER_ARGS.has(a) || a.startsWith('--approve='))) continue;
+    return true;
+  }
+  return false;
+}
+
 /**
  * Whether Branch Space turns down `command` in a job: 'detach' (nohup, setsid, disown, or a backgrounding `&` ending a
- * line), 'wait' (a while/until loop with sleep or pgrep), or null when it may run.
+ * line), 'wait' (a while/until loop with sleep or pgrep), 'open' (starts Branch Space's server without `--no-open`,
+ * which would open the person's browser), or null when it may run.
  */
 export function blockedKind(command) {
   const shape = shellSkeleton(command);
+  if (opensBrowser(command, shape)) return 'open';
   if (DETACH_WORD.test(shape) || TRAILING_AMP.test(shape)) return 'detach';
   if (WAIT_LOOP.test(shape)) return 'wait';
   return null;
