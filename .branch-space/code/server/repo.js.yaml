@@ -10,7 +10,7 @@ symbols:
       - Report and move what the project's own folder has open (the "Your project folder" pin)
     notes: >
       Merges into a branch nobody has open are built without touching any files; a branch open in a folder with uncommitted changes is never merged into. Merge checks are cached by the two commits involved. Built to stay quick with thousands of branches: the commit ids read with the branches are reused rather than looked up again, answers that can't change (whether one commit is in another's history, which files of a commit hold conflict marks) are remembered, and every cache keeps enough entries for all branches (cacheCap). Those answers are kept across restarts too (answersToKeep, takeAnswers, see server/gitAnswers.js).
-    fingerprint: "89735cc9"
+    fingerprint: "d1852dbc"
   Repo.remoteVsDefault:
     description: >
       Says whether each branch on the remote (including ones only on GitHub, such as a PR opened there) can be brought into the main line, keyed by its drawn origin/… name. Without a local main line it compares with GitHub's copy of it instead.
@@ -124,6 +124,18 @@ symbols:
   Repo.relation:
     description: How two commits relate (the same, one in the other's history either way, or apart), with one git call instead of two, remembering both answers.
     fingerprint: f35ee6cd
+  Repo.commits:
+    description: >
+      The commits the branch picture draws: the newest few hundred on every branch, plus the ones asked for always (every release, commits searched for with "Go to…"); those older than that window are added at the start, marked as detached, with the branch line they lie on when there is one, so the picture can put them there with a gap.
+    fingerprint: a298c73d
+  Repo.firstParentLines:
+    description: >
+      For a few commits, the branch whose first-parent line each one is on and how many steps back from its tip, in one git call (name-rev) for those not asked about before; an answer is kept while its branch is there, "on no line" until a branch is made or removed.
+    fingerprint: "33d2b6e4"
+  Repo.resolveCommit:
+    description: >
+      The commit a typed hash (short or full) names, or why there is none (no such commit, or more than one starts with it). Takes only hashes, never branch names or other revisions.
+    fingerprint: 933e6ba0
   Repo.isAncestor:
     description: Whether one commit is part of another's history; remembered for commit ids, since the answer never changes.
     fingerprint: ac69d603
