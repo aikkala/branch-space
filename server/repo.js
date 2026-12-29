@@ -13,6 +13,17 @@ const MERGE_METHOD_KEY = 'branchspace.mergemethod';
 // cache never forgets entries the very next picture asks for again.
 const CACHE_MIN = 5000;
 const FULL_SHA = /^([0-9a-f]{40}|[0-9a-f]{64})$/;
+
+/** Commits as `git log` writes them with the format commits() uses (newest first, as git gives them). */
+function parseCommits(stdout) {
+  return String(stdout ?? '')
+    .split('\n')
+    .filter(Boolean)
+    .map((line) => {
+      const [sha, parents, time, author, subject] = line.split(SEP);
+      return { sha, parents: parents ? parents.split(' ') : [], time: Number(time), author, subject };
+    });
+}
 // How many branches' records of moves one git call reads (see Repo.branchStarts): few enough to stay well within the
 // length of a command line.
 const STARTS_AT_ONCE = 500;
@@ -811,25 +822,69 @@ export class Repo {
     return ref.startsWith('origin/') ? ref.slice('origin/'.length) || null : null;
   }
 
-  /** The newest `limit` commits on all branches; with `extra` (e.g. the folder's current commit), those too. */
-  async commits(limit = 400, extra = []) {
-    const { stdout } = await this.run([
-      'log',
-      '--branches',
-      '--remotes',
-      ...extra,
-      '--topo-order',
-      `-n${limit}`,
-      `--format=%H${SEP}%P${SEP}%ct${SEP}%an${SEP}%s`,
-    ]);
-    return stdout
-      .split('\n')
-      .filter(Boolean)
-      .map((line) => {
-        const [sha, parents, time, author, subject] = line.split(SEP);
-        return { sha, parents: parents ? parents.split(' ') : [], time: Number(time), author, subject };
-      })
-      .reverse(); // oldest first
+  /**
+   * The newest `limit` commits on all branches; with `extra` (e.g. the folder's current commit, the commits releases
+   * point to), those too. `always`: commits drawn even when they are older than that window (every release, a commit
+   * searched for): each one left outside it is added at the start, oldest first, marked `detached`, and, when it lies
+   * on a branch's first-parent line, with that branch (`line`) and how many steps back from its tip it is (`steps`),
+   * so the picture can put it on that line with a gap (see layout.js).
+   */
+  async commits(limit = 400, extra = [], always = []) {
+    const format = `--format=%H${SEP}%P${SEP}%ct${SEP}%an${SEP}%s`;
+    const { stdout } = await this.run(['log', '--branches', '--remotes', ...extra, '--topo-order', `-n${limit}`, format]);
+    const list = parseCommits(stdout).reverse(); // oldest first
+    const have = new Set(list.map((c) => c.sha));
+    const missing = [...new Set(always)].filter((sha) => FULL_SHA.test(sha ?? '') && !have.has(sha));
+    if (!missing.length) return list;
+    const old = await this.run(['log', '--no-walk=unsorted', format, ...missing], { allowFail: true });
+    const detached = parseCommits(old.stdout).filter((c) => !have.has(c.sha));
+    if (!detached.length) return list;
+    const lines = await this.firstParentLines(detached.map((c) => c.sha));
+    for (const c of detached) Object.assign(c, { detached: true }, lines[c.sha] ?? {});
+    // Oldest first, like the rest: further back on the same line first, else by time.
+    detached.sort((a, b) => (a.line && a.line === b.line ? b.steps - a.steps : a.time - b.time));
+    return [...detached, ...list];
+  }
+
+  /**
+   * For each of `shas`, the branch whose first-parent line it is on and how many steps back from that branch's tip,
+   * as git's name-rev names it (`main~523`): { [sha]: { line, steps } }, leaving out commits only reached through a
+   * merge or not on any branch. One git call, the last answer kept while the commits and branch tips stay the same.
+   */
+  async firstParentLines(shas) {
+    if (!shas.length) return {};
+    const tips = await this.run(['for-each-ref', '--format=%(objectname)', 'refs/heads'], { allowFail: true });
+    const key = `${[...shas].sort().join(',')}|${crypto.createHash('sha1').update(tips.stdout).digest('hex')}`;
+    if (this.lineCache?.key === key) return this.lineCache.lines;
+    const { code, stdout } = await this.run(['name-rev', '--name-only', '--refs=refs/heads/*', ...shas], { allowFail: true });
+    const lines = {};
+    if (code === 0) {
+      stdout.split('\n').forEach((name, i) => {
+        const m = /^(.+?)~(\d+)$/.exec(name.trim());
+        if (m && i < shas.length && !m[1].includes('^')) lines[shas[i]] = { line: m[1], steps: Number(m[2]) };
+      });
+    }
+    this.lineCache = { key, lines };
+    return lines;
+  }
+
+  /**
+   * The commit a hash (4 to 40 hex digits, short or full) names: { sha, subject, author, time, parents }, or
+   * { error: 'none' | 'ambiguous' } when no commit, or more than one, starts with it. Only hashes are taken, never
+   * branch names or other revisions.
+   */
+  async resolveCommit(hash) {
+    const h = String(hash ?? '').trim().toLowerCase();
+    if (!/^[0-9a-f]{4,40}$/.test(h)) return { error: 'none' };
+    const r = await this.run(['rev-parse', '--verify', '--quiet', `${h}^{commit}`], { allowFail: true });
+    const sha = r.stdout.trim();
+    if (r.code !== 0 || !FULL_SHA.test(sha)) {
+      // (--quiet hides why; ask once more to tell "more than one commit starts with it" from "none does".)
+      const why = await this.run(['rev-parse', '--verify', `${h}^{commit}`], { allowFail: true });
+      return { error: /ambiguous/i.test(why.stderr ?? '') ? 'ambiguous' : 'none' };
+    }
+    const { stdout } = await this.run(['log', '--no-walk', `--format=%H${SEP}%P${SEP}%ct${SEP}%an${SEP}%s`, sha]);
+    return parseCommits(stdout)[0] ?? { error: 'none' };
   }
 
   /**

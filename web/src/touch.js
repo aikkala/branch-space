@@ -80,9 +80,9 @@ export function pinchView(start, a0, b0, a1, b1, limits = ZOOM) {
 /**
  * The top-bar buttons that go into "More" on a phone, besides the ones folded to fit: PRs & issues and the queue
  * (which never fold on a wider screen), Code Space (on a wider screen it is the tall button that slides in at the
- * right edge, which a finger never finds) and Settings.
+ * right edge, which a finger never finds), Settings and "Go to…" (opened with keys on a wider screen).
  */
-export const PHONE_EXTRA_FOLD = ['prs', 'queue', 'codespace', 'settings'];
+export const PHONE_EXTRA_FOLD = ['prs', 'queue', 'codespace', 'settings', 'goto'];
 
 /**
  * On a phone the top bar keeps just the project, the chat, the Console, sending the main line (when there is something to send) and "More": every button that may fold goes
