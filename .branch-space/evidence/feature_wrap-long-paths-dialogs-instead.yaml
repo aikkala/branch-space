@@ -1,0 +1,10 @@
+done:
+  - Long unbroken paths, branch names and URLs wrap inside every dialog (.modal)
+  - The start screen's my-version notice wraps them too
+claims:
+  - claim: .modal and .my-version-notice now use overflow-wrap anywhere, so long backScript paths wrap
+    done: [1, 2]
+    files: [web/src/styles.css]
+    evidence:
+      - { kind: command, what: CSS rules carry the property, command: "grep -c 'overflow-wrap: anywhere' web/src/styles.css", expect: "" }
+      - { kind: text, what: Lint, build and tests pass; screenshots not taken (the full phone tour is handed over to run after), text: "see RUN-AFTER phone tour" }
