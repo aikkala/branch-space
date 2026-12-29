@@ -18,6 +18,12 @@ symbols:
   senseSection:
     description: The report's "Does it make sense" part (--sense) — how many screens got each verdict on phones and on desktop, the screens where the two differ, the verdicts changed since the earlier run, then per screen its phone and desktop verdicts on one line with its situation and findings, the confusing screens first; a kind this run didn't judge shows the earlier run's verdict.
     fingerprint: adf79e0c
+  screensFor:
+    description: The screens `--only` picks, those whose names start with one of the given prefixes (all of them when there are none); throws, naming the prefix, when one matches no screen.
+    fingerprint: a93af845
+  onlyLine:
+    description: The line printed at the start of a partial run, naming the screens the --only prefixes picked.
+    fingerprint: 2007c75b
   addWorkingBranch:
     description: Makes the branch Claude is still building in the demo project, with the first step it committed there (in the main demo at a pinned time, see pinMainTime; not in the autopilot copy).
     fingerprint: c1cd2122

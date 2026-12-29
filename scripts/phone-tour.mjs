@@ -15,7 +15,8 @@
 // --phone-only    only the phone sizes (a quicker run)
 // --desktop-only  only the desktop sizes, for example `--sense --desktop-only` to judge the desktop screens without
 //                 redoing the phones (the earlier run's phone verdicts, if it had --sense, are shown beside them)
-// --only          just the screens whose names start with one of these (see --list)
+// --only          just the screens whose names start with one of these (see --list); the picked names are printed first,
+//                   and a prefix that matches no screen stops the run
 // --mouse         take the phone sizes with a mouse instead of a touch screen
 // --compare       compare each screenshot with the same one in an earlier run's folder, and show what changed. By
 //                 default the tour compares with its own last run (remembered in its folder in the system's temporary
@@ -146,6 +147,25 @@ export function parseTourArgs(argv) {
  */
 export function tourTip(opts) {
   return opts.only.length ? null : 'Tip: this full run takes about 18 minutes. For a change, run just its screens: --only <screens> --phone-only (see --list).';
+}
+
+/**
+ * The screens `--only` picks: those whose names start with one of the prefixes (all of them when there are none).
+ * Throws, naming the prefix, when a prefix matches no screen, so a typo never passes as an empty run.
+ */
+export function screensFor(screens, only) {
+  if (!only.length) return screens;
+  const unmatched = only.filter((o) => !screens.some((s) => s.name.startsWith(o)));
+  if (unmatched.length) {
+    throw new Error(`No screen starts with ${unmatched.map((o) => `"${o}"`).join(', ')} (see --list).`);
+  }
+  return screens.filter((s) => only.some((o) => s.name.startsWith(o)));
+}
+
+/** The line printed at the start of a partial run: which screens the --only prefixes picked. */
+export function onlyLine(only, screens) {
+  const names = screens.map((s) => s.name);
+  return `--only ${only.join(', ')} picks ${names.length} screen${names.length === 1 ? '' : 's'}: ${names.join(', ')}`;
 }
 
 /**
@@ -1708,13 +1728,20 @@ async function main() {
     console.error(err.message);
     process.exit(2);
   }
-  const screens = SCREENS.filter((s) => !opts.only.length || opts.only.some((o) => s.name.startsWith(o)));
   if (opts.list) {
     for (const s of SCREENS) console.log(s.name);
     return;
   }
+  let screens;
+  try {
+    screens = screensFor(SCREENS, opts.only);
+  } catch (err) {
+    console.error(err.message);
+    process.exit(2);
+  }
   const tip = tourTip(opts);
   if (tip) console.log(tip);
+  if (opts.only.length) console.log(onlyLine(opts.only, screens));
   if (!fs.existsSync(path.join(opts.app, 'dist', 'index.html'))) {
     console.log('Building the page first (npx vite build)…');
     execFileSync('npx', ['vite', 'build'], { cwd: opts.app, stdio: 'inherit' });

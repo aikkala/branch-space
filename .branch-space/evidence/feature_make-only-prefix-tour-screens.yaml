@@ -1,0 +1,13 @@
+done:
+  - A partial run with --only prints the names of the screens its prefixes pick, before it starts
+  - A prefix that matches no screen stops the run with an error instead of quietly running nothing
+  - Tests cover the prefix matching and the printed line
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: --only prints the screens its prefixes pick at the start of the run, and refuses a prefix that matches nothing
+    done: [1, 2, 3]
+    files: [scripts/phone-tour.mjs, server/phoneSweep.test.js, .branch-space/code/scripts/phone-tour.mjs.yaml]
+    evidence:
+      - { kind: test, what: Prefix matching and the printed line, test: server/phoneSweep.test.js }
+      - { kind: command, what: Partial run lists the picked screens, command: "node scripts/phone-tour.mjs --only customise --phone-only --list | head -1", expect: customise }
+      - { kind: command, what: A prefix matching nothing stops with an error, command: "node scripts/phone-tour.mjs --only nosuchscreen; test $? -eq 2", expect: "" }

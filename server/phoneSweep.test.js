@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { phoneFitView, phoneButtonLines, measureHeads, PHONE_MIN_FIT, PHONE_SMALLEST_FIT, PHONE_MAIN_FIT, PHONE_LABEL_ROOM, PHONE_QUERY } from '../web/src/touch.js';
-import { parseTourArgs, tourTip, isolationProblems, tourProjectId, report, gallery, SCREENS } from '../scripts/phone-tour.mjs';
+import { parseTourArgs, tourTip, isolationProblems, tourProjectId, report, gallery, SCREENS, screensFor, onlyLine } from '../scripts/phone-tour.mjs';
 import { projectId } from './project.js';
 
 const css = fs.readFileSync(new URL('../web/src/styles.css', import.meta.url), 'utf8');
@@ -133,6 +133,17 @@ test('the phone tour suggests the quicker partial run only on a full run', () =>
   assert.match(full, /--list/);
   assert.equal(tourTip(parseTourArgs(['--only', 'chat'])), null);
   assert.equal(tourTip(parseTourArgs(['--only', 'chat', '--phone-only'])), null);
+});
+
+test('--only picks the screens by name prefix, and names them; a prefix matching nothing is an error', () => {
+  const screens = [{ name: 'customise-a' }, { name: 'customise-b' }, { name: 'customised-c' }, { name: 'chat' }];
+  assert.deepEqual(screensFor(screens, []), screens);
+  assert.deepEqual(screensFor(screens, ['customise']).map((s) => s.name), ['customise-a', 'customise-b', 'customised-c']);
+  assert.deepEqual(screensFor(screens, ['customise-', 'chat']).map((s) => s.name), ['customise-a', 'customise-b', 'chat']);
+  assert.throws(() => screensFor(screens, ['custom', 'nope']), /No screen starts with "nope"/);
+  assert.equal(onlyLine(['customise-'], screensFor(screens, ['customise-'])),
+    '--only customise- picks 2 screens: customise-a, customise-b');
+  assert.equal(onlyLine(['chat'], screensFor(screens, ['chat'])), '--only chat picks 1 screen: chat');
 });
 
 test('the phone tour reads its command line', () => {
