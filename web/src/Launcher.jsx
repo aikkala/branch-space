@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Logo } from './Logo.jsx';
 import { api, projectPage } from './api.js';
 import { CustomiseCard } from './Customise.jsx';
-import { MyVersionNotice } from './MyVersion.jsx';
 import { AccountPicker, AccountsDialog, usableAccounts } from './Accounts.jsx';
 import { usePhone } from './Window.jsx';
 import { GithubVisibility } from './PutOnGithub.jsx';
@@ -21,6 +20,13 @@ const nameFromUrl = (url) =>
 
 export default function Launcher() {
   const [info, setInfo] = useState(null);
+  // Whether the app runs a customised version (or a branch of it), for the customisation card: undefined until answered.
+  const [myVersion, setMyVersion] = useState(undefined);
+  const loadMyVersion = useCallback(() => {
+    api('/api/update/my-version')
+      .then((res) => setMyVersion(res.myVersion ?? null))
+      .catch(() => setMyVersion(null));
+  }, []);
   const [error, setError] = useState(null);
   const [opening, setOpening] = useState(null);
   const [showAll, setShowAll] = useState(false); // the whole recent list, not only the first few
@@ -63,7 +69,8 @@ export default function Launcher() {
       })
       .catch((e) => setError(e.message));
     checkGithub();
-  }, [checkGithub]);
+    loadMyVersion();
+  }, [checkGithub, loadMyVersion]);
 
   // A project's Claude account changed: show it on both lists (a project can be open and recent).
   const accountChanged = (folder, account) =>
@@ -335,12 +342,18 @@ export default function Launcher() {
 
       {choice === null && (
         <div className="launcher-cards customise-row">
-          <MyVersionNotice />
-          <CustomiseCard
-            customisation={info.customisation}
-            // Discarded: the card and the list of projects (the copy left it) are shown afresh.
-            onChanged={() => api('/api/launcher').then(setInfo).catch((e) => setError(e.message))}
-          />
+          {/* Shown once both are known, so it doesn't change from "customise" to "running your version" as it loads. */}
+          {myVersion !== undefined && (
+            <CustomiseCard
+              customisation={info.customisation}
+              myVersion={myVersion}
+              // Discarded: the card and the list of projects (the copy left it) are shown afresh.
+              onChanged={() => {
+                api('/api/launcher').then(setInfo).catch((e) => setError(e.message));
+                loadMyVersion();
+              }}
+            />
+          )}
         </div>
       )}
     </div>

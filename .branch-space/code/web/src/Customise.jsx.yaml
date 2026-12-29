@@ -1,9 +1,10 @@
 description: >
-  "Customise Branch Space" on the start screen: makes a personal copy of Branch Space's own code and opens it as a project, so Claude can change the app like any other project. While one exists, it can also be thrown away from here.
+  "Customise Branch Space" on the start screen: makes a personal copy of Branch Space's own code and opens it as a project, so Claude can change the app like any other project. While one exists, it can also be thrown away from here. The start screen's one card about customising also says when the app runs your own version or a branch of it, with the way back to the official version (customiseCard.js decides what it says and offers).
 symbols:
   CustomiseCard:
-    description: The start screen's card for customising Branch Space, with "carry on" and, while a customisation exists, "Discard this customisation".
-    fingerprint: 9281bdcf
+    description: The start screen's one card about customising Branch Space, in five stages - not customising, customising, running your own version, trying a branch of it, and a suggestion accepted - each with its own heading, state line and one row of buttons (customise or carry on, discard, open the copy, the way back to the official version), plus the notes on suggestions. While your own version or a branch runs, it keeps the pink border so that stays in sight.
+    notes: Needs both `customisation` (the launcher) and `myVersion` (/api/update/my-version, fetched by the launcher); it shows when either applies, so running your own version with the customised copy gone still shows the way back.
+    fingerprint: 0696edd1
   DiscardDialog:
     description: Asks before the customised copy is thrown away, saying in plain words what would be lost (changes never suggested, a suggestion still waiting, that a sent suggestion stays on GitHub), then discards it.
     fingerprint: efe993b9
