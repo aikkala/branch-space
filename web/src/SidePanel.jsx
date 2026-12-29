@@ -1353,6 +1353,7 @@ function CommitPanel({ sha, state, onClose, onNewBranch, onSelectBranch, onRollb
   }, [sha]);
 
   const fallback = state.commits?.find((c) => c.sha === sha);
+  const releasesHere = (state.releases ?? []).filter((r) => r.sha === sha);
   const subject = info?.subject ?? fallback?.subject ?? '';
   const tipOf = info?.branches.filter((b) => b.newer === 0) ?? [];
   const nearest = info?.branches.find((b) => b.newer > 0 && b.name === state.defaultBranch) ?? info?.branches.find((b) => b.newer > 0);
@@ -1398,7 +1399,7 @@ function CommitPanel({ sha, state, onClose, onNewBranch, onSelectBranch, onRollb
 
           <section className="side-card from-commit">
             <h3>Build on it</h3>
-            {tipOf.length === 0 && nearest && (
+            {tipOf.length === 0 && nearest && !releasesHere.length && (
               <p className="muted small">
                 This is an older point: <b>{nearest.name}</b> has {plural(nearest.newer, 'newer commit', 'newer commits')}. A new
                 branch from here starts from the code as it was back then. Usually you want to start from{' '}
@@ -1406,15 +1407,23 @@ function CommitPanel({ sha, state, onClose, onNewBranch, onSelectBranch, onRollb
               </p>
             )}
             <div className="card-row" data-tour-stack>
+              {onFixRelease && releasesHere.map((r) => (
+                <button key={r.name} className="primary" onClick={() => onFixRelease({ name: r.name, sha: info.sha })}
+                        title={`Start a branch from ${r.name} as it was released, to fix it without the work that came after it`}>
+                  🔧 Fix {r.name}…
+                </button>
+              ))}
               <button onClick={() => onNewBranch({ sha: info.sha, subject: info.subject, newer: tipOf.length ? null : nearest })}
-                      title="Start a new branch from the code as it was at this commit">
+                      title={releasesHere.length
+                        ? `Start an ordinary branch from the code as it was at this commit. To make a fix to ${releasesHere.length === 1 ? `release ${releasesHere[0].name}` : 'a release'}, use "Fix …" instead.`
+                        : 'Start a new branch from the code as it was at this commit'}>
                 ＋ New branch from this commit…
               </button>
             </div>
           </section>
 
           <ReleaseSection sha={info.sha} subject={info.subject} state={state}
-                          onMainLine={info.branches.some((b) => b.name === state.defaultBranch)} onFix={onFixRelease} />
+                          onMainLine={info.branches.some((b) => b.name === state.defaultBranch)} />
 
           {rollable.length > 0 && (
             <section className="side-card rollback">
