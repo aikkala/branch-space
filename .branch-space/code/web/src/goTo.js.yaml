@@ -1,0 +1,21 @@
+description: >
+  The pure part of "Go to…": what a typed text matches among the releases, branches and loaded commits, in the order the list shows them, and where to move the picture so a commit is centred in what is in sight. Tested without a page.
+symbols:
+  goToMatches:
+    description: >
+      What "Go to…" lists for a typed text: releases, then branches (here, then GitHub's copies with no branch here), then commits whose hash starts with it, then loaded commits whose message contains it, names starting with the text first within each kind. With nothing typed, the newest releases. Says when the text is a hash no loaded commit has, so the server is asked.
+    fingerprint: 6f3ef3dc
+  looksLikeHash:
+    description: Whether a typed text could be (the start of) a commit hash.
+    fingerprint: ad1683fc
+  centerView:
+    description: >
+      The pan and zoom that puts a point of the picture in the middle of a part of the screen, keeping the zoom unless names would be too small to read or needlessly big.
+    fingerprint: 9bc998fa
+  jumpArea:
+    description: >
+      The part of the screen a commit jumped to is centred in: beside the side panel and the docked chat on a wide page, between the top bar and the side panel's sheet on a phone.
+    fingerprint: 17ed4851
+  recentFor:
+    description: How many of the newest commits to draw so that a given one is drawn, never fewer than now.
+    fingerprint: dcd9672f

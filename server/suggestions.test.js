@@ -1,7 +1,7 @@
 // Run with: npm test — what the page says about suggestions sent to the official Branch Space.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { branchSuggestion, branchTag, hasNewChanges, includedText, suggestionLabel, suggestionsSummary } from '../web/src/suggestions.js';
+import { branchSuggestion, branchTag, canAddChanges, hasNewChanges, includedText, suggestOutcome, suggestionLabel, suggestionsSummary } from '../web/src/suggestions.js';
 
 const r = (number, branch, state, extra = {}) => ({ number, branch, state, mine: true, sentSha: 'a', ...extra });
 
@@ -34,4 +34,15 @@ test('the top bar\'s summary counts the branches\' suggestions, and says first w
   );
   assert.equal(suggestionsSummary([r(1, 'a', 'accepted')]).text, 'Suggestion: 1 accepted');
   assert.equal(suggestionsSummary([r(1, 'a', 'accepted', { included: 'running' }), r(2, 'b', 'waiting')]).text, 'Your change is in Branch Space now');
+});
+
+test('"Add my latest changes" only with new changes on the tip; the Suggest window tells new, add and nothing-new apart', () => {
+  assert.equal(canAddChanges(r(1, null, 'waiting'), 'a'), false);
+  assert.equal(canAddChanges(r(1, null, 'waiting'), 'b'), true);
+  assert.equal(canAddChanges(r(1, null, 'waiting', { mine: false }), 'b'), false);
+  assert.equal(canAddChanges(r(1, 'x', 'turned-down'), 'b'), false);
+  assert.equal(suggestOutcome({ waitingHere: true, unsent: false }), 'nothing-new');
+  assert.equal(suggestOutcome({ waitingHere: true, unsent: true }), 'add');
+  assert.equal(suggestOutcome({ waitingHere: false, unsent: false }), 'new');
+  assert.equal(suggestOutcome(null), 'new');
 });

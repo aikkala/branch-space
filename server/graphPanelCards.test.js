@@ -67,17 +67,19 @@ async function renderRelease(props, name = 'ReleaseSection') {
 
 test('ReleaseSection is a card with its buttons in a row and its explanation in hover text', async (t) => {
   const state = { defaultBranch: 'main', releases: [{ name: 'v1.0', sha: 'abc', time: 1700000000, notes: 'First.' }] };
-  const unmarked = await renderRelease({ sha: 'def', subject: 'x', state, onMainLine: false, onFix() {} });
+  const unmarked = await renderRelease({ sha: 'def', subject: 'x', state, onMainLine: false });
   if (unmarked === null) return t.skip('vite is not installed');
   assert.match(unmarked, /^<section class="side-card release-section">/);
   assert.match(unmarked, /<div class="card-row" data-tour-stack="true"><button title="Mark this point as a version people can use/);
   assert.doesNotMatch(unmarked, /<p[^>]*>Mark this point/);
   // Off the main line it still says so: that is about this commit.
   assert.match(unmarked, /It isn&#x27;t on the main line \(main\)/);
-  const onMain = await renderRelease({ sha: 'def', subject: 'x', state, onMainLine: true, onFix() {} });
+  const onMain = await renderRelease({ sha: 'def', subject: 'x', state, onMainLine: true });
   assert.doesNotMatch(onMain, /main line/);
-  const marked = await renderRelease({ sha: 'abc', subject: 'x', state, onMainLine: true, onFix() {} });
-  assert.match(marked, /<div class="card-row" data-tour-stack="true"><button title="Start a branch from v1.0/);
+  const marked = await renderRelease({ sha: 'abc', subject: 'x', state, onMainLine: true });
+  // Fixing a release is offered once, in the commit panel's "Build on it" card, not here.
+  assert.doesNotMatch(marked, /Fix v1\.0/);
+  assert.match(marked, /Remove the v1\.0 mark/);
   assert.doesNotMatch(marked, /class="wide"/);
 });
 

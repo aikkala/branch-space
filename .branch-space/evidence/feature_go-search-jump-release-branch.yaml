@@ -1,0 +1,61 @@
+done:
+  - A "Go to…" search box in the top bar opens by clicking it, with Ctrl+K / ⌘K, or "/" when not typing; it lists releases, branches, commit hashes (loaded or resolved on the server), then loaded commit subjects, in that order; arrow keys + Enter pick, Esc closes
+  - Picking a result pans the picture so the commit (or branch end) is centred, rings it briefly and opens its side panel, also at phone sizes (where the button is in "More")
+  - Every release is drawn however old (release commits always included), and a searched hash outside the newest 400 is resolved (git rev-parse --verify <x>^{commit}) and added to the picture
+  - An old commit with no loaded neighbours is drawn cleanly on its line's row with a dashed gap, or as a lone dot when it is on no line
+  - Nothing matching says so; an unknown hash says "No such commit"
+  - Tests, the usual checks, a phone tour screen for the open box, Code Space descriptions and docs
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The picture always includes every release's commit, adding ones older than the newest 400 at the start marked detached with the branch line they lie on
+    done: [3]
+    files: [server/repo.js, server/project.js]
+    evidence:
+      - { kind: test, what: Release commits and old commits in repo.commits and /state, test: server/goTo.test.js }
+      - { kind: command, what: Server tests for Go to, command: "node --test server/goTo.test.js", expect: "pass 12" }
+      - { kind: picture, what: Jumping to v1.0 (commit 5 of 431, outside the 400) shows it on main's row with the Fix v1.0 button, file: goto-jumped-v1.0.png }
+  - claim: A typed hash the picture doesn't have is resolved on the server (/commits/resolve) and, once picked, drawn from then on (/commits/show); an unknown one gives "No such commit"
+    done: [3, 5]
+    files: [server/repo.js, server/project.js]
+    evidence:
+      - { kind: test, what: resolveCommit and the two routes on a 420-commit repo, test: server/goTo.test.js }
+      - { kind: picture, what: An unloaded hash found in the list, file: goto-unloaded-hash-found.png }
+      - { kind: picture, what: After picking it the old commit is drawn and its panel open, file: goto-jumped-unloaded-hash.png }
+      - { kind: picture, what: Unknown hash says No such commit, file: goto-no-such-commit.png }
+  - claim: layout.js puts an old detached commit on the row of the line it lies on with a dashed gap to the line's oldest loaded commit, leaves one on no line as a lone dot, and folds them away with older history
+    done: [4]
+    files: [web/src/layout.js]
+    evidence:
+      - { kind: test, what: Layout of detached commits (gap, lone dot, folding, adjacent parent), test: server/goTo.test.js }
+      - { kind: command, what: Existing layout tests still pass, command: "node --test server/layout.test.js server/layoutLanes.test.js server/layoutCollecting.test.js" }
+  - claim: The "Go to…" button, keys and box list matches in the required order with arrow keys, Enter, Esc and click, and say when nothing matches
+    done: [1, 5]
+    files: [web/src/GoTo.jsx, web/src/goTo.js, web/src/styles.css, web/src/touch.js]
+    evidence:
+      - { kind: test, what: Matching and order (goToMatches), test: server/goTo.test.js }
+      - { kind: picture, what: Box opened with Ctrl+K and typed "1." (releases first, then commits by subject), file: goto-typed-release.png }
+      - { kind: picture, what: Box opened with Ctrl+K and nothing typed, file: goto-open-empty.png }
+  - claim: Picking a result slides the picture so the commit is centred beside the side panel (or above a phone's sheet), rings it and opens its panel; older history is unfolded when needed
+    done: [2]
+    files: [web/src/App.jsx, web/src/goTo.js]
+    evidence:
+      - { kind: test, what: centerView, jumpArea and recentFor, test: server/goTo.test.js }
+      - { kind: picture, what: Desktop jump to v1.0, centred left of the panel, file: goto-jumped-v1.0.png }
+      - { kind: picture, what: Phone (390x844) jump to v1.0, visible above the sheet with Fix v1.0, file: goto-phone-jumped-v1.0.png }
+  - claim: The phone tour has a go-to screen (the open box with matches) and passes for the screens this touches
+    done: [6]
+    files: [scripts/phone-tour.mjs]
+    evidence:
+      - { kind: command, what: Phone tour for go-to, main and commit at phone sizes, command: "npm run phone-tour -- --out /tmp/goto-tour --only go-to,main,commit --phone-only", expect: "Phone tour passed" }
+      - { kind: text, what: Tour output, text: "18 screenshots; Phone tour passed: no button rows broken in two, no buttons too wide, no labels on two lines. Only finding on go-to is the existing shortened Tasks pill text seen on every screen." }
+  - claim: The usual checks pass (node --check, npm test, lint, vite build)
+    done: [6]
+    files: [server/goTo.test.js]
+    evidence:
+      - { kind: command, what: Lint, command: "npm run lint" }
+      - { kind: text, what: Full test suite, text: "2992 tests, 2985 pass, 1 fail: home-run.test.js timed out starting a test copy under full-suite load; it passes when run alone (6/6)." }
+  - claim: Code Space descriptions, system.yaml and docs/running.md describe the feature
+    done: [6]
+    files: [.branch-space/code/, .branch-space/system.yaml, docs/running.md, .branch-space/evidence/]
+    evidence:
+      - { kind: command, what: New descriptions confirmed, command: "node bin/branch-space.js map status", result: "no entry for goTo.js, GoTo.jsx, placeDetached or the new Repo methods listed" }

@@ -80,6 +80,10 @@ const laneY = (lane) => (lane === 0 ? 0 : lane % 2 ? -Math.ceil(lane / 2) * DY :
  * `subWidth(name, { remote })` (optional) is how wide the small text under a branch's name is (px), and `shape` the
  * theme's (see prLinePath): with them, a PR line that would curve off its newest commit behind the text by another
  * branch's end-dot gets the stretch of its row it then runs along instead, as prLinks draws it (see prRouteClear).
+ * Commits marked `detached` (older than the commits loaded, added for a release or a commit searched for, see
+ * Repo.commits) have no loaded neighbours: one on a branch's first-parent line (`line`, `steps` back) goes on that
+ * line's row, before where its loaded part starts, and `gaps` in the result joins it there with a dashed link (see
+ * placeDetached); any other one is a lone dot.
  */
 export function layout({ commits, branches, remoteBranches = [], remoteVsLocal = {}, releases = [], combined = [], defaultBranch, labelWidth = defaultLabelWidth, recent = Infinity, keep = [], pinned = [], pullRequests = [], forkPrs = [], forkLabelWidth = null, remote = 'origin', lanes: remembered = null, subWidth = null, shape = 'curve' }) {
   commits = orderForCombined(commits, combined);
@@ -141,6 +145,9 @@ export function layout({ commits, branches, remoteBranches = [], remoteVsLocal =
     chains.push({ id, name: r.name, remote: true, headSha: r.sha, ...claim(id, r.sha) });
   }
 
+  // Old commits from outside the loaded window, on a branch's line: on that line's row, with a gap before it.
+  const gapLinks = placeDetached({ commits, bySha, owner, chains, localSha });
+
   // Commits no branch points at any more (e.g. deleted after merging): anonymous strands.
   for (let i = commits.length - 1; i >= 0; i--) {
     const c = commits[i];
@@ -162,6 +169,7 @@ export function layout({ commits, branches, remoteBranches = [], remoteVsLocal =
     ch.cut = own.length < ch.own.length || (ch.forkSha != null && !shown(ch.forkSha));
     if (ch.cut) ch.forkSha = null;
     ch.own = own;
+    ch.before = (ch.before ?? []).filter(shown);
     ch.ghost = ghost;
     visible.push(ch);
   }
@@ -172,7 +180,7 @@ export function layout({ commits, branches, remoteBranches = [], remoteVsLocal =
   for (const ch of visible) {
     const ghost = ch.ghost;
     const headX = ghost ? (idx.get(ch.headSha) ?? 0) + 0.9 : idx.get(ch.own.at(-1));
-    const startX = ch.cut ? from - HISTORY_FADE : ch.forkSha ? idx.get(ch.forkSha) : idx.get(ch.own[0]) ?? headX;
+    const startX = ch.cut ? from - HISTORY_FADE : ch.before.length ? Math.min(...ch.before.map((sha) => idx.get(sha))) : ch.forkSha ? idx.get(ch.forkSha) : idx.get(ch.own[0]) ?? headX;
     ch.span = [startX, headX];
     // Named branches stick out a little past their last commit (the end-dot) and have their name written after
     // that, so reserve room for both: no other line on this lane may start before the name has ended.
@@ -301,6 +309,11 @@ export function layout({ commits, branches, remoteBranches = [], remoteVsLocal =
     return { id: ch.id, name: ch.name, remote: !!ch.remote, lane: ch.lane, points, head, tip, headSha: ch.headSha, cut: !!ch.cut };
   });
 
+  // The dashed links from old commits outside the loaded window to where their line goes on (see placeDetached).
+  const gaps = gapLinks
+    .filter((g) => nodes.has(g.from) && nodes.has(g.to))
+    .map((g) => ({ sha: g.from, from: nodes.get(g.from), to: nodes.get(g.to), branch: nodes.get(g.to).branch }));
+
   const merges = [];
   for (const c of commits) {
     if (!nodes.has(c.sha)) continue;
@@ -396,6 +409,7 @@ export function layout({ commits, branches, remoteBranches = [], remoteVsLocal =
     lines,
     forkLines,
     merges,
+    gaps,
     remoteMarks,
     releaseMarks,
     combinedMarks,
@@ -485,6 +499,37 @@ function placeForkRows({ forkPrs, commits, idx, from, nodes, lines, placed, defa
     outer = Math.max(outer, reach, tip.x + LABEL_DX + width);
     return { number: pr.number, pr, lane, points: [start, tip], start, tip, cut, base: dst.name, labelWidth: width, reach, prFrom: route.from };
   });
+}
+
+/**
+ * Puts the old commits from outside the loaded window (`detached`, see Repo.commits) that lie on a branch's
+ * first-parent line (`line`, `steps` back from its tip) on that line: each joins the line that owns the oldest loaded
+ * commit of that branch's first-parent path (`before` of that chain, oldest first, given its row but kept out of the
+ * line itself), and gives the dashed links to draw, from each one to the next newer one and from the last to that
+ * loaded commit: [{ from, to }] (shas). One whose branch isn't drawn, that a line reached anyway (it was just outside
+ * the window, so a loaded commit's parent), or that lies on no branch's line is left alone (a lone dot, its own strand).
+ */
+function placeDetached({ commits, bySha, owner, chains, localSha }) {
+  const groups = new Map(); // line name -> detached commits on it
+  for (const c of commits) {
+    if (!c.detached || !c.line || owner.has(c.sha)) continue;
+    const name = localSha.has(c.line) ? c.line : c.line.replace(/^heads\//, '');
+    if (!localSha.has(name)) continue;
+    groups.set(name, [...(groups.get(name) ?? []), c]);
+  }
+  const links = [];
+  for (const [name, group] of groups) {
+    // Where the branch's first-parent path leaves the loaded commits: its oldest loaded commit on that path.
+    let edge = null;
+    for (let sha = localSha.get(name); sha && bySha.has(sha); sha = bySha.get(sha).parents[0]) edge = sha;
+    const ch = edge != null ? chains.find((x) => x.id === owner.get(edge)) : null;
+    if (!ch) continue;
+    const olderFirst = [...group].sort((a, b) => (b.steps ?? 0) - (a.steps ?? 0));
+    for (const c of olderFirst) owner.set(c.sha, ch.id);
+    ch.before = [...olderFirst.map((c) => c.sha), ...(ch.before ?? [])];
+    olderFirst.forEach((c, i) => links.push({ from: c.sha, to: olderFirst[i + 1]?.sha ?? edge }));
+  }
+  return links;
 }
 
 /**

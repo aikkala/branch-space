@@ -1,0 +1,31 @@
+done:
+  - '"Go to…" is only an item in the top bar''s "More ▾" menu, at every width (desktop and phone), never in the bar itself, and it is still first there'
+  - The "More" button always shows, and the bar's measuring and planning (desktop fit and phone mode) count it, so nothing overlaps on narrow desktop windows
+  - Ctrl+K / ⌘K and "/" still open Go to; in the menu on desktop the item still shows its shortcut (kbd and hover text), and clicking it opens the panel and closes the menu
+  - Comments, Code Space descriptions and docs say where Go to is now; unit tests cover the always-folded logic
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The fit logic has an always-folded list (ALWAYS_FOLDED = ['goto']) that fitTopBar and planTopBar fold from the start, so "More" always counts in the measured width, and the hook uses it on desktop and phone.
+    done: [1, 2]
+    files: [web/src/topbarFit.js, web/src/TopBarFit.jsx, web/src/touch.js]
+    evidence:
+      - { kind: test, what: Always-folded buttons in fitTopBar/planTopBar, test: [server/topbarFit.test.js, server/touch.test.js] }
+      - { kind: command, what: The whole test suite, command: "npm test", result: "3002 tests, 2996 pass, 6 skipped, 0 fail" }
+  - claim: App.jsx no longer draws "Go to…" in the bar; it only appears in the More menu (first, per TOPBAR_MENU_ORDER), keeping its kbd hint and its hover text with the shortcut on desktop.
+    done: [1, 2, 3]
+    files: [web/src/App.jsx, web/src/GoTo.jsx]
+    evidence:
+      - { kind: picture, what: 1400px wide, Go to not in the bar, More shown, file: bar-1400.png, result: "In-page check passed: Go to only in More, More shown, no overlapping bar buttons" }
+      - { kind: picture, what: 1400px with More open, file: more-open-1400.png }
+      - { kind: picture, what: 900px wide, no overlaps, file: bar-900.png, result: "In-page check passed: no overlapping bar buttons" }
+      - { kind: picture, what: 900px with More open, Go to first with Ctrl K hint, file: more-open-900.png }
+      - { kind: picture, what: Ctrl+K at 900px opens the Go to panel, file: ctrl-k-900.png }
+      - { kind: picture, what: '"/" at 1400px opens the Go to panel', file: slash-1400.png }
+      - { kind: picture, what: Clicking the menu item opens the panel and closes the menu (hover text has Ctrl+K), file: menu-click-900.png }
+      - { kind: command, what: Phone-tour screens with the top bar and More menu, command: "npm run phone-tour -- --out /tmp/bs-goto-tour --only main,more,go-to,project-menu --phone-only", expect: "Phone tour passed", result: "Passed; phone More menu unchanged (Go to first, no key hint)" }
+      - { kind: command, what: Lint and build, command: "npm run lint && npx vite build", result: "Both pass" }
+  - claim: Docs and Code Space descriptions say Go to lives in the More menu at every width.
+    done: [4]
+    files: [docs/running.md, .branch-space/code/web/src/*, .branch-space/evidence/feature_move-go-into-top-bar.yaml]
+    evidence:
+      - { kind: command, what: Descriptions not out of date, command: "node bin/branch-space.js map status", result: "No topbarFit/TopBarFit/GoTo/touch entries listed (App.jsx#PictureHint was already listed before this change)" }

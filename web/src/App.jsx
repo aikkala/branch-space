@@ -75,7 +75,9 @@ import { madeRuns } from './made.js';
 import { GithubSignIn } from './GithubSignIn.jsx';
 import { needsGithubSignIn } from './githubSignInHint.js';
 import { WindowOrder, showWindow, usePhone } from './Window.jsx';
-import { pinchView, ZOOM, phoneFitView, phoneButtonLines, measureHeads } from './touch.js';
+import { pinchView, ZOOM, phoneFitView, phoneButtonLines, measureHeads, PHONE_MIN_FIT } from './touch.js';
+import { GoToButton, GoToPanel, useGoToKeys } from './GoTo.jsx';
+import { centerView, jumpArea, recentFor } from './goTo.js';
 import { TouchTips, swallowNextClick } from './TouchTips.jsx';
 import { joinChoice } from './joinMethod.js';
 import { runsByCommit } from './commitRuns.js';
@@ -436,6 +438,89 @@ export default function App() {
     setView((v) => keepInSight(v, graph, { width, height }, { top: phone ? 100 : 60, bottom: phone ? 60 : 0 }));
   }, [graph, phone]);
 
+  // ---- "Go to…" (GoTo.jsx): jump to a release, branch or commit --------------------------------------------------
+  const [goToOpen, setGoToOpen] = useState(false);
+  const closeGoTo = useCallback(() => setGoToOpen(false), []);
+  useGoToKeys(() => setGoToOpen(true), !!state && !codeSpace?.open);
+  const searchMessages = useCallback((text) => api(`/api/commits/search?q=${encodeURIComponent(text)}&limit=30`), []);
+  const resolveHash = useCallback((hash) => api(`/api/commits/resolve?hash=${encodeURIComponent(hash)}`), []);
+  // The commit jumped to rings for a moment so the eye finds it ({ sha, n }: `n` restarts the ring's animation).
+  const [jumpFlash, setJumpFlash] = useState(null);
+  const flashTimer = useRef(null);
+  // The picture slides to where it jumps, so the move can be followed; the person panning or zooming stops it.
+  const viewAnim = useRef(null);
+  const stopViewAnim = () => {
+    if (viewAnim.current) cancelAnimationFrame(viewAnim.current);
+    viewAnim.current = null;
+  };
+  useEffect(() => () => {
+    clearTimeout(flashTimer.current);
+    if (viewAnim.current) cancelAnimationFrame(viewAnim.current);
+  }, []);
+  const slideView = useCallback((to) => {
+    if (viewAnim.current) cancelAnimationFrame(viewAnim.current);
+    const from = viewRef.current;
+    if (typeof requestAnimationFrame !== 'function' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      viewAnim.current = null;
+      setView(to);
+      return;
+    }
+    const t0 = performance.now();
+    const step = (now) => {
+      const t = Math.min(1, (now - t0) / 320);
+      const e = 1 - (1 - t) ** 3;
+      setView({ x: from.x + (to.x - from.x) * e, y: from.y + (to.y - from.y) * e, k: from.k + (to.k - from.k) * e });
+      viewAnim.current = t < 1 ? requestAnimationFrame(step) : null;
+    };
+    viewAnim.current = requestAnimationFrame(step);
+  }, []);
+  /**
+   * Pans the picture (zooming only when names would be too small to read) so `target`, a commit's sha or a point of
+   * the picture, is in the middle of what is in sight: beside the side panel and the chat, or above a phone's sheet
+   * (see centerView, jumpArea). Answers whether it could (the commit is drawn).
+   */
+  const centerOn = useCallback((target) => {
+    const svg = svgRef.current;
+    const at = typeof target === 'string' ? graphRef.current?.nodes.get(target) : target;
+    if (!svg || !at) return false;
+    const { width, height } = svg.getBoundingClientRect();
+    if (!width || !height) return false;
+    const chatWidth = chatDocked && width > 700 ? builtInChatWidth(window.innerWidth) + 20 : 0;
+    userMoved.current = true;
+    slideView(centerView(at, viewRef.current, jumpArea({ width, height }, { phone, chatWidth }), { minK: phone ? PHONE_MIN_FIT : 0.8 }));
+    return true;
+  }, [chatDocked, phone, slideView]);
+  // A jump waiting for its commit to be drawn: { sha, branch, label, until }. The commit may first have to come from
+  // the server (older than the commits loaded, see /commits/show) or older history be unfolded (see recentFor).
+  const pendingJump = useRef(null);
+  const [jumpTick, setJumpTick] = useState(0);
+  useEffect(() => {
+    const want = pendingJump.current;
+    if (!want || !state || !graph) return;
+    const index = state.commits.findIndex((c) => c.sha === want.sha);
+    if (!graph.nodes.has(want.sha)) {
+      const more = index < 0 ? recent : recentFor(index, state.commits.length, recent);
+      if (more > recent) setRecent(more);
+      else if (Date.now() > want.until || index >= 0) {
+        pendingJump.current = null;
+        toast(`Couldn't show ${want.label} in the picture`, 'warn');
+      }
+      return;
+    }
+    pendingJump.current = null;
+    const line = want.branch ? graph.lines.find((l) => l.name === want.branch && l.tip) : null;
+    centerOn(line?.tip ?? want.sha);
+    if (want.branch) setSelected(want.branch);
+    else {
+      setSelectedBranch(null);
+      setSelectedForkPr(null);
+      setSelectedCommit(want.sha);
+    }
+    clearTimeout(flashTimer.current);
+    setJumpFlash((f) => ({ sha: line ? null : want.sha, at: line?.tip ?? null, n: (f?.n ?? 0) + 1 }));
+    flashTimer.current = setTimeout(() => setJumpFlash(null), 1800);
+  }, [state, graph, recent, jumpTick, centerOn, setSelected, toast]);
+
   // The model pickers mark a model whose own usage limit is used up (see useUsedUpModels in ModelPick.jsx).
   useEffect(() => shareLimits(state?.limits ?? null), [state?.limits]);
 
@@ -508,6 +593,7 @@ export default function App() {
 
   const onWheel = (e) => {
     userMoved.current = true;
+    stopViewAnim();
     const r = svgRef.current.getBoundingClientRect();
     const px = e.clientX - r.left;
     const py = e.clientY - r.top;
@@ -521,6 +607,7 @@ export default function App() {
     if (e.target !== svgRef.current && !e.target.classList.contains('bg')) return;
     setSelected(null);
     userMoved.current = true;
+    stopViewAnim();
     const start = { cx: e.clientX, cy: e.clientY, ...view };
     const id = e.pointerId;
     // Only this finger (or the mouse) pans; once a second finger has made it a pinch, the pinch moves the picture.
@@ -951,7 +1038,7 @@ export default function App() {
   });
   const tryIt = trying.tryIt;
   // "Suggest this to Branch Space" for a branch of the customised copy (or all of it), and how each suggestion stands.
-  const suggest = useSuggest({ customisation: state?.customisation, myVersion: state?.myVersion, testCopy: state?.testCopy, busyAll, toast, refresh });
+  const suggest = useSuggest({ customisation: state?.customisation, branches: state?.branches, mainSha: state?.branches?.find((b) => b.name === state.defaultBranch)?.sha, myVersion: state?.myVersion, testCopy: state?.testCopy, busyAll, toast, refresh });
   // A PR can be tried from its details and its review when the app runs from its own project (npm run self-host).
   const tryPr = update?.canTryRefs ? (pr) => tryIt({ pr: pr.number }, `PR #${pr.number}`) : null;
   const triedPr = update?.tried?.kind === 'pr' ? update.tried.number : null;
@@ -1614,7 +1701,8 @@ export default function App() {
 
   // Which top-bar buttons may fold into "More" when the bar runs out of room (see TopBarFit.jsx). Buttons that need
   // the person's attention stay in sight: a failed GitHub check or "Get latest", a clash with an official update,
-  // and usage limits that stop Claude. (Sending the main line and updates never fold; on a phone the chat and Console never fold either.)
+  // and usage limits that stop Claude. (Sending the main line and updates never fold; on a phone the chat and Console never fold either.
+  // "Go to…" is not listed: it is always in "More", at every width, see ALWAYS_FOLDED in topbarFit.js.)
   const { className: topbarClass, style: topbarStyle, folded: topbarFolded, barRef: topbarRef } = useTopBarFit({
     suggest: true,
     clear: true,
@@ -1635,7 +1723,7 @@ export default function App() {
   if (error && !state) return <div className="splash">Can't reach the server: {error}</div>;
   if (!graph) return <div className="splash">Loading branches…</div>;
 
-  const { lines, merges, nodes, remoteMarks, releaseMarks, combinedMarks = [], combinedLinks = [], history } = graph;
+  const { lines, merges, gaps = [], nodes, remoteMarks, releaseMarks, combinedMarks = [], combinedLinks = [], history } = graph;
   // Remote projects come without `checkout` (their copy isn't the user's own folder), so they get no pin.
   const hereNode = state.checkout ? nodes.get(state.checkout.sha) ?? null : null;
   const named = lines.filter((l) => l.name);
@@ -1740,8 +1828,25 @@ export default function App() {
       {queueText}
     </button>
   );
+  // "Go to…" picked a result: its commit is fetched first when the picture doesn't have it, then jumped to (see pendingJump).
+  const jumpTo = async (r) => {
+    setGoToOpen(false);
+    pendingJump.current = { sha: r.sha, branch: r.kind === 'branch' ? r.branch : null, label: r.label, until: Date.now() + 15_000 };
+    if (!state.commits.some((c) => c.sha === r.sha)) {
+      try {
+        await api('/api/commits/show', { sha: r.sha });
+      } catch (err) {
+        pendingJump.current = null;
+        toast(err.message, 'error');
+        return;
+      }
+      refresh();
+    }
+    setJumpTick((n) => n + 1);
+  };
   // The top bar's buttons that may fold into "More ▾": each is drawn once, in the bar or in the menu.
   const topbarNodes = {
+    goto: <GoToButton onOpen={() => setGoToOpen((o) => !o)} phone={phone} active={goToOpen} />,
     clear: mergedCount > 0 && (
       <button
         className="fit clear-merged"
@@ -1948,6 +2053,7 @@ export default function App() {
           </div>
         </div>
       </header>
+      {goToOpen && <GoToPanel state={state} phone={phone} onPick={jumpTo} onClose={closeGoTo} resolveHash={resolveHash} searchMessages={searchMessages} />}
 
       <div className="stage">
         <Backdrop kind={theme.backdrop} view={view} />
@@ -1989,6 +2095,15 @@ export default function App() {
             {/* merge strands */}
             {merges.map((m, i) => (
               <path key={i} className="merge-strand" d={mergePath(m.from, m.to, theme.shape)} style={{ stroke: STATUS_COLOR[statusOf(m.branch)] }} />
+            ))}
+
+            {/* an old commit from outside the commits loaded (a release, or one jumped to): a dashed gap to where its
+                line's loaded part starts, as the commits in between aren't drawn (see placeDetached in layout.js) */}
+            {gaps.map((g) => (
+              <path key={`gap-${g.sha}`} className="history-gap" d={`M${g.from.x},${g.from.y} L${g.to.x},${g.to.y}`}
+                    style={{ '--c': STATUS_COLOR[statusOf(g.branch)] }}>
+                <title>Older commits between these two aren't drawn</title>
+              </path>
             ))}
 
             {/* a branch combined into one step: a dotted line from where the branch was then to that step. Under the branch
@@ -2100,6 +2215,12 @@ export default function App() {
                 <title>{`${n.commit.sha.slice(0, 7)} ${n.commit.subject}\n${n.commit.author} · click to look at this commit`}</title>
               </circle>
             ))}
+
+            {/* the commit or branch end just jumped to with "Go to…": a ring that fades out */}
+            {jumpFlash && (() => {
+              const at = jumpFlash.at ?? nodes.get(jumpFlash.sha);
+              return at && <circle key={`jump-${jumpFlash.n}`} className="jump-flash" cx={at.x} cy={at.y} r={16} />;
+            })()}
 
             {/* the commands that ran on a version: "▶ 3", hollow when one had changes not saved yet; click for the list */}
             {runsShown.map(([sha, runs]) => (
@@ -3043,7 +3164,7 @@ const tbItem = (key, node) => <span className="tb-item" data-tb={key} key={key}>
  * at most first (what waits on GitHub and in the queue, Code Space, Settings), then the upkeep buttons as they would
  * stand in the bar, from left to right.
  */
-const TOPBAR_MENU_ORDER = ['prs', 'queue', 'codespace', 'settings', 'clear', 'trying', 'github', 'latest', 'myversion', 'suggest', 'usage'];
+const TOPBAR_MENU_ORDER = ['goto', 'prs', 'queue', 'codespace', 'settings', 'clear', 'trying', 'github', 'latest', 'myversion', 'suggest', 'usage'];
 
 /** What the bottom-middle hint keeps clear of: the colour key, the task list's buttons and the task list itself. */
 const HINT_OBSTACLES = '.legend-key, .tasks-dock, .tasks.win';

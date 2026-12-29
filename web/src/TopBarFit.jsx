@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { planTopBar, sideRooms, modesFor, arrangement, logoOnly, samePlan, MORE, FOLD_ORDER } from './topbarFit.js';
+import { planTopBar, sideRooms, modesFor, arrangement, logoOnly, samePlan, MORE, FOLD_ORDER, ALWAYS_FOLDED } from './topbarFit.js';
 import { phoneFolded } from './touch.js';
 
 // Keeps the branch picture's top bar on one line whenever it fits: every button that may fold is drawn in a `.tb-item`
@@ -8,6 +8,7 @@ import { phoneFolded } from './touch.js';
 // it is closed, so folded buttons can be measured too) and topbarFit.js works out which ones fold, whether the title
 // shows only the logo, and whether the middle pair has to give up its place in the middle: first it moves off-centre
 // a little to give a crowded side room, and only when that is not enough does it drop to a row of its own.
+// The buttons in ALWAYS_FOLDED ("Go to…") are always in the menu and never in the bar, so "More" always shows.
 
 /** Where each button sits in the bar: the side it is on and its group there, from left to right. */
 const LAYOUT = [
@@ -32,7 +33,7 @@ export function useTopBarFit(foldable, { phone = false } = {}) {
   foldableRef.current = foldable;
   const phoneRef = useRef(phone);
   phoneRef.current = phone;
-  const [plan, setPlan] = useState({ mode: 'wide', folded: [] });
+  const [plan, setPlan] = useState({ mode: 'wide', folded: ALWAYS_FOLDED });
   // A new plan is set only when it differs from the one on show (`shown`), never "the same again" after each render: while
   // another update of the page waits (the windows' order raised twice at once, as "Ask Claude" does), React draws the
   // whole page once more for every setState, even one that keeps the state, and measuring after each of those drawings
@@ -47,7 +48,8 @@ export function useTopBarFit(foldable, { phone = false } = {}) {
 
   const refit = useCallback(() => {
     if (phoneRef.current) {
-      keep({ mode: 'phone', folded: phoneFolded(foldableRef.current, FOLD_ORDER) });
+      const folded = phoneFolded(foldableRef.current, FOLD_ORDER);
+      keep({ mode: 'phone', folded: [...ALWAYS_FOLDED, ...folded.filter((key) => !ALWAYS_FOLDED.includes(key))] });
       return;
     }
     const bar = barRef.current;
@@ -84,7 +86,7 @@ export function useTopBarFit(foldable, { phone = false } = {}) {
     const inner = outer - px(barStyle.paddingLeft) - px(barStyle.paddingRight);
     const gap = px(barStyle.columnGap);
     const middleWidth = middle.getBoundingClientRect().width;
-    const next = planTopBar({ modes: modesFor(outer), inner, middle: middleWidth, gap, sides });
+    const next = planTopBar({ modes: modesFor(outer), inner, middle: middleWidth, gap, sides, always: ALWAYS_FOLDED });
     // Off-centre, the columns get explicit widths: the two sides share what the middle pair and the gaps leave.
     if (next.shift) {
       const [leftRoom, rightRoom] = sideRooms(next.mode, { inner, middle: middleWidth, gap }, next.shift);
@@ -119,8 +121,8 @@ export function useTopBarFit(foldable, { phone = false } = {}) {
 }
 
 /**
- * The "More ▾" button at the right end of the top bar and its menu, holding the buttons that don't fit (`children`).
- * Shown only when something is folded (`count`). The menu stays drawn while closed, only hidden, so the folded
+ * The "More ▾" button at the right end of the top bar and its menu, holding "Go to…" and the buttons that don't fit
+ * (`children`). Shown only when something is folded (`count`), which with ALWAYS_FOLDED is always. The menu stays drawn while closed, only hidden, so the folded
  * buttons can be measured and the windows they open stay open after the menu closes.
  */
 export function MoreMenu({ count, children }) {
@@ -153,7 +155,7 @@ export function MoreMenu({ count, children }) {
         aria-haspopup="true"
         aria-expanded={open}
         tabIndex={count ? undefined : -1}
-        title="More buttons that don't fit in the bar right now"
+        title={'"Go to…" and the buttons that don\'t fit in the bar right now'}
       >
         More <span className="caret" aria-hidden="true">▾</span>
       </button>

@@ -1,12 +1,12 @@
 description: >
-  Works out which of the branch picture's top-bar buttons fold into the "More" menu and which layout the bar takes, so it stays on one line whenever that fits, at any window width: one row, two rows or stacked, each first with the full title and then with only the logo. Pure arithmetic on widths measured by TopBarFit.jsx.
+  Works out which of the branch picture's top-bar buttons fold into the "More" menu and which layout the bar takes, so it stays on one line whenever that fits, at any window width: one row, two rows or stacked, each first with the full title and then with only the logo. "Go to…" is always in "More" (ALWAYS_FOLDED), so "More" always shows. Pure arithmetic on widths measured by TopBarFit.jsx.
 symbols:
   sideWidth:
     description: How wide one side of the bar is with some buttons folded away, skipping empty buttons and groups.
     fingerprint: 5b1883ff
   fitTopBar:
-    description: Folds buttons, in order, from whichever side is too wide until every side fits, counting the "More" button they need. Buttons that need attention never fold.
-    fingerprint: 44067ee1
+    description: Folds buttons, in order, from whichever side is too wide until every side fits, counting the "More" button they need. Buttons that need attention never fold; the always-folded ones are folded from the start.
+    fingerprint: f9ec1087
   modesFor:
     description: Which bar layouts a window of a given width may use. Anything wider than a phone may use all of them, so the measuring decides; only the narrowest windows go straight to stacked.
     fingerprint: 487b7963
@@ -18,7 +18,7 @@ symbols:
     fingerprint: 96651da9
   planTopBar:
     description: Picks the first layout in which everything fits once buttons are folded, counting the title without its "Branch Space" wording in the logo-only layouts, so the bar keeps one row whenever it can. When the buttons that never fold need more room than a centred middle pair leaves, the pair first moves off-centre by a little (up to 140px) to give the crowded side room, and only then does it move down.
-    fingerprint: 63c6a403
+    fingerprint: 1a3b14b8
   logoOnly:
     description: Whether a layout hides the title's "Branch Space" wording, keeping the logo.
     fingerprint: 8bcd47db

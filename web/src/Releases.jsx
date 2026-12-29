@@ -14,10 +14,10 @@ const sharedLabel = (state) => state.defaultVsShared?.label ?? (state.repo?.gith
 
 /**
  * A commit's side panel: its releases with their notes, or a button to mark it as one. `onMainLine`: whether the
- * commit is on the main line (marking another point is allowed but unusual, so the panel says so). `onFix({ name,
- * sha })`: start a branch from the release to fix it.
+ * commit is on the main line (marking another point is allowed but unusual, so the panel says so). Fixing a release
+ * is offered in the commit panel's "Build on it" card, not here.
  */
-export function ReleaseSection({ sha, subject, state, onMainLine, onFix }) {
+export function ReleaseSection({ sha, subject, state, onMainLine }) {
   const [marking, setMarking] = useState(false);
   const [removing, setRemoving] = useState(null);
   const here = (state.releases ?? []).filter((r) => r.sha === sha);
@@ -29,14 +29,6 @@ export function ReleaseSection({ sha, subject, state, onMainLine, onFix }) {
           {here.length > 1 && <b>{r.name}</b>}
           <p className="muted small">Marked {new Date(r.time * 1000).toLocaleDateString()}</p>
           {r.notes ? <pre className="commit-body">{r.notes}</pre> : <p className="muted small">No release notes.</p>}
-          {onFix && (
-            <div className="card-row" data-tour-stack>
-              <button onClick={() => onFix({ name: r.name, sha })}
-                      title={`Start a branch from ${r.name} as it was released, to fix it without the work that came after it`}>
-                🔧 Fix {r.name}…
-              </button>
-            </div>
-          )}
           <button className="link small" onClick={() => setRemoving(r.name)}>Remove the {r.name} mark…</button>
         </div>
       ))}

@@ -75,6 +75,8 @@ import { GitAnswers } from './gitAnswers.js';
 // Branch Space's own folder (~/.branch-space, or the one chosen with --home, see home.js): each project's records
 // and downloaded copies go in it.
 const HOME_STATE = STATE_DIR;
+/** How many commits searched for with "Go to…" (outside the commits the picture loads) a project keeps drawing. */
+const SHOWN_COMMITS_MAX = 20;
 
 /** Where the project in `repoArg` (a folder or a remote URL) lives on this computer. */
 export function projectPath(repoArg, { cloneDir } = {}) {
@@ -387,6 +389,9 @@ export async function openProject(repoArg, opts = {}) {
   const timers = [];
   const clients = new Set();
   let closed = false;
+  // Commits searched for with "Go to…" that may be older than the newest 400 the picture loads: drawn too, while the
+  // project is open (the newest SHOWN_COMMITS_MAX of them).
+  const shownCommits = new Set();
   // 'change': the picture of this project changed (projects that link to this one redraw too, see index.js).
   const changes = new EventEmitter();
 
@@ -587,7 +592,11 @@ export async function openProject(repoArg, opts = {}) {
     // The "Your project folder" pin: what the project's own folder has open. A remote project's clone is ours, not the
     // user's, so it gets no pin.
     const checkout = remote ? null : await repo.checkout(defaultBranch).catch(() => null);
-    const commits = await repo.commits(400, checkout ? [checkout.sha] : []);
+    // Every release is drawn, however old (the commits releases point to, see listReleases), and so is each commit
+    // the person searched for that the newest 400 leave out (see /commits/show).
+    const releases = await listReleases(repo).catch(() => []);
+    const releaseShas = releases.map((r) => r.sha);
+    const commits = await repo.commits(400, [...(checkout ? [checkout.sha] : []), ...releaseShas], [...releaseShas, ...shownCommits]);
     // Idle colouring: can each branch merge into the default branch? (Compared by the commit ids just read, so
     // nothing is looked up again for each of possibly thousands of branches.)
     const vsDefault = {};
@@ -631,7 +640,6 @@ export async function openProject(repoArg, opts = {}) {
     const prVsBase = await prConflicts(repo, prs.list(), branches).catch(() => ({}));
     // Branches (here and on the remote) whose work is all in the main line, for "Clear merged branches".
     const merged = await findMerged(repo, { defaultBranch, prs: prs.list(), busy: busyToRemove, ownWorktrees }).catch(() => null);
-    const releases = await listReleases(repo).catch(() => []);
     // Settings' "Main line": the branch chosen (null: worked out) and what working it out gives.
     const mainLine = { chosen: await repo.chosenMainLine(), automatic: await repo.automaticMainLine(new Set(branches.map((b) => b.name))) };
     // The branches here whose work is in the main line already (what they used from other projects is done with).
@@ -1133,6 +1141,24 @@ export async function openProject(repoArg, opts = {}) {
     const job = await jobs.start({ branch, base, prompt, purpose: 'describe' });
     broadcast({ type: 'graph' });
     res.json({ job });
+  }));
+
+  // "Go to…" (GoTo.jsx): the commit a typed hash names, also one older than the commits drawn; then, once picked,
+  // drawn from now on with the rest (see shownCommits).
+  router.get('/commits/resolve', wrap(async (req, res) => {
+    res.json(await repo.resolveCommit(req.query.hash));
+  }));
+  // Commits whose message contains the text, from the whole history (not only the commits drawn).
+  router.get('/commits/search', wrap(async (req, res) => {
+    res.json({ commits: await repo.searchCommits(req.query.q, req.query.limit) });
+  }));
+  router.post('/commits/show', wrap(async (req, res) => {
+    const found = await repo.resolveCommit(req.body?.sha);
+    if (found.error) return res.status(404).json({ error: found.error === 'ambiguous' ? 'More than one commit starts with that' : 'No such commit' });
+    shownCommits.delete(found.sha);
+    shownCommits.add(found.sha);
+    while (shownCommits.size > SHOWN_COMMITS_MAX) shownCommits.delete(shownCommits.values().next().value);
+    res.json({ commit: found });
   }));
 
   // One commit, to look at it (clicking a commit dot shows this; making a branch from it is a separate step).
