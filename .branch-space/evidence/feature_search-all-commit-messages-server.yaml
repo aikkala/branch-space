@@ -1,0 +1,15 @@
+done:
+  - The server can search all commits' messages (git log --grep, plain text, case-insensitive) and return a short list
+  - "Go to…" lists older, not-loaded commits whose message matches, and picking one jumps to it
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: A server route and Repo.searchCommits find commits by message across all branches, tags and remotes, newest first and capped
+    done: [1]
+    files: [server/repo.js, server/project.js, server/goTo.test.js]
+    evidence:
+      - { kind: test, what: searchCommits and /commits/search tests, test: server/goTo.test.js }
+  - claim: Go to… adds older commits matching the typed words (3+ characters) to its list, marked as not loaded so the existing jump adds them to the picture
+    done: [2]
+    files: [web/src/GoTo.jsx, web/src/goTo.js, web/src/App.jsx, .branch-space]
+    evidence:
+      - { kind: text, what: Whole suite, lint and vite build pass; UI part not checked in a browser, result: "npm test 2991 pass; lint and build clean" }
