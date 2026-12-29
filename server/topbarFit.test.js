@@ -171,9 +171,10 @@ test('the pair moves only as far as it must, never past MAX_SHIFT, and the row i
   assert.deepEqual(planTopBar(crowdedRight(0)), { mode: 'wide', folded: [] });
 });
 
-test('"Go to…" is always in "More", never in the bar, and is not one of the buttons that fold to fit', () => {
-  assert.deepEqual(ALWAYS_FOLDED, ['goto']);
+test('"Go to…" and Settings are always in "More", never in the bar, and are not among the buttons that fold to fit', () => {
+  assert.deepEqual(ALWAYS_FOLDED, ['goto', 'settings']);
   assert.ok(!FOLD_ORDER.includes('goto'));
+  assert.ok(!FOLD_ORDER.includes('settings'));
 });
 
 test('an always-folded button is folded even when everything fits, so the "More" button always counts', () => {

@@ -1702,7 +1702,7 @@ export default function App() {
   // Which top-bar buttons may fold into "More" when the bar runs out of room (see TopBarFit.jsx). Buttons that need
   // the person's attention stay in sight: a failed GitHub check or "Get latest", a clash with an official update,
   // and usage limits that stop Claude. (Sending the main line and updates never fold; on a phone the chat and Console never fold either.
-  // "Go to…" is not listed: it is always in "More", at every width, see ALWAYS_FOLDED in topbarFit.js.)
+  // "Go to…" and Settings are not listed: they are always in "More", at every width, see ALWAYS_FOLDED in topbarFit.js.)
   const { className: topbarClass, style: topbarStyle, folded: topbarFolded, barRef: topbarRef } = useTopBarFit({
     suggest: true,
     clear: true,
@@ -1714,7 +1714,6 @@ export default function App() {
     prs: phone, // only on a phone (see phoneFolded in touch.js)
     queue: phone, // only on a phone (see phoneFolded in touch.js)
     codespace: phone, // only on a phone, where the edge button can't be reached (see phoneFolded in touch.js)
-    settings: phone, // only on a phone (see phoneFolded in touch.js)
   }, { phone });
 
   // -----------------------------------------------------------------------
@@ -2046,7 +2045,6 @@ export default function App() {
           </div>
           <div className="tb-group">
             {barItem('usage')}
-            {barItem('settings')}
             <MoreMenu count={topbarFolded.length}>
               {TOPBAR_MENU_ORDER.filter((key) => topbarFolded.includes(key)).map((key) => tbItem(key, topbarNodes[key]))}
             </MoreMenu>
@@ -3157,14 +3155,14 @@ function prLinkTitle(p, checkedAt, stale = '') {
 }
 
 /** A top-bar button (or a few that go together), marked with its key so the bar can measure and fold it. */
-const tbItem = (key, node) => <span className="tb-item" data-tb={key} key={key}>{node}</span>;
+const tbItem = (key, node) => <span className={key === 'settings' ? 'tb-item tb-item-last' : 'tb-item'} data-tb={key} key={key}>{node}</span>;
 
 /**
- * The order of the buttons in the "More ▾" menu (only phones fold Settings and the others into it): what the person looks
- * at most first (what waits on GitHub and in the queue, Code Space, Settings), then the upkeep buttons as they would
- * stand in the bar, from left to right.
+ * The order of the buttons in the "More ▾" menu: what the person looks at most first (what waits on GitHub and in the
+ * queue, Code Space), then the upkeep buttons as they would stand in the bar, from left to right, and Settings last,
+ * under a divider (it is always in the menu, see ALWAYS_FOLDED in topbarFit.js).
  */
-const TOPBAR_MENU_ORDER = ['goto', 'prs', 'queue', 'codespace', 'settings', 'clear', 'trying', 'github', 'latest', 'myversion', 'suggest', 'usage'];
+const TOPBAR_MENU_ORDER = ['goto', 'prs', 'queue', 'codespace', 'clear', 'trying', 'github', 'latest', 'myversion', 'suggest', 'usage', 'settings'];
 
 /** What the bottom-middle hint keeps clear of: the colour key, the task list's buttons and the task list itself. */
 const HINT_OBSTACLES = '.legend-key, .tasks-dock, .tasks.win';
