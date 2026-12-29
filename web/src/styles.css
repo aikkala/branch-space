@@ -1255,7 +1255,7 @@ button.sync-error { border-color: var(--c-conflict); color: var(--c-conflict); }
 button.wide { width: 100%; margin-top: 4px; }
 
 .backdrop { position: fixed; inset: 0; z-index: 20; background: var(--c-backdrop); display: grid; place-items: center; padding: 16px; backdrop-filter: blur(3px); }
-.modal { width: min(560px, 100%); background: var(--c-modal-bg); border: 1px solid var(--border); border-radius: 16px; padding: 22px 24px; box-shadow: 0 30px 80px var(--c-modal-shadow); }
+.modal { width: min(560px, 100%); background: var(--c-modal-bg); border: 1px solid var(--border); border-radius: 16px; padding: 22px 24px; box-shadow: 0 30px 80px var(--c-modal-shadow); overflow-wrap: anywhere; }
 .modal h2 { margin: 0 0 4px; font-size: 20px; }
 .modal label { display: block; margin-top: 16px; font-size: 13px; color: var(--muted); }
 .modal textarea, .modal input {
@@ -2937,7 +2937,7 @@ button.my-version { border-color: var(--c-my-version); color: var(--c-my-version
 button.my-version-back { border-color: var(--c-my-version); color: var(--c-my-version); background: var(--c-my-version-bg); }
 button.my-version-accepted { border-color: var(--c-my-version-accepted); color: var(--c-my-version-accepted); }
 button.my-version-clash { border-color: var(--c-my-version-clash); color: var(--c-my-version-clash); }
-.my-version-notice { border-color: var(--c-my-version); }
+.my-version-notice { border-color: var(--c-my-version); overflow-wrap: anywhere; }
 .my-version-notice code, .modal code { font-size: 12px; }
 
 /* "Suggest this to Branch Space" (see Suggest.jsx) */
