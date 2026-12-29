@@ -401,6 +401,9 @@ body { background: radial-gradient(ellipse at 40% 50%, var(--bg-glow) 0%, var(--
 }
 .tb-more-menu:not(.open) { visibility: hidden; pointer-events: none; }
 .tb-more-menu .backdrop { visibility: visible; pointer-events: auto; }
+/* Dialogs are drawn in place (no portal), so inside a top-bar button they would inherit the bar's one-line,
+   centred button text: put the usual paragraph text back. */
+.topbar .backdrop { white-space: normal; text-align: left; }
 .tb-more-menu:not(:has(.tb-item:not(:empty))) { padding: 0; border: 0; }
 /* Where useTopBarFit measures a folded button at its bar width: a copy of it is put here for a moment (TopBarFit.jsx).
    Inside the bar's last group, so the bar's button styles apply, and outside the menu, so the menu's don't. */
