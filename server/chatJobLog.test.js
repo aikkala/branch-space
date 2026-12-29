@@ -194,12 +194,12 @@ test("the branch's chat is told the job's state, its pending wakeup and log, and
     assert.ok(said.includes(JOB_LOG_RULE.slice(0, 60)), 'the message says to look there first');
     assert.ok(!run.split('stdin:')[0].includes(JOB_LOG_RULE.slice(0, 60)), 'not the system prompt, which stays the same');
 
-    // A chat on main: nothing about a job, and no log folder.
+    // A chat on main: nothing about a job (it may still read the project's logs folder, see chatJobLogs.test.js).
     await chats.send('Hi', 'main', { defaultBranch: 'main' });
     await settle(chats, 'main');
     run = lastRun(dir);
     assert.doesNotMatch(run, /About the Claude job/);
-    assert.ok(!run.includes(path.dirname(log)));
+    assert.ok(!run.includes(log), 'no log named');
 
     // A branch without a job: nothing either.
     job = null;

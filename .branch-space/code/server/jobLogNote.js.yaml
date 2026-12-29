@@ -10,5 +10,5 @@ symbols:
     description: One short line for a tool Claude used, with its command or description only, never file contents or output.
     fingerprint: 56f2a228
   jobLogNote:
-    description: The note the chat gets with each message about the job on its branch, kept small, ending with the log's path so the chat may read more; empty when there is no job.
-    fingerprint: 920b1d1c
+    description: The note the chat gets with each message about the job on its branch, kept small, ending with the paths of its log and of the full logs of the commands run after its turn, so the chat may read more; empty when there is no job.
+    fingerprint: 9d507f7d

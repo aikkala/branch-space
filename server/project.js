@@ -46,6 +46,7 @@ import { LinkSuggestions } from './linkSuggest.js';
 import { SetupCard, hasHistory, mainLineHasBranchSpaceWork } from './setupCard.js';
 import { changeSkipFolders, readSkipFolders, saveSkipFolders, skipFolderRows, removedDefaults } from './skipFolders.js';
 import { MAX_READ_FOLDERS, changeReadFolders, readFolderRows, readReadFolders, saveReadFolders, tildePath } from './chatReadFolders.js';
+import { jobLogsDir, readChatJobLogs, saveChatJobLogs } from './chatJobLogs.js';
 import { bringAlongOptions, bringAlongState, linkedBringAlong, readBringAlong, saveBringAlong, saveLinkedBringAlong } from './bringAlong.js';
 import { cleanChoices, choicesFor, depStatus, finishedHere, madeForState, ownFolder, prTagsFor, projectNamed, setTagsOn, tagsOn } from './deps.js';
 import { effectiveEnv, envState, saveEnv } from './projectEnv.js';
@@ -243,7 +244,8 @@ export async function openProject(repoArg, opts = {}) {
     // The Claude job on the branch, so the chat can say why it is stuck or what it does (see jobLogNote.js).
     buildJob: (branch) => {
       const job = jobs.jobs.get(branch);
-      return job ? { status: job.status, startedAt: job.startedAt ?? null, endedAt: job.endedAt ?? null, log: job.log ?? null, alive: jobs.children.has(branch) || job.status === 'running' } : null;
+      // (With the commands run after its turn, whose logs the chat is pointed at too, see chatJobLogs.js.)
+      return job ? { status: job.status, startedAt: job.startedAt ?? null, endedAt: job.endedAt ?? null, log: job.log ?? null, alive: jobs.children.has(branch) || job.status === 'running', handOvers: job.handOvers ?? [] } : null;
     },
     folderFor: (branch) => jobs.worktreeFor(branch),
     // How the project's code runs (uv, a conda environment, …), as tasks go by: the chat's Claude is told it, and the
@@ -925,14 +927,21 @@ export async function openProject(repoArg, opts = {}) {
 
   // Settings → "Folders chat Claude may read" (see server/chatReadFolders.js): folders outside the project this project's
   // chats may read. Each change is one step, { add: a path as typed } or { remove: a saved path }; a folder that can't
-  // be added is refused with the reason. Counts from the next chat message.
+  // be added is refused with the reason. Also whether chats may read the project's job logs, { jobLogs: true | false }
+  // (on by default, see server/chatJobLogs.js). Counts from the next chat message.
   const readFoldersReply = () => ({
     folders: readFolderRows(dataDir, { project: repo.path }).map((r) => ({ ...r, shown: tildePath(r.folder) })),
     max: MAX_READ_FOLDERS,
+    jobLogs: readChatJobLogs(dataDir),
+    jobLogsFolder: tildePath(jobLogsDir(dataDir)),
   });
   router.get('/chat-read-folders', (_req, res) => res.json(readFoldersReply()));
   router.post('/chat-read-folders', (req, res) => {
-    const { add, remove } = req.body ?? {};
+    const { add, remove, jobLogs } = req.body ?? {};
+    if (typeof jobLogs === 'boolean') {
+      saveChatJobLogs(dataDir, jobLogs);
+      return res.json(readFoldersReply());
+    }
     try {
       saveReadFolders(dataDir, changeReadFolders(readReadFolders(dataDir), { add: typeof add === 'string' ? add : null, remove: typeof remove === 'string' ? remove : null }, { dataDir, project: repo.path }));
     } catch (err) {

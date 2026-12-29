@@ -261,7 +261,9 @@ test('Settings reads and changes the list per project, refusing a folder with th
     await new Promise((r) => server.listen(0, '127.0.0.1', r));
     const url = `http://127.0.0.1:${server.address().port}/api/chat-read-folders`;
     const post = (body) => fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-    assert.deepEqual(await (await fetch(url)).json(), { folders: [], max: MAX_READ_FOLDERS });
+    const first = await (await fetch(url)).json();
+    assert.deepEqual(first.folders, []);
+    assert.equal(first.max, MAX_READ_FOLDERS);
     const added = await (await post({ add: c.data })).json();
     assert.deepEqual(added.folders, [{ folder: c.data, shown: c.data }]);
     assert.deepEqual(readReadFolders(dataDir), [c.data]);

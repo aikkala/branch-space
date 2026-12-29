@@ -207,13 +207,23 @@ only to a command that simply runs one script of the project, on the chat's own 
 asked about every time.
 
 Chat Claude reads files only in the folders Branch Space gives it: its copy of the branch, the project folder,
-attachments, job output and logs, and the files it made. WebFetch opens pages only on the sites listed in
+attachments, the output of commands run from chats, this project's job logs (see below), and the files it made. WebFetch opens pages only on the sites listed in
 **Settings → Claude → What chat Claude may open → Sites Claude may open** (each with its subdomains; by default code hosts and the
 documentation of common languages and tools, none where a page's owner sees the addresses it is opened with). WebSearch
 stays free: it only sends a search query. So text in an issue or a page can't have Claude read `~/.ssh` or a token and
 put it in a web address. Two layers keep it so: Claude Code's own permissions (no blanket `Read` rule, `WebFetch(domain:…)`
 rules only) and a PreToolUse hook (`bin/chat-guard.js`, see `server/chatGuard.js`) that checks every read and fetch, so
 broad rules in your own Claude settings don't open it up again. `*` in the list allows any site.
+
+By default chats may also read **this project's job logs**, read-only: only the `logs/` folder in the project's data
+folder (each Claude job's stream log and the full logs of the commands run after its turn), never the rest of it (other
+chats, settings, tokens). It is one more `--add-dir`, so the same guard allows reads there and nowhere next to it. When
+your message names a branch (in full, or the part after its last `/` when that is distinctive), Claude is given the
+paths of that branch's latest job log and run-after logs, so it can answer "what did the job on this branch do?"
+without searching. A log is a full transcript, so anything pasted into a job is in it: turn this off in **Settings →
+Project → Folders chat Claude may read → Chats may read this project's job logs** (see `server/chatJobLogs.js`). Off, a
+chat reads only the logs of the job on its own branch, each as a single file (its conversation often continues that
+job's anyway), and Claude is told it can't read the others.
 
 A project can let its chats read more folders outside the project, read-only: **Settings → Project → Folders chat
 Claude may read** (see `server/chatReadFolders.js`). Each is one more `--add-dir` for chat Claude (the normal chat,
