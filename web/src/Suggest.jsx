@@ -456,9 +456,9 @@ export function useSuggest({ customisation, mainSha, branches, myVersion, testCo
 }
 
 /**
- * The top bar's part: "Suggest all of my version" in the customised copy, how that suggestion stands once sent, a
- * summary of the branches' suggestions, while a branch is being tried, the way to suggest it, and in the copy,
- * "Discard this customisation".
+ * The top bar's part: "Suggest all of my version" in the customised copy, how that suggestion stands once sent, and a
+ * summary of the branches' suggestions. (Suggesting a branch being tried is in the "Trying … ▾" chip's menu, and
+ * "Discard this customisation" is DiscardButton.)
  */
 export function SuggestButtons({ customisation, myVersion, update, suggest }) {
   if (!customisation || update?.pending || update?.restarting) return null;
@@ -466,18 +466,8 @@ export function SuggestButtons({ customisation, myVersion, update, suggest }) {
   const summary = suggestionsSummary(customisation.suggestions ?? []);
   const branchOnes = (customisation.suggestions ?? []).filter((r) => r.branch);
   const tried = myVersion?.trying?.branch && !myVersion.trying.gone ? myVersion.trying.branch : null;
-  const triedSuggestion = tried ? branchSuggestion(customisation, tried) : null;
   return (
     <>
-      {tried && !triedSuggestion && (
-        <button
-          className="fit suggest"
-          onClick={() => suggest.suggestBranch(tried)}
-          title={`Offer the changes on ${tried} to the official Branch Space, so everyone can have them. You see and can change what is sent first.`}
-        >
-          Suggest {tried} to Branch Space
-        </button>
-      )}
       {customisation.isCustomisation && !s && (
         <button
           className="fit suggest"
@@ -501,17 +491,22 @@ export function SuggestButtons({ customisation, myVersion, update, suggest }) {
           {summary.text}
         </button>
       )}
-      {customisation.isCustomisation && (
-        <button
-          className="fit danger"
-          onClick={() => suggest.discardCustomisation()}
-          disabled={!!(myVersion?.running || myVersion?.trying)}
-          title={myVersion?.running || myVersion?.trying ? RUNNING_NOTE : 'Throw away this customised copy of Branch Space and its changes, and go back to the start screen.'}
-        >
-          Discard this customisation
-        </button>
-      )}
     </>
+  );
+}
+
+/** The top bar's "Discard this customisation", in the customised copy (at the bottom of "More" when folded). */
+export function DiscardButton({ customisation, myVersion, update, suggest }) {
+  if (!customisation?.isCustomisation || update?.pending || update?.restarting) return null;
+  return (
+    <button
+      className="fit danger"
+      onClick={() => suggest.discardCustomisation()}
+      disabled={!!(myVersion?.running || myVersion?.trying)}
+      title={myVersion?.running || myVersion?.trying ? RUNNING_NOTE : 'Throw away this customised copy of Branch Space and its changes, and go back to the start screen.'}
+    >
+      Discard this customisation
+    </button>
   );
 }
 

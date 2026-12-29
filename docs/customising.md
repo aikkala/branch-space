@@ -30,6 +30,9 @@ resolve the conflicts, then press **Use my latest version**.
 
 Press **Go back to the official version** in the app. Your customised copy is kept.
 
+While a branch is being tried (**Switch to this branch**), the **Trying <branch> ▾** chip next to the logo says so. Its
+menu has **Back to my version**, **Back to the official version** and **Suggest <branch> to Branch Space**.
+
 If your version broke the app, stop it and run:
 
 ```bash

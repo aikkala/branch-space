@@ -5,8 +5,11 @@ symbols:
     description: Opens the suggestion windows from anywhere on the page (the side panel, the top bar), and the question before discarding the customised copy, which goes back to the start screen afterwards.
     fingerprint: d0fd36e1
   SuggestButtons:
-    description: The top bar's part, with suggesting all of the version, a summary of the branches' suggestions, suggesting the branch being tried, and in the customised copy, "Discard this customisation".
-    fingerprint: "23011878"
+    description: The top bar's part, with suggesting all of the version, how that suggestion stands and a summary of the branches' suggestions (the "Suggestions" group in "More" when folded). Suggesting the branch being tried is in the "Trying … ▾" chip's menu.
+    fingerprint: "6a1ae708"
+  DiscardButton:
+    description: The top bar's "Discard this customisation" in the customised copy, a button of its own so it sits alone at the bottom of "More" when folded; disabled while the app runs the customised version or tries a branch.
+    fingerprint: 7dd86fbe
   SuggestBranch:
     description: The side panel's "Suggest this to Branch Space" for a branch of the customised copy, or how its suggestion stands with new changes to add.
     fingerprint: 7bbefad3

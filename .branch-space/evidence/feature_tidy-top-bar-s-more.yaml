@@ -1,0 +1,58 @@
+done:
+  - While a branch or PR is tried, the tag by the logo is a "Trying {name} ▾" chip (customised copy and self-hosted alike), replacing "trying a branch", the "Trying {name}" label, the "Back to …" buttons, "Suggest {tried} to Branch Space" and the self-hosted TryingButton
+  - The chip's menu offers the ways back and suggesting the branch, keeping their hover texts, blocked reasons and dialogs; merged / removed / self-hosted done states show on the chip in the existing colour variables; long names are cut short, and a phone shows "Trying ▾"
+  - The trying key is gone from the foldable keys, LAYOUT, FOLD_ORDER and TOPBAR_MENU_ORDER; the fit logic and its tests still hold
+  - The "More" menu draws every item as a neutral full-width row, colour only as dots (suggestion state, failed check, …) and Discard's red, in groups with headings and separators, empty groups skipped; the bar keeps its look
+  - Folded buttons are still measured at their bar width, despite the new menu styling
+  - Code Space descriptions, docs and the phone tour are updated (a tour screen for the chip's menu)
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The tag by the logo becomes a "Trying {name} ▾" chip with a menu of the ways back and "Suggest {branch} to Branch Space", for both the customised copy and the self-hosted app, and the old trying label and buttons are gone
+    done: [1, 2]
+    files: [web/src/tryingChip.js, web/src/MyVersion.jsx, web/src/Trying.jsx, web/src/Suggest.jsx, web/src/App.jsx, web/src/styles.css, docs/customising.md, docs/development.md]
+    evidence:
+      - { kind: test, what: The chip's words, states, actions, blocked reasons and the rendered markup, test: server/tryingChip.test.js }
+      - { kind: picture, what: Customised-copy trying chip with its menu open (desktop, long name cut short), file: trying-chip-desktop.png }
+      - { kind: picture, what: The same on a phone ("Trying ▾", menu under the first row), file: trying-chip-phone.png }
+      - { kind: picture, what: Self-hosted app trying PR #7, chip menu with "Back to main", file: trying-chip-self-hosted.png }
+      - { kind: picture, what: Trying chip in a light theme (circuit-light), file: trying-chip-light.png }
+  - claim: Trying no longer has a foldable key, and Discard is a button of its own that folds first and sits alone at the bottom of "More"
+    done: [3, 4]
+    files: [web/src/topbarFit.js, web/src/TopBarFit.jsx, server/topbarFit.test.js, server/touch.test.js]
+    evidence:
+      - { kind: test, what: Fit logic with the changed keys, test: server/topbarFit.test.js }
+      - { kind: test, what: Phone folding with the changed keys, test: server/touch.test.js }
+  - claim: The "More" menu is grouped (Go to… / Suggestions / Your version / Project / Discard) with headings and separators, and its items are neutral rows with coloured dots only where colour means something
+    done: [4]
+    files: [web/src/App.jsx, web/src/TopBarFit.jsx, web/src/styles.css, server/clearerMenus.test.js]
+    evidence:
+      - { kind: test, what: Menu groups in order and drawn with headings, test: server/clearerMenus.test.js }
+      - { kind: picture, what: Desktop "More" at 1000px (Go to…, Project → Clear merged), file: more-menu-desktop-1000.png }
+      - { kind: picture, what: Phone "More" with all groups, file: more-menu-phone.png }
+      - { kind: picture, what: Phone "More" in a customised copy, with suggestion dots and red Discard at the bottom, file: more-menu-phone-customised.png }
+      - { kind: picture, what: Desktop "More" in a light theme, file: more-menu-light-1000.png }
+  - claim: Folded buttons are measured from a copy in a hidden spot of the bar, so the fit logic still gets their bar width
+    done: [5]
+    files: [web/src/TopBarFit.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: The measuring path and its CSS are in place, test: server/tryingChip.test.js }
+      - kind: text
+        what: Widths measured in the running test copy (bar width vs copy in .tb-measure)
+        text: "At 2000px Clear merged is in the bar, 119.73px wide; at 1600px it is folded and its menu row is 206px wide, but the copy measures 119.73px, the same as in the bar. Check GitHub now (270.05) and Settings (84.05) match too."
+        result: The widths match exactly (full output in bar-widths.txt in the branch's outputs folder)
+  - claim: The phone tour has screens for the chip's menu (customised and self-hosted), using sample state put into the page through screenshot.mjs's new --init option
+    done: [6]
+    files: [scripts/phone-tour.mjs, scripts/screenshot.mjs, server/screenshot.test.js, server/tourWording.test.js]
+    evidence:
+      - { kind: test, what: --init is read from the command line, test: server/screenshot.test.js }
+      - { kind: test, what: The tour's expected texts exist in the app, test: server/tourWording.test.js }
+      - kind: command
+        what: The tour for the touched screens passes
+        command: "npm run phone-tour -- --out /tmp/tour-trying-chip --only trying-chip,more,project-menu"
+        expect: Phone tour passed
+        result: Passed (report in tour-short in the branch's outputs folder)
+  - claim: Code Space descriptions are updated for the changed, new and removed components
+    done: [6]
+    files: [.branch-space/]
+    evidence:
+      - { kind: command, what: Descriptions of the touched files are current, command: "node bin/branch-space.js map status | grep -E 'MyVersion|Suggest.jsx|TopBarFit|Trying|tryingChip' ; test $? -eq 1" }

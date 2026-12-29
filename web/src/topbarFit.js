@@ -4,9 +4,9 @@
 
 /**
  * The order buttons fold in when the bar runs out of room: the first folds first. ("Go to…" is not here: it is
- * always in "More", see ALWAYS_FOLDED.)
+ * always in "More", see ALWAYS_FOLDED. Nor is trying a branch: its chip is part of the title, which never folds.)
  */
-export const FOLD_ORDER = ['suggest', 'latest', 'github', 'clear', 'myversion', 'usage', 'trying'];
+export const FOLD_ORDER = ['discard', 'suggest', 'latest', 'github', 'clear', 'myversion', 'usage'];
 
 /**
  * Buttons that are always in "More", at every width, and never stand in the bar: "Go to…", which is seldom clicked
