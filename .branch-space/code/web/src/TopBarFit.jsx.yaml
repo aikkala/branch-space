@@ -8,4 +8,4 @@ symbols:
   MoreMenu:
     description: The "More" button at the right end of the top bar and its menu of folded buttons, shown whenever something is folded, which with "Go to…" and Settings always in it is always.
     notes: The menu stays drawn while closed so windows opened from its buttons stay open; picking a button closes it.
-    fingerprint: f99f7a9a
+    fingerprint: 1114e13c
