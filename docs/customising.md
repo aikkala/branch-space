@@ -28,7 +28,9 @@ resolve the conflicts, then press **Use my latest version**.
 
 ## Going back to the official version
 
-Press **Go back to the official version** in the app. Your customised copy is kept.
+Press **Go back to the official version** in the app, or in the customisation card on the start screen (it is one card for
+the whole story: start, customising, running your version, trying a branch, a suggestion accepted, and keeps its pink border
+while your version or a branch runs). Your customised copy is kept.
 
 While a branch is being tried (**Switch to this branch**), the **Trying <branch> ▾** chip next to the logo says so. Its
 menu has **Back to my version**, **Back to the official version** and **Suggest <branch> to Branch Space**.

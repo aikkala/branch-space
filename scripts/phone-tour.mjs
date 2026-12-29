@@ -266,6 +266,57 @@ export const TRYING_SAMPLE = sampleState({
     trying: { branch: 'feature/greet-people-in-more-languages', from: 'mine', merged: false, gone: false, newer: 0 } },
   customisation: { isCustomisation: false, suggestions: [] },
 });
+/**
+ * A screen's `init` for the start screen: put sample answers into the page's requests for the launcher's list
+ * (`customisation`) and for whether the app runs a customised version (`myVersion`), before its own scripts run. A test
+ * copy can be neither customising nor running a customised version for real (it never makes a copy of the app or
+ * switches its version), so the start screen's customisation card, which it then hides, shows nothing there otherwise.
+ */
+const launcherSample = ({ customisation, myVersion = null }) => `(() => { const sample = ${JSON.stringify({ customisation, myVersion })}; const real = window.fetch; ` +
+  'window.fetch = async (...args) => { const res = await real(...args); const url = String(args[0]?.url ?? args[0]); ' +
+  'const launcher = /\\/api\\/launcher(\\?|$)/.test(url); const mine = /\\/api\\/update\\/my-version(\\?|$)/.test(url); if (!launcher && !mine) return res; ' +
+  'const data = await res.clone().json().catch(() => null); if (!data) return res; ' +
+  'const patch = launcher ? { customisation: sample.customisation } : { myVersion: sample.myVersion }; ' +
+  'return new Response(JSON.stringify({ ...data, ...patch }), { status: res.status, headers: res.headers }); }; })()';
+// The sample customised copy: a made-up folder (never a real project's), started on a fixed day.
+const SAMPLE_COPY = { inProgress: true, name: 'branch-space-customised', path: '/tmp/branch-space-tour-sample/branch-space-customised', startedAt: '2026-12-01T10:00:00Z', openId: null, running: false };
+const SAMPLE_BACK = { switch: null, back: null };
+const sampleSuggestion = (state, extra = {}) => ({ number: 41, url: 'https://github.com/example/branch-space/pull/41', title: 'Greet people in more languages', branch: null, state, sentSha: 'abc123', mine: true, included: null, ...extra });
+/** Start screen: not customising (the intro and the button to start). */
+export const CUSTOMISE_START_SAMPLE = launcherSample({ customisation: { inProgress: false } });
+/** A customisation in progress, on the official version (carry on, discard). */
+export const CUSTOMISE_ACTIVE_SAMPLE = launcherSample({ customisation: SAMPLE_COPY, myVersion: { running: false, newer: 0, accepted: false, clash: false, blocked: SAMPLE_BACK, trying: null } });
+/** A customisation in progress with a suggestion waiting for review and one waiting for a branch of it. */
+export const CUSTOMISE_WAITING_SAMPLE = launcherSample({
+  customisation: { ...SAMPLE_COPY, suggestion: sampleSuggestion('waiting'), suggestions: [sampleSuggestion('waiting'), sampleSuggestion('waiting', { number: 42, branch: 'feature/greet-people-in-more-languages', title: 'Greet people in more languages' })] },
+  myVersion: { running: false, newer: 0, accepted: false, clash: false, blocked: SAMPLE_BACK, trying: null },
+});
+/** The app runs the person's own version (carry on, go back, discard shown as not possible now). */
+export const CUSTOMISE_RUNNING_SAMPLE = launcherSample({
+  customisation: { ...SAMPLE_COPY, running: true },
+  myVersion: { running: true, newer: 0, accepted: false, clash: false, blocked: SAMPLE_BACK, trying: null },
+});
+/** The app runs the person's own version, but the customised copy is gone: only the way back. */
+export const CUSTOMISE_RUNNING_GONE_SAMPLE = launcherSample({
+  customisation: { inProgress: false },
+  myVersion: { running: true, newer: 0, accepted: false, clash: false, blocked: SAMPLE_BACK, trying: null },
+});
+/** The app tries a branch of the customised copy (a long name). */
+export const CUSTOMISE_TRYING_SAMPLE = launcherSample({
+  customisation: { ...SAMPLE_COPY, running: true },
+  myVersion: { running: true, newer: 0, accepted: false, clash: false, blocked: SAMPLE_BACK,
+    trying: { branch: 'feature/greet-people-in-more-languages', from: 'mine', merged: false, gone: false, newer: 0 } },
+});
+/** A suggestion was accepted while the app still runs the customised version; the copy is still there. */
+export const CUSTOMISE_ACCEPTED_SAMPLE = launcherSample({
+  customisation: { ...SAMPLE_COPY, running: true, suggestion: sampleSuggestion('accepted', { included: 'running' }) },
+  myVersion: { running: true, newer: 0, accepted: true, clash: false, blocked: SAMPLE_BACK, trying: null },
+});
+/** Accepted, and the finished copy is gone: the way back and starting a new customisation. */
+export const CUSTOMISE_ACCEPTED_NEW_SAMPLE = launcherSample({
+  customisation: { inProgress: false, suggestion: sampleSuggestion('accepted', { included: 'running' }) },
+  myVersion: { running: true, newer: 0, accepted: true, clash: false, blocked: SAMPLE_BACK, trying: null },
+});
 /** The self-hosted app ("npm run self-host") trying a PR. */
 export const SELF_TRYING_SAMPLE = sampleState({ update: { canSwitch: true, tried: { kind: 'pr', label: 'PR #7', branch: null, number: 7, prState: 'open' } } });
 // (Settings → App: scrolled to the top of "Log in another device".)
@@ -367,6 +418,16 @@ const toastBurst = `(() => { const say = (text, kind) => window.dispatchEvent(ne
 export const SCREENS = [
   { name: 'launcher', page: 'launcher', situation: 'The person just opened Branch Space and wants to pick the project to work on, or start a new one.', steps: [], shows: ['Choose a project to work on', 'css:.launcher-computer', 'Status', 'Recent projects', 'Claude accounts…'] },
   { name: 'launcher-end', page: 'launcher', situation: 'The person scrolled down the start screen looking for other ways to start: download a project or make a new one.', steps: [scrollEnd], shows: ['css:.choice-new'] },
+  // The start screen's one customisation card in each state (sample answers, see launcherSample): the card is at the bottom.
+  { name: 'customise-start', page: 'launcher', situation: 'The person has not customised Branch Space and wants to know what that is and how to start.', init: CUSTOMISE_START_SAMPLE, steps: [scrollEnd], shows: ['Help make Branch Space better', 'Customise Branch Space…'] },
+  { name: 'customise-active', page: 'launcher', situation: 'The person has a customisation in progress and wants to carry on with it, or throw it away.', init: CUSTOMISE_ACTIVE_SAMPLE, steps: [scrollEnd], shows: ['You are customising Branch Space', 'Continue customising Branch Space', 'Discard this customisation'] },
+  { name: 'customise-waiting', page: 'launcher', situation: 'The person suggested their changes to the official Branch Space and wants to see how the suggestions stand, and carry on with the customisation.', init: CUSTOMISE_WAITING_SAMPLE, steps: [scrollEnd], shows: ['Your suggestion is waiting for review', 'Starting another customisation now isn\'t recommended.', 'Suggestion: 1 waiting'] },
+  { name: 'customise-running', page: 'launcher', situation: 'Branch Space is running the person\'s own version; they want to know that, and to carry on customising or go back to the official version.', init: CUSTOMISE_RUNNING_SAMPLE, steps: [scrollEnd], shows: ['You are running your own version of Branch Space', 'Go back to the official version', 'Discard this customisation'] },
+  { name: 'customise-back', page: 'launcher', situation: 'The person pressed "Go back to the official version" and wants to know what happens to their changes before confirming.', init: CUSTOMISE_RUNNING_SAMPLE, steps: [scrollEnd, tap('Go back to the official version')], wait: 600, shows: ['Go back to the official version?', 'Not now'] },
+  { name: 'customise-running-gone', page: 'launcher', situation: 'Branch Space is running the person\'s own version but their customised copy is gone; they want the way back to the official version.', init: CUSTOMISE_RUNNING_GONE_SAMPLE, steps: [scrollEnd], shows: ['You are running your own version of Branch Space', 'Go back to the official version'] },
+  { name: 'customise-trying', page: 'launcher', situation: 'Branch Space is trying one branch of the person\'s customised copy; they want to see that and get back to their version or the official one.', init: CUSTOMISE_TRYING_SAMPLE, steps: [scrollEnd], shows: ['Branch Space is trying the branch feature/greet-people-in-more-languages', 'Open your customised copy', 'Go back to the official version'] },
+  { name: 'customise-accepted', page: 'launcher', situation: 'The official Branch Space accepted the person\'s suggestion; they want to switch to the official version and keep their changes.', init: CUSTOMISE_ACCEPTED_SAMPLE, steps: [scrollEnd], shows: ['Your changes are now part of the official Branch Space', 'Switch to the official version', 'Your suggestion was accepted'] },
+  { name: 'customise-accepted-new', page: 'launcher', situation: 'The official Branch Space accepted the person\'s suggestion and their finished copy is gone; they want to switch to the official version, or start a new customisation.', init: CUSTOMISE_ACCEPTED_NEW_SAMPLE, steps: [scrollEnd], shows: ['Your changes are now part of the official Branch Space', 'Switch to the official version', 'Customise Branch Space…'] },
   // A project opened for the first time: the "Set up this project" card over the picture (see SetupCard.jsx).
   { name: 'setup-card', page: 'fresh', situation: 'The person just opened this project for the first time; they want to check the few choices that matter (which Claude model builds branches, autopilot) and get on with it, or skip that.', steps: [], wait: 1000, shows: ['Set up this project', 'Building branches', 'Autopilot carries on after a usage limit', 'Looks good', 'Open Settings'] },
   { name: 'main', page: 'project', situation: 'The person opened their project and wants to see at a glance how its branches stand and what Claude is doing.', steps: [], shows: ['css:svg.graph'] },

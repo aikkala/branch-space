@@ -1,0 +1,11 @@
+description: What the start screen's customisation card says and offers in each stage (not customising, customising, running your own version, trying a branch, a suggestion accepted), as plain functions so the choice can be tested.
+symbols:
+  customisationCardState:
+    description: Works out the card's stage from the launcher's `customisation` and the app's `myVersion`, with its heading, state line, whether the warning colour applies and its buttons in order (the first one primary); buttons that need the customised copy are left out once it is gone. Nothing when there is nothing to show.
+    fingerprint: 69db5be7
+  customiseLabel:
+    description: The customise button's text - start a customisation, or continue the one in progress.
+    fingerprint: 8d101f9b
+  suggestionWaiting:
+    description: Whether a suggestion sent from the customisation is waiting for review, so starting another isn't recommended.
+    fingerprint: 80a77423
