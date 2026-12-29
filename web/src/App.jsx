@@ -1701,7 +1701,8 @@ export default function App() {
 
   // Which top-bar buttons may fold into "More" when the bar runs out of room (see TopBarFit.jsx). Buttons that need
   // the person's attention stay in sight: a failed GitHub check or "Get latest", a clash with an official update,
-  // and usage limits that stop Claude. (Sending the main line and updates never fold; on a phone the chat and Console never fold either.)
+  // and usage limits that stop Claude. (Sending the main line and updates never fold; on a phone the chat and Console never fold either.
+  // "Go to…" is not listed: it is always in "More", at every width, see ALWAYS_FOLDED in topbarFit.js.)
   const { className: topbarClass, style: topbarStyle, folded: topbarFolded, barRef: topbarRef } = useTopBarFit({
     suggest: true,
     clear: true,
@@ -1714,7 +1715,6 @@ export default function App() {
     queue: phone, // only on a phone (see phoneFolded in touch.js)
     codespace: phone, // only on a phone, where the edge button can't be reached (see phoneFolded in touch.js)
     settings: phone, // only on a phone (see phoneFolded in touch.js)
-    goto: phone, // only on a phone, where there are no keys to open it with anyway (see phoneFolded in touch.js)
   }, { phone });
 
   // -----------------------------------------------------------------------
@@ -2045,7 +2045,6 @@ export default function App() {
             ))}
           </div>
           <div className="tb-group">
-            {barItem('goto')}
             {barItem('usage')}
             {barItem('settings')}
             <MoreMenu count={topbarFolded.length}>

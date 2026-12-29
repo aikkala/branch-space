@@ -131,7 +131,7 @@ is no need to merge a branch into the main line first just so a suggestion can b
 
 ## Going to a release, branch or commit
 
-**Go to…** in the top bar (Ctrl+K or ⌘K, or `/` when you're not typing in a field; in **More** on a phone) finds a
+**Go to…** in the top bar's **More ▾** menu (or Ctrl+K / ⌘K, or `/` when you're not typing in a field) finds a
 release, a branch, a commit by its hash (short or full) or a commit by words from its message, and moves the picture
 there: the commit is centred, rings for a moment and its panel opens. With nothing typed it lists the newest releases,
 so fixing an earlier release is two steps: pick it, then **🔧 Fix v1.4…** in its panel.

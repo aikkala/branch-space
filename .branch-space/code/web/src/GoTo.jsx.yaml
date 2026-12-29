@@ -6,7 +6,7 @@ symbols:
       The box under the top bar with the text field and what matches it (see goToMatches). A hash no loaded commit has is looked up on the server after a short pause, and words from a message (3 or more characters) are also searched over all of history there, listing older commits not loaded; when nothing matches it says so ("No such commit" for an unknown hash). Esc or a click outside closes it.
     fingerprint: 7bc4d734
   GoToButton:
-    description: The top bar's "Go to…" button with its key shown (in "More" on a phone, without the key).
+    description: The "Go to…" button, always an item in the top bar's "More" menu, with its keyboard shortcut shown (left out on a phone).
     fingerprint: 960ed2ee
   useGoToKeys:
     description: Opens "Go to…" with Ctrl+K (⌘K) anywhere but in a terminal, or with "/" when not typing in a field.
