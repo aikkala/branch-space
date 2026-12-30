@@ -1,0 +1,48 @@
+done:
+  - Every code file matches a subsystem in .branch-space/system.yaml
+  - The listed files without descriptions (200 tests, bin/chat-guard.js, server/projectRules.js, web/src/Icons.jsx) have one
+  - Every description listed as maybe out of date was checked against the code, and rewritten or confirmed
+  - "`branch-space map status` lists nothing out of date or no longer in the code"
+  - No code changed, only files in .branch-space/
+claims:
+  - claim: The ten files that matched no subsystem (eslint.config.js, Icons.jsx, internalEnv.js, projectRules.js, secrets.js, SignedOutNotice.jsx, TaskRemove.jsx, taskRemove.js, UnreadableBlock.jsx, githubSignInHint.js) now belong to one.
+    done: [1]
+    files: [.branch-space/system.yaml]
+    evidence:
+      - kind: command
+        what: Every tracked JS/JSX file matches a subsystem's globs
+        command: >-
+          node -e 'const fs=require("fs"),path=require("path");const s=require("yaml").parse(fs.readFileSync(".branch-space/system.yaml","utf8"));const g=s.subsystems.flatMap(x=>x.files||[]);const f=require("child_process").execSync("git ls-files").toString().trim().split("\n").filter(f=>/\.(m?js|jsx|cjs|sh)$/.test(f));const m=f.filter(x=>!g.some(p=>path.matchesGlob(x,p)));if(m.length){console.log(m.join("\n"));process.exit(1)}console.log("all matched")'
+        expect: all matched
+        result: all matched
+  - claim: Each listed test file, bin/chat-guard.js, server/projectRules.js and web/src/Icons.jsx has a short purpose description.
+    done: [2]
+    files: [.branch-space/code/server/*.test.js.yaml, .branch-space/code/bin/chat-guard.js.yaml, .branch-space/code/server/projectRules.js.yaml, .branch-space/code/web/src/Icons.jsx.yaml]
+    evidence:
+      - kind: command
+        what: The 200 new test description files exist and parse
+        command: >-
+          node -e 'const fs=require("fs");const y=require("yaml");const f=fs.readdirSync(".branch-space/code/server").filter(n=>n.endsWith(".test.js.yaml"));for(const n of f){if(!y.parse(fs.readFileSync(".branch-space/code/server/"+n,"utf8")).description)throw n}console.log(f.length+" ok")'
+        expect: " ok"
+        result: 345 test description files (145 earlier, 200 new), all with a description
+  - claim: The 41 entries listed as maybe out of date were read against the code; 21 were rewritten (and then confirmed), 19 confirmed as still right, and the entries for constants Code Space can't see (FALLBACK_IDENTITY) were removed.
+    done: [3, 4]
+    files: [.branch-space/code/]
+    evidence:
+      - kind: command
+        what: Code Space finds no stale or missing descriptions
+        command: node bin/branch-space.js map status
+        expect: All descriptions match the code.
+        result: All descriptions match the code.
+  - claim: Only .branch-space/ files changed; the project's tests still pass.
+    done: [5]
+    files: [.branch-space/evidence/code-space_describe.yaml]
+    evidence:
+      - kind: command
+        what: The branch changes nothing outside .branch-space/
+        command: test -z "$(git diff --name-only main...HEAD | grep -v '^.branch-space/')"
+        result: no files outside .branch-space/
+      - kind: command
+        what: npm test
+        command: npm test
+        result: 3029 tests, 3022 pass, 7 skipped, 0 fail
