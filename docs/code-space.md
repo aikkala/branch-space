@@ -248,7 +248,7 @@ When a project has a `.branch-space/` folder, every job's system prompt gets a s
 
 - Before exploring the code, read `.branch-space/system.yaml` and the descriptions of the files the task is
   likely to touch; use them to decide where to work.
-- When you add, change or remove a public or important class or function, add, update or remove its entry in
+- When you add, change or remove a public or important class, function or exported constant, add, update or remove its entry in
   `.branch-space/code/<path>.yaml`. If a description is still right after your change, confirm it with
   `branch-space map confirm`.
 - New subsystem, or a file that belongs elsewhere? Update `system.yaml`.
