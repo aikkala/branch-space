@@ -330,6 +330,10 @@ workflows:
         text: A task starts Claude in its own folder and branch.
       - step: server/codespace.js#codeSpacePrompt
         text: Claude is told to update the descriptions of what it changes.
+      - step: server/codespace.js#staleAfterJob
+        text: When Claude's turn ends, the descriptions its changes left out of date, or whose code it removed, are listed (only in the files it changed).
+      - step: server/jobs.js#Jobs.codeSpaceCheck
+        text: If there are any, Claude's conversation is resumed once with the list, to reword, confirm or remove them and commit.
       - step: server/codespace.js#stampFingerprints
         text: After the task, each description is stamped with a fingerprint of its code, so later changes show as out of date.
   - id: review-a-change

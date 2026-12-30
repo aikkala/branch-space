@@ -19,12 +19,13 @@ symbols:
       - Notice at once when Claude's usage limit stops it, and end the work as out of usage (its own state, not failed) with the Claude account it ran on and when the limit resets, so it can be continued now on another account or by itself at the reset time
       - Keep job records across restarts, noting which logs were cleaned up to free space; work going on when the app stopped is marked interrupted, except the phone tour's sample of Claude at work in its sealed-off test copy (see keepsSampleRunning)
       - Keep the branch panel's console of what Claude ran and printed, and follow the log files of its long commands while it works
+      - At the end of a job in a project with a Code Space map, resume Claude once when its changes left descriptions out of date (see codeSpaceCheck)
       - Notice when Claude piles up background commands and wake-ups while it waits, or sets a timer to wake itself (see server/backgroundWaits.js): a warning in the app log and a note on the job for the branch panel
       - Start Claude without the tools for timers and watchers that wake it later (see NO_TIMER_TOOLS in server/claude.js) and with the hook that turns down commands that detach or wait in a loop (see server/jobHook.js), and end a Claude left waiting after its turn (see noteIdle)
       - Run a long command Claude hands over at the end of its turn (a RUN-AFTER line) and resume Claude with its result, at most twice per job (see handOver)
       - Keep where the time goes while Claude works (see server/buildTime.js), on the job and per attempt, and a finished task's times in a short history for the project's overview
       - Run Claude the way the project's code runs (uv, pixi, Poetry, a conda environment or a venv, see server/projectEnv.js), and tell it how each other project a task uses runs
-    fingerprint: "9189c2ef"
+    fingerprint: "da3f40f4"
   keepsSampleRunning:
     description: >
       Whether a job saved as running stays running when the app starts: only the phone tour's sample of Claude at work, so its branch panel can be screenshotted. It must be marked as the tour's sample, the app started with BRANCH_SPACE_SAMPLE_JOBS=1, and be a test copy with its own --home folder; anywhere else such a job was interrupted, as always.
@@ -79,8 +80,15 @@ symbols:
     description: Ends a Claude left waiting after its turn (see noteIdle), politely and for sure a few seconds later, unless it ended, was stopped or started working again meanwhile.
     fingerprint: 667e6e1f
   Jobs.afterClaude:
-    description: When Claude's process ends - runs the command its final message handed over and resumes it (see handOver), or, past the limit of two per job, doesn't run it and lets the job end unfinished, saying so; otherwise the job wraps up (see finish).
-    fingerprint: 24f8a6f5
+    description: When Claude's process ends - runs the command its final message handed over and resumes it (see handOver), or, past the limit of two per job, doesn't run it and lets the job end unfinished, saying so; otherwise it runs the Code Space check (see codeSpaceCheck) and the job wraps up (see finish).
+    fingerprint: edc915a5
+  Jobs.codeSpaceCheck:
+    description: The check at the end of a job in a project with a Code Space map - when Claude's changes left descriptions out of date or pointing at code it removed, resumes its own conversation once with the list, to reword, confirm or remove them and commit.
+    notes: Only after a turn that ended well and finished the work (not a question, hand-over, stop or usage limit), and at most once per job. The job's log and the branch panel's console get a step saying why there is an extra turn; the job keeps a record (codeSpaceCheck).
+    fingerprint: 21de3070
+  Jobs.afterCodeSpaceCheck:
+    description: Wraps up a job after the Code Space check's extra turn, keeping the job's own final message as its summary and adding the turn's cost and usage. A failed check turn doesn't change how the job ended; stopping Claude still stops it.
+    fingerprint: 74fff6b7
   Jobs.handOver:
     description: >
       Runs the command Claude handed over at the end of its turn in the job's folder, with the environment its own commands get, as a step of the job - running in the branch panel's console with its live output, and ended with all it started by "Stop Claude". Then Claude's own conversation is resumed with the exit code, the last fifty lines and the full log's path, so it can fix what it shows and finish.

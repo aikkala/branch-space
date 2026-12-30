@@ -123,6 +123,21 @@ it counts as up to date while the file exists.
 - **After every Claude job** that committed something, Branch Space stamps a fresh fingerprint on every entry whose
   text (`description`, `responsibilities`, `notes`) the job changed or added, and commits that as a small follow-up
   commit ("Update Code Space fingerprints"). The same commit adds `README.md` to the folder if it is missing.
+- **The job-end check.** Jobs often skip the setup prompt's bullet about keeping descriptions in step, especially
+  for small edits where a description is still right. So when a job's turn has ended well (not with a question, a
+  `RUN-AFTER` line, a stop or a usage limit), Branch Space looks at the files the job changed since it started
+  (committed or not) and lists the entries there that its changes left out of date, or whose code it removed
+  (`staleAfterJob` in `server/codespace.js`, the same comparison as `branch-space map status`). Entries that were
+  already out of date before the job, in code it didn't touch, are not counted, nor files it didn't change; entries
+  whose text it rewrote are left to the stamping above. If any are found, Claude's own conversation is resumed
+  **once** with the list (`path#name: may be out of date` or `no longer in the code`), asked to reword, confirm
+  (`branch-space map confirm`) or remove them and commit (the way a `RUN-AFTER` command's result resumes it, see
+  `server/handOver.js`). Its earlier final message stays the job's summary; the extra turn's cost is added. The
+  job's log and the branch panel's console show a "Code Space check after Claude's turn" step with the list, so the
+  extra turn is explained. There is never a second round: what is still out of date afterwards is left for Code
+  Space's "Update out-of-date descriptions…". A failed or interrupted check turn doesn't change how the job ended.
+  The stamping runs after the check turn, so updated entries get fresh fingerprints. Projects without the
+  `.branch-space/` folder (`hasMapFolder`) get no check and spend no tokens on it.
 - To confirm that an existing description still holds without rewording it, Claude runs
   `branch-space map confirm <path>#<symbol>` (also stamps it; a `<path>` alone confirms every entry of that file
   whose code is still there). `branch-space map status [<path>…]` lists the entries that are out of date or gone.

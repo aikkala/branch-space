@@ -1151,6 +1151,20 @@ export async function stampFingerprints({ cwd, from }) {
   return { stamped, files: written, renamed, committed: r.code === 0 };
 }
 
+/** The descriptions files in the working folder `root` (paths from the project's top, like `.branch-space/code/a.js.yaml`). */
+function descriptionFilesIn(root) {
+  const walk = (dir) => {
+    let list = [];
+    try {
+      list = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return [];
+    }
+    return list.flatMap((d) => (d.isDirectory() ? walk(path.join(dir, d.name)) : d.name.endsWith('.yaml') ? [path.join(dir, d.name)] : []));
+  };
+  return walk(path.join(root, CODE_DIR)).map((abs) => path.relative(root, abs).split(path.sep).join('/'));
+}
+
 /** Every file in the working folder `cwd` that git knows of or would add (tracked, and new ones not ignored). */
 async function filesIn(cwd) {
   const { stdout } = await git(['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd, allowFail: true });
@@ -1226,19 +1240,9 @@ export async function confirmDescriptions(targets, { cwd = process.cwd() } = {})
  */
 export async function describeStatus(paths = [], { cwd = process.cwd() } = {}) {
   const root = await projectRoot(cwd);
-  const codeDir = path.join(root, CODE_DIR);
   const out = [];
-  const walk = (dir) => {
-    let list = [];
-    try {
-      list = fs.readdirSync(dir, { withFileTypes: true });
-    } catch {
-      return [];
-    }
-    return list.flatMap((d) => (d.isDirectory() ? walk(path.join(dir, d.name)) : d.name.endsWith('.yaml') ? [path.join(dir, d.name)] : []));
-  };
   const wanted = paths.map((p) => parseTarget(p, cwd, root).file);
-  const descPaths = walk(codeDir).map((abs) => path.relative(root, abs).split(path.sep).join('/'));
+  const descPaths = descriptionFilesIn(root);
   const sourceOf = matchDescriptions(descPaths, await filesIn(root));
   for (const descPath of descPaths) {
     const file = sourceOf.get(descPath);
@@ -1260,6 +1264,100 @@ export async function describeStatus(paths = [], { cwd = process.cwd() } = {}) {
     for (const e of fileStatus(ex, parsed).entries) if (e.status !== 'fresh') out.push({ file, symbol: e.symbol, status: e.status });
   }
   return out;
+}
+
+// ---- the check at the end of a job ------------------------------------------------------------------------
+
+/** At most this many entries are listed in the message Claude is resumed with (the rest are counted). */
+export const MAX_NUDGE_ENTRIES = 40;
+
+/**
+ * At the end of a Claude job in the working folder `cwd` (started at commit `from`): the descriptions that the job's
+ * own changes left out of date, or whose code it removed, so Claude can be asked once to fix them (see
+ * Jobs.codeSpaceCheck). Only files the job changed (committed or not) are looked at, and of those only entries
+ * whose code the job touched (or that it wrote itself, with a name that matches nothing): one already out of date
+ * before the job, in code it didn't touch, is not its business. Entries whose text the job changed are left to the
+ * fingerprint stamping after the job. Resolves with [] when the folder has no Code Space map, else with
+ * [{ file, symbol, status: 'stale'|'gone' }] (symbol null: the whole file is gone).
+ */
+export async function staleAfterJob({ cwd, from }) {
+  if (!cwd || !from || !hasMapFolder(cwd)) return [];
+  const [diff, untracked] = await Promise.all([
+    git(['diff', '--name-only', '--no-renames', '-z', from, '--'], { cwd, allowFail: true }),
+    git(['ls-files', '-z', '--others', '--exclude-standard'], { cwd, allowFail: true }),
+  ]);
+  if (diff.code !== 0) return [];
+  const changed = new Set([...diff.stdout.split('\0'), ...untracked.stdout.split('\0')].filter(Boolean));
+  if (!changed.size) return [];
+  const descPaths = descriptionFilesIn(cwd);
+  const sourceOf = matchDescriptions(descPaths, await filesIn(cwd));
+  const atStart = async (file) => {
+    const r = await git(['show', `${from}:${file}`], { cwd, allowFail: true });
+    return r.code === 0 ? r.stdout : null;
+  };
+  const out = [];
+  for (const descPath of descPaths) {
+    const file = sourceOf.get(descPath);
+    // (A file the job changed, or whose descriptions it changed: a new entry there may name nothing.)
+    if (!file || !(changed.has(file) || changed.has(descPath))) continue;
+    const parsed = parseDescriptions(readIn(cwd, descPath));
+    if (parsed.error || !Object.keys(parsed.symbols).length) continue;
+    const before = await atStart(descPath);
+    const oldParsed = before != null ? parseDescriptions(before) : { symbols: {} };
+    const lang = languageOf(file);
+    if (!lang) continue;
+    const text = readIn(cwd, file);
+    const oldText = await atStart(file);
+    if (text == null) {
+      // The job removed the file (it was there when it started) and left its descriptions.
+      if (oldText != null) out.push({ file, symbol: null, status: 'gone' });
+      continue;
+    }
+    const now = describable(extractFile(text, lang));
+    const then = oldText != null ? describable(extractFile(oldText, lang)) : new Map();
+    for (const [name, e] of Object.entries(parsed.symbols)) {
+      const old = oldParsed.symbols?.[name];
+      const rewritten = !old || entryText(e) !== entryText(old);
+      const sym = now.get(name);
+      if (!sym) {
+        // Gone: the job removed or renamed its code, or wrote an entry whose name matches nothing.
+        if (then.has(name) || rewritten) out.push({ file, symbol: name, status: 'gone' });
+        continue;
+      }
+      if (e.fingerprint === sym.fingerprint || rewritten) continue; // fresh, or stamped after the job
+      const was = then.get(name);
+      if (!was || was.fingerprint !== sym.fingerprint) out.push({ file, symbol: name, status: 'stale' });
+    }
+  }
+  return out;
+}
+
+/**
+ * What a job's conversation is resumed with when its changes left descriptions out of date or pointing at removed
+ * code (`entries` from staleAfterJob): the list, and what to do with each, then commit. The job's earlier final
+ * message stays its summary, so Claude only needs to say briefly what it did.
+ */
+export function staleNudgeMessage(entries, { max = MAX_NUDGE_ENTRIES } = {}) {
+  const line = (e) => {
+    const what = e.symbol ? `${e.file}#${e.symbol}` : e.file;
+    return `- ${what}: ${e.status === 'gone' ? 'no longer in the code' : 'may be out of date'}`;
+  };
+  const shown = entries.slice(0, max).map(line);
+  if (entries.length > max) shown.push(`- … and ${entries.length - max} more (\`branch-space map status\` lists them all)`);
+  return [
+    `Branch Space checked the Code Space descriptions (\`${CODE_DIR}/\`) of the files you changed. Your changes left these`,
+    'out of date, or pointing at code that is gone:',
+    '',
+    ...shown,
+    '',
+    'For each one:',
+    '- may be out of date: if the description no longer fits the code, reword it; if it is still right, run',
+    '  `branch-space map confirm <path>#<name>` (several at once are fine).',
+    '- no longer in the code: remove the entry (or the whole descriptions file when the file is gone); if the code was',
+    '  renamed or moved, describe it under its new name or file.',
+    'Then commit. Do nothing else: your earlier final message stays the summary of this task, so end with one short',
+    'sentence saying what you did here, without RUN-AFTER, QUESTION, UNFINISHED, SKIPPED or SUGGESTED-TASK lines.',
+  ].join('\n');
 }
 
 // ---- Claude's part ----------------------------------------------------------------------------------------
