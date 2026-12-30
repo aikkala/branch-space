@@ -421,6 +421,7 @@ test('jobs get the Code Space instructions only in projects with a .branch-space
     assert.match(text, /\.branch-space\/system\.yaml/);
     assert.match(text, /branch-space map confirm/);
     assert.match(text, /Never write signatures/);
+    assert.match(text, /class, function or exported constant, add, update or remove its entry/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

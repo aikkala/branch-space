@@ -4478,10 +4478,10 @@ button.cs-review-button { margin-top: 6px; }
 .disk-use-size { text-align: right; font-variant-numeric: tabular-nums; }
 .disk-use-done { margin: 6px 0; font-size: 13px; }
 .disk-use-other { margin: -4px 0 10px; }
-.disk-use-confirm { margin-top: 8px; padding: 10px 12px; border-radius: 10px; background: var(--c-warning-bg); }
-.disk-use-confirm p { margin: 0 0 6px; }
+.disk-use-confirm, .code-space-confirm { margin-top: 8px; padding: 10px 12px; border-radius: 10px; background: var(--c-warning-bg); }
+.disk-use-confirm p, .code-space-confirm p { margin: 0 0 6px; }
 .disk-use-which { margin: 4px 0 0; padding-left: 18px; max-height: 160px; overflow: auto; }
-.disk-use-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.disk-use-actions, .code-space-confirm-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
 
 /* Where the time went (TimeBreakdown.jsx): one colour per category, in the bar's order. The eight kinds of work are
    distinct hues stepped for the dark themes; time not spent working (getting ready, waiting, clashes) stays grey. */

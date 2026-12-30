@@ -1,6 +1,18 @@
 description: >
   The heart of Code Space: reads a whole commit's files, classes and functions, joins them with the descriptions in .branch-space/, and tells which descriptions still match the code. Also the `branch-space map` command and what Claude's jobs are told about the descriptions.
 symbols:
+  CODE_SPACE_SETTINGS_FILE:
+    description: The file in a project's own Branch Space storage that keeps Settings → Project → Code Space's upkeep switch when it is off.
+    fingerprint: d4f6ee8e
+  readCodeSpaceUpkeep:
+    description: Whether jobs in a project keep its Code Space descriptions up to date (the Code Space card's switch in Settings → Project); on unless the person switched it off.
+    fingerprint: 4261cc0b
+  saveCodeSpaceUpkeep:
+    description: Saves that switch for the project, removing the file when it is back on (the default). Never touches the repo.
+    fingerprint: a6676fcc
+  codeSpacePrompt:
+    description: The Code Space section of a job's setup (read the descriptions first, keep them up to date, confirm the ones still right), given only when the job's folder has a .branch-space/ map and the project's upkeep switch is on.
+    fingerprint: ac7b3cd7
   CodeSpace:
     description: Code Space for one project, answering the page's questions about any branch or commit.
     responsibilities:
@@ -28,6 +40,15 @@ symbols:
   describable:
     description: Everything in a file a description can be about (its classes, functions and methods, and its exported constants), by name. Map status, map confirm and the stamping after a job all match descriptions against it.
     fingerprint: f3409ed2
+  staleAfterJob:
+    description: At the end of a Claude job, the descriptions in the files it changed that its own changes left out of date, or whose code it removed (also entries it wrote that name nothing). Entries already out of date before the job in code it didn't touch, and entries whose text it rewrote, are not counted; nothing at all without a Code Space folder.
+    fingerprint: 58706b81
+  staleNudgeMessage:
+    description: What a job's conversation is resumed with by the job-end check - the out-of-date or gone entries as path#name, and asking Claude to reword, confirm or remove them and commit, without a new summary.
+    fingerprint: 00b5db84
+  MAX_NUDGE_ENTRIES:
+    description: How many entries the job-end check's message lists at most; the rest are counted.
+    fingerprint: a336c957
   stampFingerprints:
     description: After a Claude job, gives fresh fingerprints to the descriptions it wrote or changed and commits them as a small follow-up. Also renames descriptions files written without the source file's extension to their proper names.
     fingerprint: 1d2880f5

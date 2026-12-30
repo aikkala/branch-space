@@ -1,0 +1,13 @@
+done:
+  - C/C++ file extensions are recognised as code by languageOf
+  - Functions, structs/unions/enums and classes (and C++ methods) in C/C++ are found with their start and end lines
+  - Prototypes, calls and statements are not mistaken for definitions
+  - Tests cover these
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: C/C++ files are read in Code Space, with rules for functions, structs/classes and methods, plus #include resolution
+    done: [1, 2, 3, 4]
+    files: [server/codemap.js, server/codemap.test.js, .branch-space/code/server/codemap.js.yaml]
+    evidence:
+      - { kind: test, what: C/C++ codemap tests, test: server/codemap.test.js }
+      - { kind: command, what: Full suite passes, command: npm test, result: "3032 pass, 0 fail" }

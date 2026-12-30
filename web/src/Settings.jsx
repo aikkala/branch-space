@@ -13,6 +13,7 @@ import { NotificationsSection } from './Notifications.jsx';
 import { OutcomesCard } from './ModelOutcomes.jsx';
 import { LeftoverSection } from './Leftover.jsx';
 import { DiskUseSection } from './DiskUse.jsx';
+import { CodeSpaceSection } from './CodeSpaceSettings.jsx';
 import { BuildTimeSection } from './TimeBreakdown.jsx';
 import { SlotsSection } from './Slots.jsx';
 import { JOIN_WORDS, normalJoin } from './joinMethod.js';
@@ -35,7 +36,8 @@ import { SettingsSection, SettingRow, SettingSwitch } from './SettingsLayout.jsx
 // reporting a problem or idea. The Project tab also shows how much room the project's Branch Space data takes, with
 // "Clean up" for the logs and evidence of finished branches (see DiskUse.jsx), which folders are not looked in for the
 // files a run made (see SkipFoldersSection), and how many slots the project's queue of jobs has: lines that run side by
-// side (see Slots.jsx).
+// side (see Slots.jsx), and Code Space: pausing the upkeep of its descriptions in jobs and removing it on a branch
+// (see CodeSpaceSettings.jsx).
 
 /** The theme in use (its full description from themes.js), following changes made in Settings. */
 export function useTheme() {
@@ -88,7 +90,7 @@ export function useHiddenPrLines() {
   return [hidden, setHidden, showAll];
 }
 
-export function SettingsDialog({ onClose, update, testCopy = null, checkingUpdate, updating = false, onCheckUpdate, onUpdate = null, updateBlocked = false, branch = null, project = null, onChanged = null, onUpdateChanged = null, autopilot = null, onAutopilot = null, opensAt = null }) {
+export function SettingsDialog({ onClose, update, testCopy = null, checkingUpdate, updating = false, onCheckUpdate, onUpdate = null, updateBlocked = false, branch = null, project = null, onChanged = null, onUpdateChanged = null, autopilot = null, onAutopilot = null, opensAt = null, onSelectBranch = null }) {
   const current = useTheme();
   const showForkPrs = useShowForkPrs();
   const showPrLines = useShowPrLines();
@@ -205,6 +207,7 @@ export function SettingsDialog({ onClose, update, testCopy = null, checkingUpdat
         {project?.repo?.path && <SlotsSection />}
         {project?.repo?.path && <SkipFoldersSection />}
         {project?.repo?.path && <ChatReadFoldersSection />}
+        {project?.repo?.path && <CodeSpaceSection onBranchMade={onSelectBranch} />}
         {project?.repo?.path && <BuildTimeSection />}
         {project?.repo?.path && <DiskUseSection />}
         </>)}

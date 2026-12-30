@@ -1,0 +1,6 @@
+description: >
+  Settings → Project → "Code Space": the switch that pauses the upkeep of the project's code descriptions in jobs, and "Remove Code Space from this project…", which makes a branch that removes .branch-space/ after asking.
+symbols:
+  CodeSpaceSection:
+    description: "The Code Space card. Both controls are disabled, with hover text saying why, until the main line has descriptions. Removing first shows a confirmation naming the branch it makes and how many other open branches would conflict once it is merged, then makes the branch and has the picture select it."
+    fingerprint: cc04fd96

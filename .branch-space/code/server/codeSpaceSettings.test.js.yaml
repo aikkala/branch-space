@@ -1,0 +1,2 @@
+description: >
+  Tests for Settings → Project → Code Space: the upkeep switch keeps jobs' Code Space instructions and end-of-job check out only when off, and removing Code Space makes code-space/remove (then -2) from the main line with only .branch-space/ deleted, leaving the main line alone.

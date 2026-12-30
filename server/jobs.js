@@ -11,7 +11,7 @@ import { canContinue, continuePrompt, resumeMessage, originalTask, attemptRecord
 import { openCopies, reopenCopies, closeCopies, copiesPrompt, importRoots, dropUnused, withLinks, namesOwnFolder, markMadeFor } from './deps.js';
 import { runDepsPrompt, withoutDep } from './runDeps.js';
 import { withDepEnv } from './runDepAdapters.js';
-import { codeSpacePrompt, commandFolder, stampFingerprints, startingPointPrompt } from './codespace.js';
+import { codeSpacePrompt, commandFolder, readCodeSpaceUpkeep, stampFingerprints, startingPointPrompt, staleAfterJob, staleNudgeMessage } from './codespace.js';
 import { questionRules, questionFrom, questionPictures, talkText, answerPrompt, answerMessage, LET_CLAUDE_DECIDE } from './question.js';
 import { attachmentsDir, attachmentsPrompt } from './attachments.js';
 import { evidencePrompt, storeDir as evidenceStore, storedFiles } from './evidence.js';
@@ -326,7 +326,7 @@ export function issuePrompt(issues = []) {
   ];
 }
 
-export function systemPrompt(job, { evidence = null, outputs = null, imports = null, project = null, vars = [], paths = [], models = null } = {}) {
+export function systemPrompt(job, { evidence = null, outputs = null, imports = null, project = null, vars = [], paths = [], models = null, codeSpaceUpkeep = true } = {}) {
   const lines = [
     `You are working inside a git worktree on branch \`${job.branch}\`, created from \`${job.base}\`.`,
     'The person who asked for this is a developer who may not read the code and trusts you to write it well, so:',
@@ -392,8 +392,9 @@ export function systemPrompt(job, { evidence = null, outputs = null, imports = n
   if (pathDepsLine) lines.push('', pathDepsLine);
   // Files and folders git doesn't keep, brought in from the project folder (see bringAlong.js).
   lines.push(...broughtPrompt(job.worktree));
-  // The project describes its code in .branch-space/ (Code Space): keep those descriptions up to date.
-  lines.push(...codeSpacePrompt(job.worktree));
+  // The project describes its code in .branch-space/ (Code Space): keep those descriptions up to date (unless the
+  // person paused that in Settings → Project → Code Space).
+  lines.push(...codeSpacePrompt(job.worktree, { upkeep: codeSpaceUpkeep }));
   // Started from Code Space ("New task here") and/or with the map digest (see docs/code-space.md, stage 4).
   if (job.kind === 'task') lines.push(...startingPointPrompt({ focus: job.focus, digest: job.digest }));
   // Made for GitHub issues of the project: Claude knows which, and that the merge will say "Fixes #N" (see issuePrompt).
@@ -1180,6 +1181,9 @@ export class Jobs extends EventEmitter {
       // using (its full name, e.g. claude-opus-…): shown next to the cost in the branch panel.
       ranWith: undefined,
       modelUsed: undefined,
+      // The check at the end of the job (see codeSpaceCheck): which Code Space descriptions Claude's changes left out
+      // of date, when its conversation was resumed once to fix them, and how that turn went.
+      codeSpaceCheck: undefined,
       costUsd: null,
       usage: null, // the tokens Claude used: { input, cacheWrite, cacheRead, output, turns } (see usageOf)
       // Code Space (stage 4): the component the task was started from ("New task here"), and the map digest given to
@@ -1415,7 +1419,7 @@ export class Jobs extends EventEmitter {
     const paths = this.pathsOf(job, vars);
     // (While Settings lets Claude choose a model for each task, its suggested tasks may name one, see suggestionRules.)
     const models = job.kind === 'task' ? this.suggestionModels() : null;
-    const prompt = systemPrompt(job, { evidence, outputs, imports, project: tagAs, vars, paths, models });
+    const prompt = systemPrompt(job, { evidence, outputs, imports, project: tagAs, vars, paths, models, codeSpaceUpkeep: readCodeSpaceUpkeep(this.dataDir) });
     // Work carrying on in a new folder: its plan is put back, so Claude goes on ticking it off.
     restorePlan(job.worktree, job.plan);
     job.planSeen = undefined;
@@ -1480,7 +1484,7 @@ export class Jobs extends EventEmitter {
       // (Not when the usage limit turned it away, or it isn't signed in: a fresh conversation would only run into the
       // same, and lose this one.)
       const turnedAway = job.usageLimit || job.signedOut;
-      if (resuming && !job.gotWork && !startError && !job.stopRequested && !turnedAway) {
+      if (resuming && !job.gotWork && !startError && !job.stopRequested && !turnedAway && !handOver?.once) {
         // The conversation couldn't be picked up: carry on with the task in a fresh one instead.
         log.end(JSON.stringify({ type: 'branch-space', text: 'Could not resume the earlier conversation; starting a fresh one.', stderr: stderr.trim() || null }) + '\n');
         job.timer?.pause('setup'); // starting Claude again is getting ready, not work
@@ -1522,6 +1526,8 @@ export class Jobs extends EventEmitter {
    * job wraps up (see finish).
    */
   async afterClaude(job, code, stderr) {
+    // The turn resumed for the Code Space check (see codeSpaceCheck) has ended: the job wraps up as its own turn ended.
+    if (job.codeSpaceCheck && !job.codeSpaceCheck.endedAt) return this.afterCodeSpaceCheck(job, code, stderr);
     const command = !job.stopRequested && !job.usageLimit && code === 0 && !job.claudeError ? runAfterCommand(job.summary) : null;
     if (command) {
       if ((job.handOvers?.length ?? 0) < this.maxHandOvers && job.worktree && fs.existsSync(job.worktree)) {
@@ -1530,7 +1536,95 @@ export class Jobs extends EventEmitter {
       }
       job.handOverRefused = command;
     }
+    if (!command && (await this.codeSpaceCheck(job, code))) return;
     return this.finish(job, code, stderr);
+  }
+
+  /**
+   * The check at the end of a job, in a project with a Code Space map (see staleAfterJob): when Claude's changes left
+   * descriptions out of date, or pointing at code it removed, its conversation is resumed once with the list (see
+   * staleNudgeMessage), to reword, confirm or remove them and commit; the fingerprints are stamped after that turn as
+   * after any (see finish). Only after a turn that ended well and finished the work (not one that asks a question,
+   * hands a command over, was stopped or ran out of usage), and at most once per job. Resolves true when Claude was
+   * resumed. The job keeps a record (`codeSpaceCheck`), its log and the branch panel's console say why.
+   */
+  async codeSpaceCheck(job, code) {
+    if (job.codeSpaceCheck || job.stopRequested || job.usageLimit || job.signedOut || job.claudeError || code !== 0) return false;
+    // Paused in Settings → Project → Code Space: no extra turn (the fingerprints are still stamped, see finish).
+    if (!readCodeSpaceUpkeep(this.dataDir)) return false;
+    if (job.leftWaiting || job.handOverRefused || !job.sessionId || !job.worktree || !fs.existsSync(job.worktree)) return false;
+    if (job.kind === 'task' && questionFrom(job.summary)) return false; // (carries on after the answer, checked then)
+    const { stdout: unmerged } = await git(['diff', '--name-only', '--diff-filter=U'], { cwd: job.worktree, allowFail: true });
+    if (unmerged.trim()) return false;
+    const entries = await staleAfterJob({ cwd: job.worktree, from: job.startSha ?? job.baseSha }).catch(() => []);
+    if (!entries.length) return false;
+    const listed = entries.map((e) => `${e.symbol ? `${e.file}#${e.symbol}` : e.file}: ${e.status === 'gone' ? 'no longer in the code' : 'may be out of date'}`);
+    job.codeSpaceCheck = { at: Date.now(), count: entries.length, entries: entries.slice(0, 100), summary: job.summary, costUsd: job.costUsd, usage: job.usage };
+    const text = `Claude's changes left ${entries.length} Code Space description${entries.length === 1 ? '' : 's'} out of date or pointing at code that is gone, so Branch Space resumes it once to update, confirm or remove them.`;
+    try {
+      fs.appendFileSync(job.log, JSON.stringify({ type: 'branch-space', text, entries: listed }) + '\n');
+    } catch {
+      /* the log is only for the person to read */
+    }
+    // The console: a step of its own, saying why there is one more turn.
+    const step = { id: `code-space-check-${job.id}`, title: 'Code Space check after Claude\'s turn (Branch Space)', output: `${text}\n\n${listed.join('\n')}` };
+    const con = this.consoles.get(job.branch);
+    if (con?.jobId === job.id) {
+      const shown = con.steps.push({ id: step.id, kind: 'ran', title: step.title });
+      con.steps.setOutput(shown, step.output, false);
+      this.emit('console', { branch: job.branch, jobId: job.id, steps: [shown], dropped: con.steps.dropped });
+    }
+    try {
+      fs.appendFileSync(job.log, JSON.stringify({ type: STEP_EVENT, step }) + '\n');
+    } catch {
+      /* the log is only for the person to read */
+    }
+    // (Only its own conversation: if it can't be picked up, the check is let go rather than redoing the task.)
+    job.handOverResume = { session: job.sessionId, text: staleNudgeMessage(entries), once: true };
+    job.timer?.pause('setup'); // starting Claude again is getting ready, not work
+    this.update(job, { codeSpaceCheck: { ...job.codeSpaceCheck }, summary: null, claudeError: undefined, activity: `Resuming Claude to update ${entries.length} out-of-date Code Space description${entries.length === 1 ? '' : 's'}…` });
+    this.save();
+    this.spawnClaude(job);
+    return true;
+  }
+
+  /**
+   * The turn resumed for the Code Space check has ended: the job wraps up with its own turn's final message (the one
+   * before the check) as its summary, and that turn's cost and usage plus the check's. However the check's turn went
+   * (it failed, ran out of usage), the work was done before it: what it left is noted, and descriptions still out of
+   * date stay so (Code Space's "Update out-of-date descriptions…" covers them). Stopping Claude still stops the job.
+   */
+  async afterCodeSpaceCheck(job, code, stderr) {
+    const check = job.codeSpaceCheck;
+    const went = job.stopRequested ? 'stopped' : code === 0 && !job.claudeError && !job.usageLimit ? 'done' : 'failed';
+    const add = (a, b) => (a == null && b == null ? null : (a ?? 0) + (b ?? 0));
+    const usage = check.usage && job.usage
+      ? Object.fromEntries(Object.keys({ ...check.usage, ...job.usage }).map((k) => [k, add(check.usage[k], job.usage[k])]))
+      : check.usage ?? job.usage ?? null;
+    const note = went === 'done'
+      ? 'The Code Space check turn ended; the fingerprints of the descriptions Claude updated are stamped as the job wraps up.'
+      : went === 'stopped'
+        ? 'Claude was stopped during the Code Space check turn.'
+        : `The Code Space check turn did not end well${job.summary ? ` (${String(job.summary).slice(0, 300)})` : ''}; the work before it is kept and descriptions still out of date stay so.`;
+    try {
+      fs.appendFileSync(job.log, JSON.stringify({ type: 'branch-space', text: note }) + '\n');
+    } catch {
+      /* the log is only for the person to read */
+    }
+    job.codeSpaceCheck = { ...check, endedAt: Date.now(), went, summary: undefined, costUsd: undefined, usage: undefined };
+    // (Its own turn ended well, or there would have been no check: a failure, or a usage limit, in this extra turn
+    // doesn't undo that. The limit still counts for what comes next, see the 'usage-limit' event.)
+    this.update(job, {
+      codeSpaceCheck: job.codeSpaceCheck,
+      summary: check.summary,
+      costUsd: add(check.costUsd, job.costUsd),
+      usage,
+      claudeError: undefined,
+      usageLimit: undefined,
+      signedOut: undefined,
+    });
+    job.leftWaiting = undefined;
+    return this.finish(job, went === 'stopped' ? null : 0, went === 'failed' ? stderr : '');
   }
 
   /**

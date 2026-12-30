@@ -123,6 +123,21 @@ it counts as up to date while the file exists.
 - **After every Claude job** that committed something, Branch Space stamps a fresh fingerprint on every entry whose
   text (`description`, `responsibilities`, `notes`) the job changed or added, and commits that as a small follow-up
   commit ("Update Code Space fingerprints"). The same commit adds `README.md` to the folder if it is missing.
+- **The job-end check.** Jobs often skip the setup prompt's bullet about keeping descriptions in step, especially
+  for small edits where a description is still right. So when a job's turn has ended well (not with a question, a
+  `RUN-AFTER` line, a stop or a usage limit), Branch Space looks at the files the job changed since it started
+  (committed or not) and lists the entries there that its changes left out of date, or whose code it removed
+  (`staleAfterJob` in `server/codespace.js`, the same comparison as `branch-space map status`). Entries that were
+  already out of date before the job, in code it didn't touch, are not counted, nor files it didn't change; entries
+  whose text it rewrote are left to the stamping above. If any are found, Claude's own conversation is resumed
+  **once** with the list (`path#name: may be out of date` or `no longer in the code`), asked to reword, confirm
+  (`branch-space map confirm`) or remove them and commit (the way a `RUN-AFTER` command's result resumes it, see
+  `server/handOver.js`). Its earlier final message stays the job's summary; the extra turn's cost is added. The
+  job's log and the branch panel's console show a "Code Space check after Claude's turn" step with the list, so the
+  extra turn is explained. There is never a second round: what is still out of date afterwards is left for Code
+  Space's "Update out-of-date descriptions…". A failed or interrupted check turn doesn't change how the job ended.
+  The stamping runs after the check turn, so updated entries get fresh fingerprints. Projects without the
+  `.branch-space/` folder (`hasMapFolder`) get no check and spend no tokens on it.
 - To confirm that an existing description still holds without rewording it, Claude runs
   `branch-space map confirm <path>#<symbol>` (also stamps it; a `<path>` alone confirms every entry of that file
   whose code is still there). `branch-space map status [<path>…]` lists the entries that are out of date or gone.
@@ -248,11 +263,38 @@ When a project has a `.branch-space/` folder, every job's system prompt gets a s
 
 - Before exploring the code, read `.branch-space/system.yaml` and the descriptions of the files the task is
   likely to touch; use them to decide where to work.
-- When you add, change or remove a public or important class or function, add, update or remove its entry in
+- When you add, change or remove a public or important class, function or exported constant, add, update or remove its entry in
   `.branch-space/code/<path>.yaml`. If a description is still right after your change, confirm it with
   `branch-space map confirm`.
 - New subsystem, or a file that belongs elsewhere? Update `system.yaml`.
 - Keep descriptions short and about purpose. Never write signatures, types, imports or fingerprints.
+
+### Pausing upkeep, and removing Code Space
+
+Both are in **Settings → Project → Code Space**. They only do something when the main line has a `.branch-space/`
+folder; until then they are disabled, and their hover text says the descriptions start once the project is described
+from the Code Space view.
+
+**Keep code descriptions up to date in jobs** (on by default) is kept with the project's other local settings, in
+`code-space.json` in Branch Space's own storage for the project (never in the repo). When it is off:
+
+- jobs don't get the section above (`codeSpacePrompt` is given the setting and returns nothing);
+- the check at the end of a job that resumes Claude to fix out-of-date descriptions (`Jobs.codeSpaceCheck`) is skipped;
+- fingerprints are still stamped after jobs (no Claude involved), so entries Claude happens to edit stay stamped;
+- everything else keeps working: the view, its out-of-date markers, and **Describe…** / **Update out-of-date
+  descriptions…**, which the person runs on purpose.
+
+The switch never deletes, moves or commits anything: `.branch-space/` stays on every branch as it is, and switching it
+back on resumes upkeep from the next job.
+
+**Remove Code Space from this project…** asks first, then makes a branch `code-space/remove` (`-2`, `-3`, … when taken)
+from the main line with one commit that removes the folder (like `git rm -r .branch-space`), using plain git
+(`Repo.removeFolderOnNewBranch`, no Claude, no tokens; `GET`/`POST /api/p/<id>/codespace/remove`). The main line itself
+is never changed: the branch is selected in the picture, the person reviews and merges it like any other, and not
+merging it is the undo. The confirmation says how many other open branches have changes under `.branch-space/`
+compared with the main line (evidence files don't count: they are new files and merge cleanly). Jobs on those
+branches keep updating descriptions, and merging them after the removal conflicts (their edits to files the removal
+deleted), so pause upkeep first, or merge or remove those branches, before merging the removal.
 
 ### Starting from the map (saving tokens)
 
