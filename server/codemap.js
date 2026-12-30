@@ -15,6 +15,7 @@ const MAX_FILE_BYTES = 400_000;
 
 // ---- languages --------------------------------------------------------------------------------------------
 
+const C_KEYWORDS = new Set(['if', 'for', 'while', 'switch', 'catch', 'return', 'else', 'do', 'sizeof', 'new', 'delete', 'throw', 'case', 'goto', 'typedef', 'using', 'defined', 'alignof', 'decltype', 'static_assert']);
 const JS_KEYWORDS = new Set(['if', 'for', 'while', 'switch', 'catch', 'return', 'function', 'with', 'else', 'do', 'try', 'new', 'typeof', 'await', 'super']);
 
 /**
@@ -60,11 +61,20 @@ const RULES = {
     [/^\s*(?:(?:public|private|internal|open|final|fileprivate)\s+)*(?:class|struct|enum|protocol|extension|actor)\s+([A-Za-z_]\w*)/, 'class', 1],
     [/^\s*(?:(?:public|private|internal|open|final|static|override|fileprivate|mutating)\s+)*func\s+([A-Za-z_]\w*)/, 'function', 1],
   ],
+  // C and C++ (also headers). Functions need a return type (or a `Class::` qualifier) before the name and no `;`
+  // before the body, so calls and prototypes aren't taken for definitions; `cfunction`/`cmethod` rules skip
+  // lines inside another function. Anonymous `typedef struct { … } Name;` isn't found.
+  c: [
+    [/^\s*(?:typedef\s+)?(?:template\s*<[^>]*>\s*)?(?:class|struct|union|enum\s+class|enum\s+struct|enum)\s+(?:[A-Z_][A-Z0-9_]*\s+)?([A-Za-z_]\w*)\s*(?:final\s*)?(?::[^;{(]*)?(?:\{.*)?$/, 'class', 1],
+    [/^\s*(?:template\s*<[^>]*>\s*)?(?:(?:[\w:<>,*&[\]~]+[\s*&]+)+)?((?:[A-Za-z_]\w*(?:<[^>]*>)?::)+)(~?[A-Za-z_]\w*|operator\s*(?:\(\)|[^\s(]+))\s*\([^;{]*(?:\{.*)?$/, 'cmethod', 2],
+    [/^\s*(?:template\s*<[^>]*>\s*)?(?:(?:[\w:<>,*&[\]~]+[\s*&]+)+)(~?[A-Za-z_]\w*|operator\s*(?:\(\)|[^\s(]+))\s*\([^;{]*(?:\{.*)?$/, 'cfunction', 1],
+  ],
 };
 
 const EXT_LANG = {
   '.js': 'js', '.jsx': 'js', '.mjs': 'js', '.cjs': 'js', '.ts': 'js', '.tsx': 'js', '.mts': 'js', '.cts': 'js', '.vue': 'js', '.svelte': 'js',
   '.py': 'py', '.go': 'go', '.rb': 'rb', '.rs': 'rs', '.php': 'php', '.swift': 'swift',
+  '.c': 'c', '.h': 'c', '.cc': 'c', '.cpp': 'c', '.cxx': 'c', '.c++': 'c', '.hpp': 'c', '.hh': 'c', '.hxx': 'c', '.ipp': 'c', '.inl': 'c', '.cu': 'c', '.cuh': 'c',
   '.java': 'java', '.kt': 'java', '.kts': 'java', '.cs': 'java', '.scala': 'java',
 };
 
@@ -94,7 +104,7 @@ const indentOf = (line) => {
   return m.replace(/\t/g, '    ').length;
 };
 const CLOSER = /^\s*[)}\]]/;
-const CONTINUATION = /^\s*([)}\].,?:|&+]|=>|\/\/|#|\*|\/\*|else\b|elif\b|except\b|finally\b|catch\b|rescue\b|ensure\b|end\b)/;
+const CONTINUATION = /^\s*([){}\].,?:|&+]|=>|\/\/|#|\*|\/\*|else\b|(?:public|private|protected)\s*:|elif\b|except\b|finally\b|catch\b|rescue\b|ensure\b|end\b)/;
 
 /**
  * Classes, functions and methods in `text`, each { name, kind, line, end, parent, qualified } (lines count from 1).
@@ -139,9 +149,14 @@ export function findDefinitions(text, lang) {
         if (!inClass || JS_KEYWORDS.has(name)) continue;
       }
       if (lang === 'js' && JS_KEYWORDS.has(name)) continue;
+      if (lang === 'c') {
+        if (C_KEYWORDS.has(name)) continue;
+        // C has no nested functions: what looks like one inside a function body is a statement.
+        if ((kind === 'cfunction' || kind === 'cmethod') && open.some((d) => d.kind !== 'class')) continue;
+      }
       // `const helper = () => …` inside a function is a small detail of that function, not a part of its own.
       if (kind === 'arrow' && open.some((d) => d.kind !== 'class')) continue;
-      match = { name, kind, receiver: kind === 'gomethod' ? m[1] : null };
+      match = { name, kind, receiver: kind === 'gomethod' ? m[1] : kind === 'cmethod' ? m[1].replace(/<[^>]*>/g, '').replace(/::$/, '') : null };
       break;
     }
     if (!match) continue;
@@ -149,7 +164,8 @@ export function findDefinitions(text, lang) {
     let kind = match.kind;
     let parent = parentDef?.qualified ?? null;
     if (kind === 'arrow') kind = 'function';
-    if (kind === 'gomethod') {
+    if (kind === 'cfunction') kind = parentDef?.kind === 'class' ? 'method' : 'function';
+    if (kind === 'gomethod' || kind === 'cmethod') {
       kind = 'method';
       parent = match.receiver;
     } else if (kind === 'function' && parentDef?.kind === 'class') kind = 'method';
@@ -394,6 +410,9 @@ export function importsInLine(line, lang) {
   } else if (lang === 'rb') {
     const m = /^\s*require(?:_relative)?\s+['"]([^'"]+)['"]/.exec(line);
     if (m) out.push(line.includes('require_relative') ? `./${m[1]}` : m[1]);
+  } else if (lang === 'c') {
+    const m = /^\s*#\s*include\s+"([^"]+)"/.exec(line);
+    if (m) out.push(m[1]);
   } else if (lang === 'rs') {
     const m = /^\s*(?:pub\s+)?(?:use|mod)\s+(?:crate::)?([\w:]+)/.exec(line);
     if (m) out.push(`rs:${m[1]}`);
@@ -443,6 +462,10 @@ export function resolveImport(spec, from, files, lang = languageOf(from)) {
     const tail = spec.split('/').slice(-2).join('/');
     for (const f of files) if (f.endsWith('.go') && path.posix.dirname(f).endsWith(tail)) return f;
     return null;
+  }
+  if (lang === 'c') {
+    // #include "x.h": next to the file, then from the project root, include/ and src/.
+    return tryAll(path.posix.join(dir, spec), ['']) ?? tryAll(spec, ['']) ?? tryAll(path.posix.join('include', spec), ['']) ?? tryAll(path.posix.join('src', spec), ['']);
   }
   if (lang === 'rs' && spec.startsWith('rs:')) {
     const parts = spec.slice(3).split('::');
