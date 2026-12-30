@@ -1,0 +1,16 @@
+done:
+  - Job instructions (codeSpacePrompt) say exported constants can have Code Space entries, like classes and functions
+  - CLAUDE.md and docs/code-space.md carry the same wording
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: Jobs are told that exported constants get Code Space entries, the same as classes and functions
+    done: [1]
+    files: [server/codespace.js, server/codespace.test.js]
+    evidence:
+      - { kind: test, what: Prompt names exported constants, test: server/codespace.test.js }
+      - { kind: command, what: Code Space tests pass, command: "node --test server/codespace.test.js", result: "22 pass, 0 fail" }
+  - claim: The project's own instructions match the job instructions
+    done: [2]
+    files: [CLAUDE.md, docs/code-space.md]
+    evidence:
+      - { kind: text, what: Both files now say class, function or exported constant, result: "Wording matches codeSpacePrompt" }

@@ -1273,7 +1273,7 @@ export function codeSpacePrompt(worktree) {
     `- Before exploring the code, read \`${SYSTEM_FILE}\` and the descriptions of the files the task is likely to touch`,
     `  (\`${CODE_DIR}/<path>.yaml\` for the file <path>, its extension kept: \`${CODE_DIR}/src/app.py.yaml\` for \`src/app.py\`);`,
     '  use them to decide where to work.',
-    '- When you add, change or remove a public or important class or function, add, update or remove its entry in',
+    '- When you add, change or remove a public or important class, function or exported constant, add, update or remove its entry in',
     `  \`${CODE_DIR}/<path>.yaml\` (keys are the names in the code; methods are \`Class.method\`). Remove entries whose code is gone.`,
     '  If a description is still right after your change, confirm it with `branch-space map confirm <path>#<name>`.',
     '  `branch-space map status` lists descriptions that may be out of date.',
