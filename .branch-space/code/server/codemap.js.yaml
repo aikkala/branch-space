@@ -2,8 +2,8 @@ description: >
   Reads code and changes from git alone: finds the files' classes and functions, what each file imports and which lines a change touches, and shows the changes to one file or one class or function. Code Space and the review view are built on it.
 symbols:
   findDefinitions:
-    description: Finds the classes, functions and methods in a file's text with simple patterns per language, with where each one starts and ends.
-    fingerprint: c8ccb35c
+    description: Finds the classes, functions and methods in a file's text with simple patterns per language (JavaScript/TypeScript, Python, Go, Ruby, Java-likes, Rust, PHP, Swift, and C/C++ with their headers), with where each one starts and ends.
+    fingerprint: 51fb069d
   findConstants:
     description: Finds the top-level constants a file shares with others (JavaScript/TypeScript `export const`, Python's UPPER_CASE module names, Go's capitalised const/var, Rust's pub const/static), each with the lines its whole statement spans, so Code Space can describe them. Constants holding a function are left to findDefinitions.
     fingerprint: b9c761db
@@ -15,5 +15,5 @@ symbols:
     description: The changes to one file, or to one class or function in it, for the window that shows them; between two commits, or from a commit to the file as it is in the folder now (its unsaved edits).
     fingerprint: "0654e090"
   resolveImport:
-    description: Which project file an import points at, or nothing for a package from outside the project. Python imports are also looked for under src/, for packages kept in a src folder.
-    fingerprint: 8663a3d4
+    description: Which project file an import points at, or nothing for a package from outside the project. Python imports are also looked for under src/, for packages kept in a src folder; C/C++ `#include "x.h"` is looked for next to the file, at the root, and under include/ and src/.
+    fingerprint: 1d3b0fba

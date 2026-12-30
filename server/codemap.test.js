@@ -238,3 +238,115 @@ test('reads a diff of files whose names git quotes (non-ASCII, quotes, tabs)', a
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('languageOf knows C and C++ files', () => {
+  for (const f of ['a.c', 'a.h', 'src/a.cc', 'a.cpp', 'a.cxx', 'a.hpp', 'a.hh', 'A.CPP']) assert.equal(languageOf(f), 'c', f);
+  assert.equal(fileRole('src/main.c'), 'code');
+});
+
+test('finds functions in C, with Allman and K&R braces, and skips prototypes, calls and statements', () => {
+  const src = [
+    '#include <stdio.h>', //                 1
+    '#include "util.h"',
+    '',
+    'int add(int a, int b);', //             4  prototype
+    '',
+    'static inline int add(int a, int b) {', // 6
+    '    return helper(a,', //               7
+    '                  b);',
+    '}', //                                  9
+    '',
+    'char *name_of(struct node *n)', //      11
+    '{',
+    '    if (n) {',
+    '        printf("x");',
+    '    }',
+    '    return n->name;',
+    '}', //                                  17
+    '',
+    'int main(int argc,', //                 19
+    '         char **argv) {',
+    '    return add(1, 2);',
+    '}', //                                  22
+  ].join('\n');
+  const defs = findDefinitions(src, 'c');
+  assert.deepEqual(defs.map((d) => [d.name, d.kind, d.line, d.end]), [
+    ['add', 'function', 6, 9],
+    ['name_of', 'function', 11, 17],
+    ['main', 'function', 19, 22],
+  ]);
+});
+
+test('finds structs, unions and enums in C, not forward declarations or functions returning them', () => {
+  const src = [
+    'struct node;', //                       1
+    'typedef struct list {', //              2
+    '    int len;',
+    '    struct node *head;',
+    '} list_t;', //                          5
+    '',
+    'struct node *make_node(void) {', //     7
+    '    struct node *n = malloc(sizeof *n);',
+    '    return n;',
+    '}', //                                  10
+    '',
+    'enum color { RED, GREEN };', //         12
+    'union u {', //                          13
+    '    int i;',
+    '};', //                                 15
+  ].join('\n');
+  const defs = findDefinitions(src, 'c');
+  assert.deepEqual(defs.map((d) => [d.name, d.kind, d.line, d.end]), [
+    ['list', 'class', 2, 5],
+    ['make_node', 'function', 7, 10],
+    ['color', 'class', 12, 12],
+    ['u', 'class', 13, 15],
+  ]);
+});
+
+test('finds C++ classes, inline methods and out-of-class methods', () => {
+  const src = [
+    '#include "shape.hpp"', //               1
+    '',
+    'namespace geo {', //                    3
+    '',
+    'template <typename T>', //              5
+    'class Shape : public Base {', //        6
+    'public:', //                            7
+    '    Shape(int n) : n_(n) {}', //        8   no return type: constructor not found (ok)
+    '    virtual double area() const {', //  9
+    '        return compute(n_,', //         10
+    '                       2);',
+    '    }', //                              12
+    '    static Shape *make(int n);', //     13  prototype
+    '};', //                                 14
+    '', //                                   15
+    'double Shape::perimeter() const', //    16
+    '{', //                                  17
+    '    return std::sqrt(2.0);', //         18
+    '}', //                                  19
+    '', //                                   20
+    'Shape::Shape(int n) : n_(n) {', //      21
+    '}', //                                  22
+    '', //                                   23
+    '}  // namespace geo', //                24
+  ].join('\n');
+  const defs = findDefinitions(src, 'c');
+  assert.deepEqual(defs.map((d) => [d.qualified, d.kind, d.line, d.end]), [
+    ['Shape', 'class', 6, 14],
+    ['Shape.area', 'method', 9, 12],
+    ['Shape.perimeter', 'method', 16, 19],
+    ['Shape.Shape', 'method', 21, 22],
+  ]);
+});
+
+test('reads #include "…" lines and resolves them in a C project', () => {
+  assert.deepEqual(importsInLine('#include "util.h"', 'c'), ['util.h']);
+  assert.deepEqual(importsInLine('  # include "sub/a.hpp"', 'c'), ['sub/a.hpp']);
+  assert.deepEqual(importsInLine('#include <stdio.h>', 'c'), []);
+  const files = new Set(['src/main.c', 'src/util.h', 'include/api.h', 'lib/x.h']);
+  assert.equal(resolveImport('util.h', 'src/main.c', files), 'src/util.h');
+  assert.equal(resolveImport('api.h', 'src/main.c', files), 'include/api.h');
+  assert.equal(resolveImport('lib/x.h', 'src/main.c', files), 'lib/x.h');
+  assert.equal(resolveImport('missing.h', 'src/main.c', files), null);
+});
