@@ -1,0 +1,3 @@
+description: >
+  Checks how a branch joins the main line, keeping every step or combining into one, by project setting or per merge: the
+  fallback and Claude-written summary messages and recording the branch as landed.

@@ -1,0 +1,3 @@
+description: >
+  Checks Claude in the chat reading the project's GitHub pull requests, read only: finding PRs a message names, the
+  PR note with status, branches, files and comments, and listing open PRs next to the issues.

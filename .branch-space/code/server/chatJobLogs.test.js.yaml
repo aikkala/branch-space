@@ -1,0 +1,4 @@
+description: >
+  Checks that chats may read the project's job logs read-only by default: the setting and its saved state, how
+  branches named in a message get their latest logs pointed out, what Claude is told, and the narrower reading when
+  it is turned off.

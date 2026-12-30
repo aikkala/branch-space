@@ -1,0 +1,3 @@
+description: >
+  Checks that the panels opened from the graph (a commit, a GitHub-only branch, a PR from a fork) follow the branch
+  panel's card style: side-cards with headings, buttons in rows, and explanations in hover text.

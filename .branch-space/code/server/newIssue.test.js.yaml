@@ -1,0 +1,3 @@
+description: >
+  Checks "New issue" in the PRs and issues view: posting an issue on the project's GitHub repository with gh,
+  optionally with a linked task, the plain refusals, and the choice of target project.

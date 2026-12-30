@@ -1,0 +1,3 @@
+description: >
+  Checks the Windows Recycle Bin support: deleted files go into the person's own bin folder with the note Windows
+  writes, never replace an existing file, and nothing is deleted when the folder is missing or a move fails.

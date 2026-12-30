@@ -1,0 +1,3 @@
+description: >
+  Checks that autopilot and the person acting on the same tasks at the same moment do not clash: a task started by
+  hand is not failed, a task switched off is left alone, and planning asked for twice runs Claude once.

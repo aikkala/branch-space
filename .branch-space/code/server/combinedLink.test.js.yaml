@@ -1,0 +1,4 @@
+description: >
+  Checks the dotted line the graph draws from a branch to the step it was combined into, including work added
+  afterwards and autopilot rounds. Also checks the short wording under combined steps and the ordering of combined
+  steps.

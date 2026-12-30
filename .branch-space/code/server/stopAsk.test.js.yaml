@@ -1,0 +1,3 @@
+description: >
+  Checks the "Stop autopilot" and "Stop Claude" buttons: they ask first only while autopilot builds a task, name it, and each
+  answer sends the right stop request.

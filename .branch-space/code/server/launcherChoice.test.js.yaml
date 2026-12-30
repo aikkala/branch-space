@@ -1,0 +1,3 @@
+description: >
+  Checks the start screen's three choices (open, download, new): their order, the address that names the one showing,
+  a download still running reopening its view, and how the choices sit under "Recent projects".

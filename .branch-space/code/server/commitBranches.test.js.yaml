@@ -1,0 +1,3 @@
+description: >
+  Checks which branches a commit's panel lists and which it folds away, and the message shown when no branch has
+  the commit.

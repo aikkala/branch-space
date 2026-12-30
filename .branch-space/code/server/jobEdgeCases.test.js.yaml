@@ -1,0 +1,3 @@
+description: >
+  Checks Claude's jobs when something goes wrong around them: a folder that cannot be made, the app restarting while
+  Claude works, and a turn after a handed-over command that fails.

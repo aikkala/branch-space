@@ -1,0 +1,2 @@
+description: >
+  Checks that the picture hint is remembered as done once marked, and that broken browser storage never throws.

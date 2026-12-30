@@ -1,0 +1,3 @@
+description: >
+  Checks the shared description box with its Write and Preview switch, used by "Create a PR" and "Suggest this to
+  Branch Space", including the preview of formatted text.

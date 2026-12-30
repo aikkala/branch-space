@@ -1,0 +1,3 @@
+description: >
+  Checks the Console's slot chips opening a small popover with just that slot over the jobs: its placement, switching
+  and closing, floating as a sheet on a phone, and what it lists.

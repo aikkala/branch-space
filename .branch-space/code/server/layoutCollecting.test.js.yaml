@@ -1,0 +1,4 @@
+description: >
+  Checks that a collecting branch (one that features are merged into and that is later merged into main, such as an
+  autopilot round or a release branch) is drawn as the trunk its features hang off, using merge commits to tell who
+  merged into whom.

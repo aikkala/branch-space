@@ -1,0 +1,3 @@
+description: >
+  Checks the terminal command that approves or denies a device's login code: loosely typed codes, the Approve prompt,
+  running without a terminal, and plain messages for unknown codes or when Branch Space is not running.

@@ -1,0 +1,3 @@
+description: >
+  Checks Claude in the chat reading the project's GitHub issues, read only: finding mentioned issues, the shortened
+  issue text and open-issue note sent with each message, and what happens without GitHub or gh.

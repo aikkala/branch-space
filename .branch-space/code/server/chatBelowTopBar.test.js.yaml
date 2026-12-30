@@ -1,0 +1,2 @@
+description: >
+  Checks that the chat starts below the top bar's real height, as the Console does.

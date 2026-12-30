@@ -1,0 +1,3 @@
+description: >
+  Checks the notice line: how many notices show at once, which wait, errors and notices with a button going first,
+  repeats merged with a count, and fading out on close.

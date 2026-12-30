@@ -1,0 +1,3 @@
+description: >
+  The small command a chat's Claude runs as its PreToolUse hook, so reads outside the project's folders and visits to
+  sites not allowed in Settings are turned down. If the check itself fails, the call is turned down too.

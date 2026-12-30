@@ -1,0 +1,3 @@
+description: >
+  Checks which actions a task offers in the task list: editing, continuing, planning and building, the Plan tasks button,
+  and how tasks stopped by the usage limit are ordered and described.

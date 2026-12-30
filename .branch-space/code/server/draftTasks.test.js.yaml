@@ -1,0 +1,3 @@
+description: >
+  Checks tasks saved as drafts: they are never planned or built, autopilot included, until put on the list or
+  picked by hand, they survive a restart, and the page lets a draft be picked for autopilot.

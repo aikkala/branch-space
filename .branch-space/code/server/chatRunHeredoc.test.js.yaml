@@ -1,0 +1,3 @@
+description: >
+  Checks that a command's here-document body keeps its indentation, blank lines and tabs when the command is tidied,
+  while plain commands are still tidied.

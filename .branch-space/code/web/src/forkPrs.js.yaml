@@ -32,11 +32,11 @@ symbols:
   forkTitleMax:
     description: >
       How many characters of a PR's title its row's label shows: fewer on a phone, so the label fits the screen.
-    fingerprint: 99e93d82
+    fingerprint: 47dd7611
   forkLabelWidth:
     description: >
       About how wide a fork row's label is, counted narrower than branch names since titles are mostly lower-case, so the row's dashed PR line, which turns only after the label, doesn't reach needlessly far right.
-    fingerprint: cc082497
+    fingerprint: f0ce2c73
   shownForkPrs:
     description: >
       Which PRs from someone else's fork get a row: none when their own switch or "Show lines for open PRs" is off, and not those hidden one by one.

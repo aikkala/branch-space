@@ -1,0 +1,3 @@
+description: >
+  Checks that the page's reloads of its state happen in order: a button waits for a reload newer than its click, an
+  older answer never replaces a newer one, and the update's state from the server goes straight in.

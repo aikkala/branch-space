@@ -1,0 +1,3 @@
+description: >
+  Checks the chat's changing thinking words: a small friendly set, never repeating the previous one, each shown a few
+  seconds, plus extra words for each theme.

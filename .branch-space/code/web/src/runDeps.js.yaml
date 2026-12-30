@@ -27,7 +27,7 @@ symbols:
     fingerprint: 4fb3b95f
   rerunDepsWords:
     description: "The words for Run again's hover text and menu about other projects: \"It uses mujoco-cyclist on branch feature/x\", or that a branch it would use is gone and another must be picked first."
-    fingerprint: 6676ae92
+    fingerprint: ad8800bc
   otherBranchNow:
     description: How another project's branch a run used is doing now, from what the page already knows (the branches here whose work used it) - in that project's main line now, removed, or nothing known.
     fingerprint: "87235842"

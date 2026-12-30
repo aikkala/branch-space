@@ -1,0 +1,3 @@
+description: >
+  Checks that the live-updates connection refuses other web sites and accepts only the app's own page, and that it
+  needs a login.

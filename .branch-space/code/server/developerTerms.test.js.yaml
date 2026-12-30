@@ -1,0 +1,3 @@
+description: >
+  Checks that the page uses developer terms such as commit, squash and uncommitted changes, with one name per
+  action, in the merge settings, Console wording, closing and removing, and the Chats and Console settings.

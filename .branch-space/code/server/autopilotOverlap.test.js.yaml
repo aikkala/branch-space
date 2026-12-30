@@ -1,0 +1,3 @@
+description: >
+  Checks that autopilot runs tasks side by side only when they change separate parts of the project, using the file
+  lists from Claude's plan to decide which tasks overlap and which can start together.

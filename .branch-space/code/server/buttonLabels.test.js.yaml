@@ -1,0 +1,3 @@
+description: >
+  Checks that buttons say what they do: icon-only buttons have a title and an aria-label, and ambiguous ones such as
+  Start now, the slot popover and the New task links name what they act on.

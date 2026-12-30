@@ -99,8 +99,8 @@ symbols:
   labelTextBoxes:
     description: >
       Gives the boxes of the text written by branches' end-dots, as the picture draws them: the name row with the notes after it (above the main line, on the line for the others) and the small text under it. For the branch a PR line starts from only the small text counts, since its line runs along its own name row on purpose.
-    fingerprint: 9b17f9b3
+    fingerprint: 73840a09
   prLinePath:
     description: >
       Draws an open PR's dashed line from where it starts to where it lands: straight along its row, then one bend over the last column in the theme's shape, as mergePath does. Also gives points along it, for placing its label.
-    fingerprint: 4d81c6e9
+    fingerprint: c31650c2

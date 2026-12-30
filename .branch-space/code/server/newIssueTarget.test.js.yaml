@@ -1,0 +1,3 @@
+description: >
+  Checks the "New issue" window's choice of which open project's GitHub page the issue goes on, and the notice before
+  sending that names the project and repository.

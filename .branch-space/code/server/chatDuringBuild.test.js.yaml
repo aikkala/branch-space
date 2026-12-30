@@ -1,0 +1,3 @@
+description: >
+  Checks the chat about a branch while Claude is still building it: a separate read-only Claude answers without
+  disturbing the build, and afterwards the chat continues in the builder's own conversation.

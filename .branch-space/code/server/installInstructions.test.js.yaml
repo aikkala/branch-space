@@ -1,0 +1,3 @@
+description: >
+  Checks that the first-download instructions in the README and the install script clone Branch Space over HTTPS,
+  since the SSH address only works for people with a GitHub key.

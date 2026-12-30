@@ -7,7 +7,7 @@ symbols:
     fingerprint: 8664c6a0
   MainLineReleases:
     description: In the main line's side panel, shows the latest release and how much work went in since, with a button to mark its newest point as a release.
-    fingerprint: 82d1f940
+    fingerprint: 064c9700
   MarkReleaseDialog:
     description: The "Mark as release" window, with a suggested name and release notes to change (with a switch to preview how their formatting will look), and a choice to put the release on GitHub too, as a GitHub Release with the notes.
     fingerprint: "0ad0172b"
@@ -16,4 +16,4 @@ symbols:
     fingerprint: e8a231a4
   FixBranchSection:
     description: In the side panel of a branch made to fix a release, the steps that are left, each ticked off once done - the fix itself, marking the fixed version and bringing it into the main line too.
-    fingerprint: 37fe5b32
+    fingerprint: be8a806b

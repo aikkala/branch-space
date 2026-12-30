@@ -1,0 +1,3 @@
+description: >
+  Checks the order of the Console's tabs: that it is kept across restarts, tidied when tabs come and go, told to
+  every open page, leaves running and queued jobs alone, and how dragging a tab works in the page.

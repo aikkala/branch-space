@@ -1,0 +1,4 @@
+description: >
+  Checks running Branch Space in the background and stopping it: it keeps running and is not started twice, failed
+  starts are reported, stopping while Claude works needs a terminal or --force, and updates and login starts do not
+  leave a second copy.

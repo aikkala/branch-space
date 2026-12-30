@@ -1,0 +1,3 @@
+description: >
+  Checks that the review view shows a branch's evidence, and that when Claude finishes a branch Branch Space checks
+  its evidence by itself and shows the result.

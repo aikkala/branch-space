@@ -1,0 +1,3 @@
+description: >
+  Checks that the chat's intro line says long or heavy runs can go to the Console as jobs, and still mentions the
+  project's scripts and the task list.

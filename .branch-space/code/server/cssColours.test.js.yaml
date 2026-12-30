@@ -1,0 +1,3 @@
+description: >
+  Checks that `web/src/styles.css` has no colour written straight into a rule, so colours stay in the theme
+  variables and the light theme cannot quietly break. Also checks that this check itself works.

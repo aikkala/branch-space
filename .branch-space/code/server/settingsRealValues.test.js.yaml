@@ -1,0 +1,3 @@
+description: >
+  Checks that Settings shows what is really used: the default model and reasoning level, the toolchain and variables,
+  restorable skipped folders, disk use and build time explanations, and the app log and report-an-issue details.

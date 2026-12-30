@@ -1,0 +1,3 @@
+description: >
+  Checks the merge button's choice of how work joins the main line (commits or squash), which branches count as
+  autopilot rounds, and how a combined step is marked in the picture.

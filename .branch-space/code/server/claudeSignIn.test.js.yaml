@@ -1,0 +1,3 @@
+description: >
+  Checks how a Claude account's sign-in running out is noticed and handled: recognising it, waiting instead of
+  failing, telling the person, and signing in again from the page.

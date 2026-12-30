@@ -1,0 +1,3 @@
+description: >
+  Checks that the tour's sample of Claude still at work stays running only in the tour's sealed-off test copy, and is
+  marked interrupted anywhere else.

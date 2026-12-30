@@ -1,0 +1,3 @@
+description: >
+  Checks what the "Copy to…" window says and suggests: subfolder suggestions as the person types, the full
+  destination path, the toast after copying and the button's label.

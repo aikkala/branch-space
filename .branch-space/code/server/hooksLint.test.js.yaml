@@ -1,0 +1,3 @@
+description: >
+  Checks that the page's code in `web/src` follows React's rules of hooks, and that the lint check really reports a
+  hook placed after an early return.

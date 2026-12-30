@@ -1,2 +1,3 @@
-Icon:
-  description: "A small hand-drawn inline icon (folder, copy or download) in the text's colour and size, for buttons without room for words; the button gives it its title and aria-label."
+description: >
+  The page's few small icons (folder, copy, download), for buttons too narrow for words; each such button carries hover
+  text saying what it does.

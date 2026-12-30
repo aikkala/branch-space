@@ -1,0 +1,3 @@
+description: >
+  Checks that PR lines are shown unless turned off, that single lines can be hidden and shown again per project,
+  remembered by PR number or branch, and that hidden lines are left out of the picture.

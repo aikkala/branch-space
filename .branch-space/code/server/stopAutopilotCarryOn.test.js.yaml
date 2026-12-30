@@ -1,0 +1,3 @@
+description: >
+  Checks that tasks stopped with autopilot go back on the list to carry on from their branches, that
+  "Put back to continue" does the same for failed tasks, and what a single branch's Stop does.

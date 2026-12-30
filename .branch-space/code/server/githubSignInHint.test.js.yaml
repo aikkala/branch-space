@@ -1,0 +1,3 @@
+description: >
+  Checks that sign-in errors point at the app's "Sign in to GitHub" panel instead of a terminal, and that the page
+  recognises them to offer it.

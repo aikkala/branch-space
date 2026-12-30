@@ -1,0 +1,3 @@
+description: >
+  Checks which Claude runs start without MCP servers and claude.ai connectors (chat and read-only helpers do,
+  building does not), and the plain one-sentence descriptions of tool activity.

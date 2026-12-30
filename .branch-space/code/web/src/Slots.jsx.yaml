@@ -22,8 +22,8 @@ symbols:
     description: "The Console's strip about the queue: a small chip for each slot (one for the queue with a single slot) with its name, a \"temporary\" mark where it applies and the same dots as a job's card, on one line that wraps into a grid on a phone; each chip says in words how its slot stands for screen readers, and its hover text explains its dots, rings and outline. Pressing a chip opens that slot's popover (SlotPopover) under it, pressing it again closes it and pressing another chip switches to that slot; the jobs stay in view. Also \"Pause the queue\" / \"Resume the queue\" (so it can be paused before jobs are lined up), and a notice while paused. When a slot is free while a job waits in another, that slot's chip is marked \"free\" and says so in words; the offer itself is in that slot's popover, never on a line above whatever job is on show. On a phone it sits in the Console's folded \"Queue and settings\" section."
     fingerprint: eaa7e9cd
   SlotsSection:
-    description: "Settings → Project → \"Job slots\": how many lines of the queue run side by side (1 to 8), saved for the project at once, with a plain note on what slots do and that they limit how many jobs run, not how much memory they use, and that the card's \"+ New slot\" adds a slot just for now, so someone who adds one often may want to raise the number here."
-    fingerprint: c5accc0f
+    description: "Settings → Project → \"Job slots\": how many lines of the queue run side by side (1 to 8), saved for the project at once, with a short note on what slots do; its hover text adds that they limit how many jobs run, not how much memory they use, and that the card's \"+ New slot\" adds a slot just for now, so someone who adds one often may want to raise the number here."
+    fingerprint: 6346b47b
   useQueuePaused:
     description: "Whether the project's queue is paused, for the parts of the page that show it (the page gives it once, through QueuePaused, instead of passing it down through every window)."
     fingerprint: be7a8046

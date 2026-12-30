@@ -32,13 +32,13 @@ symbols:
       Says plainly why Claude's work on a branch is unfinished and, from Claude's plan (in "to-dos", since the merge button's "steps" are commits), what is done and what isn't, to help decide whether it should be merged at all; with a main button to let Claude finish it first when that can be done from there.
     fingerprint: 796c2f04
   MergeHereDialog:
-    description: >
-      Asked before merging into the main line here when the project takes changes in on GitHub - suggests a PR, or the open or accepted PR, instead. When Claude didn't finish the branch, that comes first with what is done and what isn't and a button to let Claude finish it, and only then the PR question. Its "Stop suggesting a PR when I merge into main here" choice turns off only this question about GitHub, never the one about unfinished work.
-    fingerprint: 3fa1c004
+    description: >-
+      Asked before merging into the main line here when the project takes changes in on GitHub - suggests a PR, or the open or accepted PR, instead, and still lets the person merge (or squash) here anyway. When Claude didn't finish the branch, that comes first with what is done and what isn't and a button to let Claude finish it, and only then the GitHub question. Its "Stop suggesting a PR" (or "Stop pointing to GitHub") choice turns off only this question about GitHub, in this project, never the one about unfinished work.
+    fingerprint: 3f15b87e
   MergeConfirmDialog:
     description: >
       "Merge these branches?", asked before every merge made by dragging, with what it brings in and easy-to-miss warnings, and for unfinished work a button to let Claude finish it first. When a job (from a chat or the Console) still runs on the branch merged into, it asks "Merge anyway, or wait until it finishes?" instead of blocking, since a server may run for a long time. Into the main line, its button says whether the branch keeps all its steps or is combined into one, with a small button to switch just for this merge.
-    fingerprint: ed9d458e
+    fingerprint: db820725
   ContinueTaskButton:
     description: >
       "↻ Continue this task ▾" in a task's window for a task Claude didn't finish: the split button whose main part is the way to carry on that fits (at the reset time while the account's usage limit is used up, else now), with "Continue now" and "With another model…" in its menu. While the account that stopped it is signed out, a button to sign in instead.

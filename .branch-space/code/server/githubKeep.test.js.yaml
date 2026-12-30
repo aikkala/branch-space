@@ -1,0 +1,3 @@
+description: >
+  Checks that the page and the server keep GitHub's last good list of open PRs while refreshes fail, and that a
+  stale note says when GitHub failed and when the shown answer is from.

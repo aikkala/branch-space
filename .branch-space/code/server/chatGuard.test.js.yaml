@@ -1,0 +1,3 @@
+description: >
+  Checks the guard on a chat's Claude: which sites it may fetch, which folders it may read, and that reads and
+  fetches outside them are turned down while a chat run is limited to searching and the allowed sites.

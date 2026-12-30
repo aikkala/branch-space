@@ -1,0 +1,4 @@
+description: >
+  Checks the warning for a run in a branch's copy whose variables or command name the project folder or another
+  branch's copy by an absolute path, and that relative paths, the run's own copy and data files outside the project
+  do not warn.

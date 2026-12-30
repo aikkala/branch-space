@@ -1,0 +1,4 @@
+description: >
+  Checks the page's plain-words helpers for running jobs and the Console's tabs: the commit each run was on, tab
+  titles, runs as a history, warnings before removing or merging into a branch where a job runs, and the line a
+  chat card becomes once its job moves to the Console.

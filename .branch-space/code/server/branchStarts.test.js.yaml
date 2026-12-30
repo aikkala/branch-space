@@ -1,0 +1,3 @@
+description: >
+  Checks finding where each branch was first made and from which branch, from git's record of branch moves, and that
+  creating a branch records the branch it was made from.

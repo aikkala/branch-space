@@ -37,7 +37,7 @@ subsystems:
       picture (docs/images/branch-space.png) in the tour's test copy: dark theme, 1280x800 at scale 2, feature/farewell's
       panel open, the picture zoomed to fill the room beside it, and the tour's out-of-usage and stopped branches shown as
       plain finished ones (startTestCopy's `noFailures`).
-    files: [bin/**, scripts/**, package.json, vite.config.js, web/index.html, web/public/**, web/src/main.jsx, web/src/api.js, web/src/liveOrder.js, web/src/Launcher.jsx, web/src/Logo.jsx, web/src/launcherChoice.js, web/src/recentProjects.js,
+    files: [bin/**, scripts/**, package.json, vite.config.js, eslint.config.js, web/src/Icons.jsx, web/index.html, web/public/**, web/src/main.jsx, web/src/api.js, web/src/liveOrder.js, web/src/Launcher.jsx, web/src/Logo.jsx, web/src/launcherChoice.js, web/src/recentProjects.js,
       web/src/Projects.jsx, web/src/PutOnGithub.jsx, web/src/homeScreen.js, server/index.js, server/requestGuard.js, server/publicUrl.js, server/publicUrlRoutes.js, server/loginToken.js, server/pairLogin.js, server/nodeVersion.js, server/project.js, server/launcher.js, server/projects.js, server/home.js, server/loginStart.js, server/desktopEnv.js, server/background.js, server/running.js, server/stopApp.js, server/approveDevice.js, web/src/LoginStart.jsx, web/src/DeviceLogin.jsx, web/src/deviceLogin.js, server/newProject.js, server/homeScreen.js,
       server/appLog.js, server/howItEnded.js, web/src/appLog.js, web/src/AppLog.jsx, server/diskUse.js, web/src/DiskUse.jsx, web/src/diskUse.js,
       server/setupCard.js, web/src/SetupCard.jsx, server/uninstall.js, server/pageBuild.js, web/src/pageVersion.js, web/src/NewVersionBar.jsx]
@@ -88,7 +88,8 @@ subsystems:
       server/console.js, server/plan.js, server/buildTime.js, web/src/buildTime.js, web/src/TimeBreakdown.jsx, web/src/planProgress.js, web/src/jobConsole.js, web/src/SinceThen.jsx, web/src/sinceThen.js,
       server/outputs.js, web/src/KeptOutputs.jsx, web/src/keptOutputs.js, server/bringAlong.js, web/src/BringAlong.jsx, web/src/bringAlong.js,
       server/notify.js, web/src/Notifications.jsx, web/src/notifications.js, server/leftover.js, web/src/Leftover.jsx,
-      web/src/ModelPick.jsx, web/src/taskModel.js, web/src/talkItOver.js, server/modelOutcomes.js, server/outcomeStats.js, web/src/ModelOutcomes.jsx]
+      web/src/ModelPick.jsx, web/src/taskModel.js, web/src/talkItOver.js, server/modelOutcomes.js, server/outcomeStats.js, web/src/ModelOutcomes.jsx,
+      server/internalEnv.js, server/projectRules.js, server/secrets.js, web/src/SignedOutNotice.jsx, web/src/TaskRemove.jsx, web/src/taskRemove.js, web/src/UnreadableBlock.jsx]
   - id: github
     name: GitHub and PRs
     description: >
@@ -104,7 +105,7 @@ subsystems:
       by itself when it is done.
     files: [server/github.js, server/githubLogin.js, web/src/GithubSignIn.jsx, server/prs.js, server/prText.js, server/review.js, server/reviewView.js, server/evidence.js, server/openPrs.js, server/report.js, server/diagnostics.js,
       web/src/GithubPanel.jsx, web/src/prDraft.js, web/src/ReviewPanel.jsx, web/src/ReviewView.jsx, web/src/reviewSteps.js, web/src/reviewClash.js, web/src/reviewFix.js, web/src/reviewedBy.js, web/src/forkPrs.js, web/src/githubCheck.js, web/src/githubKeep.js, web/src/ReportIssue.jsx, web/src/reportShare.js, web/src/NewIssue.jsx, web/src/newIssue.js,
-      server/prCatchUp.js, web/src/prCatchUp.js, web/src/PrCatchUpNote.jsx]
+      server/prCatchUp.js, web/src/prCatchUp.js, web/src/PrCatchUpNote.jsx, web/src/githubSignInHint.js]
   - id: linked
     name: Linked projects
     description: >

@@ -1,0 +1,3 @@
+description: >
+  Checks commands Claude asks to run from a chat: which count as simple runs, how run blocks are read from a reply,
+  that nothing runs without approval, and the per-project Always allow list.

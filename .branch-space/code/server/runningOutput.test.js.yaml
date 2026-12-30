@@ -1,0 +1,3 @@
+description: >
+  Checks that while a chat command still runs, each message to Claude carries the latest few hundred lines of its output
+  marked as still running, in the main chat and the side chat.

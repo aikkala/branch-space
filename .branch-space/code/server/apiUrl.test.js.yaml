@@ -1,0 +1,3 @@
+description: >
+  Checks that the page's requests are sent to the right project: project-page requests get the project prefix, while
+  already scoped, app-wide and start-screen requests are left alone.

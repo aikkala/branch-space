@@ -1,0 +1,3 @@
+description: >
+  Checks how a chat's commands and jobs are numbered and shown: commands run on their card and can be kept as jobs,
+  jobs go to the Console and queue, and the cards offer the right buttons and details.

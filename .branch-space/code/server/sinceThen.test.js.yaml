@@ -1,0 +1,3 @@
+description: >
+  Checks the summary of what happened in the chat and commands since a task ended: when it shows, singular wording, dates for
+  other days, and how each command is said to have gone.

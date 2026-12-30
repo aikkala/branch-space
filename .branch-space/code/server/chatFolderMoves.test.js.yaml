@@ -1,0 +1,4 @@
+description: >
+  Checks that the folder a branch's chat reads follows the branch tip before each reply, that Claude is told once
+  when the branch moved, and that folders used by a job or command or with changes of their own are left alone and
+  called stale.

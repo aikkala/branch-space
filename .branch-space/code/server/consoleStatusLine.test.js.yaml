@@ -1,0 +1,4 @@
+description: >
+  Checks the Console's thin status line with the computer's memory, CPU and graphics card and the environment jobs
+  run in, including warning colours and the phone version. Also checks that a run's own variables show with its
+  command.

@@ -1,0 +1,3 @@
+description: >
+  Checks how much room a branch's label takes in the picture, including the note that its PR clashes, and that long
+  branch names are shortened.

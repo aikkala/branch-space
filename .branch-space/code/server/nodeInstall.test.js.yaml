@@ -1,0 +1,4 @@
+description: >
+  Checks installing Node packages in a branch's copies from the lock file (npm, pnpm, yarn, bun): when an install is
+  needed, missing package managers, never in the project's own folder, and never sharing the person's own
+  node_modules.

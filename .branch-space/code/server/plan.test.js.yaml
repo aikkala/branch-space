@@ -1,0 +1,3 @@
+description: >
+  Checks Claude's plan for a job (a checklist of steps) and the progress bar made from it: parsing the checklist,
+  re-reading the plan file when it changes, telling every job to keep a plan, and carrying it on after a question.

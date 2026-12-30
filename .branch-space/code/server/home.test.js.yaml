@@ -1,0 +1,3 @@
+description: >
+  Checks Branch Space's own folder and `--home`: which folder is in use, how the option is read, when a running
+  instance is joined, what counts as a test copy, and that tests never touch the real home.

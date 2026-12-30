@@ -3,10 +3,10 @@ description: >
 symbols:
   BringAlongSection:
     description: The card for this project's own copies - the chosen items with a Copy or Share choice and a Remove button, a list of unsaved files and folders to add, and a box to type a place. Every change is saved for the project at once.
-    fingerprint: d25b4d7b
+    fingerprint: e86b4e97
   LinkedBringAlongSection:
     description: The card for the copies of the projects this one uses, one list per project. A project's own list from its own Settings is shown and used when it has one; otherwise it is picked here. Shown only when this project uses other projects.
-    fingerprint: fe5fdd6c
+    fingerprint: f3addf8e
   BringAlongEditor:
     description: The chosen items with a Copy or Share choice and a Remove button, and ways to add more, shared by both cards; can also just show a list.
     fingerprint: 184e19e1

@@ -1,0 +1,3 @@
+description: >
+  Checks that every way Branch Space can end (a signal, closing the terminal, running out of memory, a crash) leaves
+  a plain-worded trace in the app log, and that an unexpected end is reported once on the next start.

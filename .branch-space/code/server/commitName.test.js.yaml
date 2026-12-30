@@ -1,0 +1,3 @@
+description: >
+  Checks how commits are named in the page, by short hash and message, and that the newest commit on main says so,
+  including in the move-folder and release windows.

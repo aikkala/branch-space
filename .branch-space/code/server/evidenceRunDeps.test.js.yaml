@@ -1,0 +1,4 @@
+description: >
+  Checks that evidence checks run in fresh project copies prepared like a real run: relative path dependencies
+  point where they lead, Node packages install with the lock file's package manager, and `go test` and `cargo test`
+  are guessed when no command is given.

@@ -1,0 +1,3 @@
+description: >
+  Checks that a task Claude suggests as a follow-up to its own work builds on that work, starting from the right
+  branch as things move on, while other suggestions start from the main line.

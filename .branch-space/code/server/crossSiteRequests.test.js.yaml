@@ -1,0 +1,4 @@
+description: >
+  Checks that another web site open in the person's browser, a DNS-rebinding name or another user account cannot
+  read or change anything in Branch Space, while its own page, the `branch-space` command and a phone through a
+  proxy keep working.

@@ -1,0 +1,3 @@
+description: >
+  Checks tasks Claude suggests while working: they are read from its final message, wait on the list until accepted
+  (autopilot leaves them alone), can be declined or edited, and may name a model and reasoning level.

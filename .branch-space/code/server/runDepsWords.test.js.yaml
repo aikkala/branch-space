@@ -1,0 +1,3 @@
+description: >
+  Checks the page's wording for which branch of another project a command or task uses: the card text, the picker rows,
+  the per-ecosystem explanations and the tag on a run.

@@ -1,0 +1,3 @@
+description: >
+  Checks that the branch picture stays cheap with many branches: a limit on git processes, reusing commit ids and
+  earlier answers, batching calls, and giving the same answers as reading everything afresh.

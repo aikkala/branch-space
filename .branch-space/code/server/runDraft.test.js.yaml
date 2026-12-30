@@ -1,0 +1,3 @@
+description: >
+  Checks the Console's draft "Run N+1 (new)" tab for running a job again, on another branch or edited: how it opens, joins
+  the row of runs, is cancelled with Undo, and looks as a card.

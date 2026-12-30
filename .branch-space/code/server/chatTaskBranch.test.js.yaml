@@ -1,0 +1,3 @@
+description: >
+  Checks that a task Claude adds from a chat can be built right on the chat's own branch with Branch: this, and that
+  this is ignored on the main line.

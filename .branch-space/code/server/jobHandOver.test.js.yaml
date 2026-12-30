@@ -1,0 +1,3 @@
+description: >
+  Checks that a job can hand a long command to Branch Space with a RUN-AFTER line, that it runs after Claude's turn
+  and Claude is resumed with the result, and that the limits and the hook turning down detaching and wait loops work.

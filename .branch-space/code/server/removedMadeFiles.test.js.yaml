@@ -1,0 +1,3 @@
+description: >
+  Checks that files a Console run or chat command made in a branch folder are marked as removed, and kept on the list,
+  once that folder is gone, so the page shows them as removed instead of broken pictures or dead links.

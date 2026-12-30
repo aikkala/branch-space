@@ -1,0 +1,4 @@
+description: >
+  Checks Branch Space's own log file: where it is kept, how entries with time, source and level are written and read
+  back, multi-line entries, rotation of a big log, and that console output also goes to the log and a failing log
+  never stops the app.

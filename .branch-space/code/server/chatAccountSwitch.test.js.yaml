@@ -1,0 +1,3 @@
+description: >
+  Checks that a branch's chat keeps its conversation after the project's Claude account changed: the build and chat
+  conversations are copied to the new account, or the chat starts afresh when the old one is gone.

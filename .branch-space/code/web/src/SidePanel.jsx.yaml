@@ -56,13 +56,13 @@ symbols:
       The small "⇪ Send to GitHub without a PR" extra at the end of the "Into main" card: sends just this branch to GitHub (or the shared copy) without a PR or touching the main line, and later its new commits. Before offering the button it asks GitHub what it has of the branch now (not as last downloaded); what sending does, how it differs from "Create a PR…" (no PR, nobody asked to review it) and who will see the branch there are in its hover text. Says in one line why it can't be sent when both sides have changed (pointing to "Bring in GitHub's changes" at the top of the panel), and offers nothing while an open PR carries the branch, once its work is in the main line, or when only the copy there is newer.
     fingerprint: ddbaca2d
   BringInRemote:
-    description: >
-      The "Bring in GitHub's changes" part of a panel, for a branch here whose copy on GitHub has also changed: says what changed on each side, that the two are checked first and nothing is sent by itself, and asks the server to bring the changes in. Once they are in, it says so and offers sending the branch to GitHub as a separate press.
-    fingerprint: 1542f822
+    description: >-
+      The "Bring in GitHub's changes" part of a panel, for a branch here whose copy on GitHub has also changed: says how many commits are only on each side, and its button (with how it works in hover text) asks the server to check the two fit together and then bring the changes in. A compact form sits inside the GitHub copy's own panel. Once they are in, it says so and offers sending the branch to GitHub as a separate press.
+    fingerprint: a61fd8e6
   NewerOnRemote:
     description: >
       The "Get the newest version from GitHub" part of a branch's panel, shown when the branch here is only behind its copy there: says what is newer there and that nothing here is lost, and asks the server to bring the branch up to date.
-    fingerprint: bcc89a62
+    fingerprint: 4703d662
   ForkPrPanel:
     description: >
       Details for a PR from someone else's fork of the project (what clicking its row shows), in cards like the branch panel: Claude's review and a link to GitHub, a way to hide these rows, and its details. It offers no building or merging, since it isn't one of the person's branches (the header's hover text says so).

@@ -1,0 +1,3 @@
+description: >
+  Checks the window for merging work Claude did not finish on a project that takes PRs: it says first that the branch
+  is unfinished, helps decide from Claude's plan, and the merge button's wording avoids "steps".

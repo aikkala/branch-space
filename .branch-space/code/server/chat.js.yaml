@@ -614,7 +614,7 @@ symbols:
     fingerprint: 5e5da3d4
   Chats.rerun:
     description: "\"Re-run\" on a Console tab: its command again, or one the person changed, on the latest version of the branch picked (by default that of its latest run), as the tab's next run. One whose latest run came through the queue goes back into it, in the slot it ran in, unless the person runs it straight away or picks another slot. Refused while it still runs or waits in the queue, and for a terminal. It runs with the variables its latest run was given for itself, unless the person changed them in the form (a secret not shown again keeps its value), and with the same branches of other projects its latest run used (see Chats.rerunChoice), also when it now runs on another branch of this project, unless the person picked others. When one of those branches is gone from its project it is refused, naming it, instead of quietly using that project's own folder."
-    fingerprint: 101c1cac
+    fingerprint: "65518946"
   Chats.rerunChoice:
     description: "Which branches of other projects running a Console job again uses: those its latest run really used by choice (made for that command only, or saved for the branch it ran on), so they hold wherever it runs next; or the person's new choice, which replaces them. Ignored projects drop out."
     fingerprint: 0a101f8a

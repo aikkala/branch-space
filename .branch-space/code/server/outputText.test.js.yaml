@@ -1,0 +1,3 @@
+description: >
+  Checks how command output is shown: text size (kept in the browser, between 8 and 20px) and line wrapping, applied
+  to the page and its style sheet.

@@ -1,0 +1,3 @@
+description: >
+  Checks how a job's card looks: the answer box only when the job waits for an answer, a quiet "Type to it" link
+  otherwise, a tall draggable output, and the buttons and Log/Terminal switch in the right places.

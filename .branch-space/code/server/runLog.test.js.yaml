@@ -1,0 +1,3 @@
+description: >
+  Checks downloading a Console run's log: the saved output comes back as a cleaned plain-text attachment named after the job
+  and run, also when very large, and bad requests are refused.

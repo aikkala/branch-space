@@ -1,0 +1,3 @@
+description: >
+  Checks that autopilot's gathering branch is not offered for clearing and cannot be removed while tasks' work is
+  still on its way into it.
