@@ -7,21 +7,20 @@ const item = (key, width, foldable = true) => ({ key, width, foldable });
 
 const left = (avail) => ({
   avail, itemGap: 6, groupGap: 16,
-  groups: [[item('title', 200, false)], [item('clear', 100), item('trying', 150)]],
+  groups: [[item('title', 356, false)], [item('clear', 100)]],
 });
 const right = (avail, { latest = 80, usage = 90, settings = 70, more = 60, update = 0 } = {}) => ({
   avail, itemGap: 6, groupGap: 21,
   groups: [
     [item('github', 0), item('latest', latest)],
-    [item('myversion', 0), item('suggest', 0), item('update', update, false)],
+    [item('myversion', 0), item('suggest', 0), item('discard', 0), item('update', update, false)],
     [item('usage', usage), item('settings', settings, false), item(MORE, more, false)],
   ],
 });
 
 test('a side is as wide as its buttons and the gaps between them, skipping empty ones', () => {
-  assert.equal(sideWidth(left(1000), new Set()), 200 + 16 + 100 + 6 + 150);
-  assert.equal(sideWidth(left(1000), new Set(['clear'])), 200 + 16 + 150);
-  assert.equal(sideWidth(left(1000), new Set(['clear', 'trying'])), 200);
+  assert.equal(sideWidth(left(1000), new Set()), 356 + 16 + 100);
+  assert.equal(sideWidth(left(1000), new Set(['clear'])), 356);
   // "More" counts only while something is folded into it; empty groups take no gap.
   assert.equal(sideWidth(right(1000), new Set()), 80 + 21 + 90 + 6 + 70);
   assert.equal(sideWidth(right(1000), new Set(['latest'])), 90 + 6 + 70 + 6 + 60);
@@ -40,7 +39,8 @@ test('buttons fold in order until the side fits, counting the "More" button they
 
 test('a crowded left side folds its own buttons, and "More" then appears on the right', () => {
   assert.deepEqual(fitTopBar([left(400), right(1000)]), ['clear']);
-  assert.deepEqual(fitTopBar([left(250), right(1000)]), ['clear', 'trying']);
+  // The title never folds (trying a branch is a chip in it): with too little room, only "Clear merged" can go.
+  assert.deepEqual(fitTopBar([left(250), right(1000)]), ['clear']);
 });
 
 test('buttons that need attention never fold, even when the bar is too narrow', () => {
@@ -73,7 +73,7 @@ test('the middle pair keeps the middle when folding is enough, and moves down on
   assert.deepEqual(modesFor(640), ['stacked', 'stacked-logo']);
   assert.equal(sideRoom('stacked', { inner: 600, middle: 200, gap: 16 }), 600);
   // Nothing fits anywhere: the last layout, with everything that can fold folded.
-  assert.deepEqual(planTopBar({ ...base, inner: 300, modes: ['stacked'] }), { mode: 'stacked', folded: ['latest', 'clear', 'usage', 'trying'] });
+  assert.deepEqual(planTopBar({ ...base, inner: 300, modes: ['stacked'] }), { mode: 'stacked', folded: ['latest', 'clear', 'usage'] });
 });
 
 test('any window wider than a phone tries one row first, then one row with only the logo, then two rows, then stacked', () => {
@@ -90,8 +90,8 @@ test('any window wider than a phone tries one row first, then one row with only 
 const halfScreen = (title, { titleBare = 40, update = 0 } = {}) => ({
   modes: modesFor(960), inner: 940, middle: 300, gap: 16,
   sides: [
-    { itemGap: 6, groupGap: 16, groups: [[{ key: 'title', width: title, bare: titleBare, foldable: false }], [item('clear', 100), item('trying', 0)]] },
-    { itemGap: 6, groupGap: 21, groups: [[item('github', 0), item('latest', 80)], [item('myversion', 0), item('suggest', 0), item('update', update, false)], [item('usage', 90), item('settings', 70, false), item(MORE, 60, false)]] },
+    { itemGap: 6, groupGap: 16, groups: [[{ key: 'title', width: title, bare: titleBare, foldable: false }], [item('clear', 100)]] },
+    { itemGap: 6, groupGap: 21, groups: [[item('github', 0), item('latest', 80)], [item('myversion', 0), item('suggest', 0), item('discard', 0), item('update', update, false)], [item('usage', 90), item('settings', 70, false), item(MORE, 60, false)]] },
   ],
 });
 
@@ -171,9 +171,10 @@ test('the pair moves only as far as it must, never past MAX_SHIFT, and the row i
   assert.deepEqual(planTopBar(crowdedRight(0)), { mode: 'wide', folded: [] });
 });
 
-test('"Go to…" is always in "More", never in the bar, and is not one of the buttons that fold to fit', () => {
-  assert.deepEqual(ALWAYS_FOLDED, ['goto']);
+test('"Go to…" and Settings are always in "More", never in the bar, and are not among the buttons that fold to fit', () => {
+  assert.deepEqual(ALWAYS_FOLDED, ['goto', 'settings']);
   assert.ok(!FOLD_ORDER.includes('goto'));
+  assert.ok(!FOLD_ORDER.includes('settings'));
 });
 
 test('an always-folded button is folded even when everything fits, so the "More" button always counts', () => {

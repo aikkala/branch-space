@@ -45,27 +45,26 @@ test('fingers on the same spot never divide by zero', () => {
   assert.ok(Number.isFinite(v.x) && Number.isFinite(v.y));
 });
 
-test('on a phone every button that may fold goes into More, Settings too', () => {
-  const foldable = { suggest: true, latest: true, github: true, clear: true, myversion: true, usage: true, trying: true, settings: true };
-  assert.deepEqual(phoneFolded(foldable, FOLD_ORDER), [...FOLD_ORDER, 'settings']);
+test('on a phone every button that may fold goes into More (Settings is left to ALWAYS_FOLDED)', () => {
+  const foldable = { suggest: true, latest: true, github: true, clear: true, myversion: true, usage: true, discard: true, settings: true };
+  assert.deepEqual(phoneFolded(foldable, FOLD_ORDER), FOLD_ORDER);
 });
 
 test('on a phone Code Space is in More (its edge button is out of a finger\'s reach)', () => {
-  const foldable = { suggest: true, codespace: true, settings: true };
-  assert.deepEqual(phoneFolded(foldable, FOLD_ORDER), ['suggest', 'codespace', 'settings']);
+  const foldable = { suggest: true, codespace: true };
+  assert.deepEqual(phoneFolded(foldable, FOLD_ORDER), ['suggest', 'codespace']);
   assert.ok(!phoneFolded({ codespace: false }, FOLD_ORDER).includes('codespace'));
 });
 
 test('on a phone a button that needs attention stays in the bar', () => {
-  const foldable = { suggest: true, latest: true, github: false, clear: true, myversion: true, usage: false, trying: true, settings: true };
+  const foldable = { suggest: true, latest: true, github: false, clear: true, myversion: true, usage: false, discard: true, settings: true };
   const folded = phoneFolded(foldable, FOLD_ORDER);
   assert.ok(!folded.includes('github'));
   assert.ok(!folded.includes('usage'));
-  assert.ok(folded.includes('settings'));
 });
 
-test('Settings folds only when the page says it may (only on a phone)', () => {
-  assert.ok(!phoneFolded({ settings: false, suggest: true }, FOLD_ORDER).includes('settings'));
+test('phoneFolded leaves Settings to ALWAYS_FOLDED, so it is never in the menu twice', () => {
+  assert.ok(!phoneFolded({ settings: true, suggest: true }, FOLD_ORDER).includes('settings'));
 });
 
 test('the phone width is the width at which the top bar already stacks', () => {
@@ -101,8 +100,8 @@ test('a phone turned sideways is a short, wide touch screen, matching the CSS', 
 });
 
 test('on a phone PRs & issues and the queue go into More too; chat and Console are never in the list', () => {
-  const folded = phoneFolded({ prs: true, queue: true, suggest: true, settings: true }, FOLD_ORDER);
-  assert.deepEqual(folded, ['suggest', 'prs', 'queue', 'settings']);
+  const folded = phoneFolded({ prs: true, queue: true, suggest: true }, FOLD_ORDER);
+  assert.deepEqual(folded, ['suggest', 'prs', 'queue']);
   assert.ok(!folded.includes('chat') && !folded.includes('console') && !folded.includes('send'));
 });
 

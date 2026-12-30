@@ -61,6 +61,11 @@ test('reads the command line', () => {
   assert.throws(() => parseArgs(['http://x/', 'a.png', '--click']), /needs a value/);
   assert.throws(() => parseArgs(['javascript:alert(1)', 'a.png']), /must start with/);
   assert.equal(parseArgs(['http://x/', 'a.png', '--theme', 'circuit-light']).theme, 'circuit-light');
+  // --init scripts run before the page's own, in the order given (not steps after the page loaded).
+  const init = parseArgs(['http://x/', 'a.png', '--init', 'window.a = 1', '--init=window.b = 2', '--eval', 'x()']);
+  assert.deepEqual(init.init, ['window.a = 1', 'window.b = 2']);
+  assert.deepEqual(init.steps, [{ eval: 'x()' }]);
+  assert.deepEqual(o.init, []);
   assert.equal(parseArgs(['http://x/', 'a.png']).theme, undefined);
   assert.equal(parseArgs(['http://x/', 'a.png']).scale, 1);
   assert.equal(parseArgs(['http://x/', 'a.png', '--scale', '2']).scale, 2);

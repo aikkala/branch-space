@@ -3,16 +3,13 @@ import { api, projectPage } from './api.js';
 import { Modal } from './Dialogs.jsx';
 import { WaitingWarning, suggestionLabel } from './Suggest.jsx';
 import { discardQuestion, suggestionsSummary } from './suggestions.js';
+import { customiseLabel, customisationCardState, suggestionWaiting } from './customiseCard.js';
+import { BACK_TITLE, BackToOfficialDialog } from './MyVersion.jsx';
 
 // "Customise Branch Space": change Branch Space itself, in a separate copy of its code that is opened as a normal
 // project (see server/customise.js). The copy the app runs from is never touched.
 
-/** The button's text: start a customisation, or carry on with the one in progress. */
-export const customiseLabel = (customisation) =>
-  customisation?.inProgress ? 'Continue customising Branch Space' : 'Customise Branch Space…';
-
-/** Whether a suggestion sent from a customisation is waiting for review (starting another isn't recommended then). */
-export const suggestionWaiting = (customisation) => customisation?.suggestion?.state === 'waiting';
+export { customiseLabel, suggestionWaiting };
 
 /**
  * Make the copy (or find the one in progress), open it as a project and go to its page. With `fresh`, the one in
@@ -121,15 +118,23 @@ export function DiscardDialog({ onCancel, onDiscarded }) {
   );
 }
 
-/** The start screen's card. `customisation`: { inProgress, name, path, startedAt, openId } or null (not possible). */
-export function CustomiseCard({ customisation, onChanged }) {
+/**
+ * The start screen's one card about customising Branch Space (what it says and offers comes from
+ * customisationCardState): starting a customisation, carrying on or discarding it, and, while the app runs your own
+ * version or tries a branch of it, the way back to the official version. `customisation`: { inProgress, name, path,
+ * startedAt, openId, running, … } or null (not possible); `myVersion`: the app's state (see MyVersion.jsx) or null.
+ */
+export function CustomiseCard({ customisation, myVersion, onChanged }) {
   const [asking, setAsking] = useState(false);
   const [warning, setWarning] = useState(false);
   const [fresh, setFresh] = useState(false); // start a new one, setting the one in progress aside
   const [discarding, setDiscarding] = useState(false);
+  const [goingBack, setGoingBack] = useState(false);
+  const [message, setMessage] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
-  if (!customisation) return null;
+  const state = customisationCardState(customisation, myVersion);
+  if (!state) return null;
 
   const carryOn = async () => {
     setBusy(true);
@@ -142,21 +147,27 @@ export function CustomiseCard({ customisation, onChanged }) {
     }
   };
 
+  // What each button does, its hover text and whether it can be pressed now.
+  const buttons = {
+    customise: {
+      onClick: () => (suggestionWaiting(customisation) ? setWarning(true) : setAsking(true)),
+      title: undefined,
+    },
+    carryOn: { onClick: carryOn, title: customisation?.path },
+    openCopy: { onClick: carryOn, title: customisation?.path },
+    discard: {
+      onClick: () => setDiscarding(true),
+      disabled: !!customisation?.running || !!myVersion?.running,
+      title: customisation?.running || myVersion?.running ? RUNNING_NOTE : 'Throw away your customised copy of Branch Space and its changes.',
+    },
+    back: { onClick: () => setGoingBack(true), disabled: !!myVersion?.blocked?.back, title: myVersion?.blocked?.back || BACK_TITLE },
+  };
+
   return (
-    <section className="card customise-card">
-      <h2>Help make Branch Space better</h2>
-      {customisation.inProgress ? (
-        <p className="muted">
-          You are customising Branch Space{customisation.startedAt && ` (started ${new Date(customisation.startedAt).toLocaleDateString()})`}.
-          Carry on where you left off. When you're done, it can be suggested to the official Branch Space.
-        </p>
-      ) : (
-        <p className="muted">
-          Change how Branch Space itself works: describe what you'd like, and Claude builds it, in a copy of Branch Space
-          kept just for this.
-        </p>
-      )}
-      {customisation.suggestion && (
+    <section className={`card customise-card${state.running ? ' my-version-running' : ''}`}>
+      <h2>{state.heading}</h2>
+      <p className="muted">{state.text}</p>
+      {customisation?.suggestion && (
         <p className={`suggestion-note suggestion-${customisation.suggestion.state}`}>
           {suggestionLabel(customisation.suggestion)}:{' '}
           <a href={customisation.suggestion.url} target="_blank" rel="noreferrer">{customisation.suggestion.title}</a>
@@ -164,30 +175,24 @@ export function CustomiseCard({ customisation, onChanged }) {
           {customisation.suggestion.state === 'accepted' && customisation.inProgress && '. You can start a new customisation: open your customised copy to finish this one.'}
         </p>
       )}
-      {suggestionsSummary(customisation.suggestions ?? []) && (
+      {suggestionsSummary(customisation?.suggestions ?? []) && (
         <p className={`suggestion-note suggestion-${suggestionsSummary(customisation.suggestions).state}`}>
           {suggestionsSummary(customisation.suggestions).text}
         </p>
       )}
+      {message && <p className="muted">{message}</p>}
       {error && <p className="problem">{error}</p>}
-      <button
-        className="primary"
-        onClick={() => (suggestionWaiting(customisation) ? setWarning(true) : customisation.inProgress ? carryOn() : setAsking(true))}
-        disabled={busy}
-        title={customisation.inProgress ? customisation.path : undefined}
-      >
-        {busy ? 'Opening…' : customiseLabel(customisation)}
-      </button>
-      {customisation.inProgress && (
-        <button
-          className="danger"
-          onClick={() => setDiscarding(true)}
-          disabled={busy || !!customisation.running}
-          title={customisation.running ? RUNNING_NOTE : 'Throw away your customised copy of Branch Space and its changes.'}
-        >
-          Discard this customisation
-        </button>
-      )}
+      <div className="card-buttons">
+        {state.buttons.map((b) => {
+          const act = buttons[b.id];
+          return (
+            <button key={b.id} className={b.primary ? 'primary' : b.danger ? 'danger' : ''} onClick={act.onClick}
+                    disabled={busy || !!act.disabled} title={act.title}>
+              {busy && b.id !== 'back' && b.id !== 'discard' ? 'Opening…' : b.label}
+            </button>
+          );
+        })}
+      </div>
       {discarding && (
         <DiscardDialog
           onCancel={() => setDiscarding(false)}
@@ -195,6 +200,18 @@ export function CustomiseCard({ customisation, onChanged }) {
             setDiscarding(false);
             if (res.keptAt) window.alert(`Your customised copy is no longer used, but it isn't inside Branch Space's own folder, so it was left here: ${res.keptAt}`);
             onChanged?.(res.customisation);
+          }}
+        />
+      )}
+      {goingBack && (
+        <BackToOfficialDialog
+          myVersion={myVersion}
+          onCancel={() => setGoingBack(false)}
+          onDone={(res) => {
+            setGoingBack(false);
+            setMessage(res.update?.restarting
+              ? 'Going back to the official version: the app restarts in a moment.'
+              : 'The app will go back to the official version as soon as Claude has finished.');
           }}
         />
       )}

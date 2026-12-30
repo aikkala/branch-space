@@ -1,0 +1,14 @@
+done:
+  - Settings never stands in the top bar, at any width; it is always in the "More" menu
+  - In the menu Settings is the last item, under a thin divider drawn with the existing --border variable
+  - On a phone Settings is in the menu once (no duplicate), other entry points to Settings unchanged
+  - Tests, comments and Code Space descriptions updated
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: Settings is always folded into More and no longer drawn in the bar, last in the menu under a divider
+    done: [1, 2, 3, 4]
+    files: [web/src/topbarFit.js, web/src/App.jsx, web/src/TopBarFit.jsx, web/src/touch.js, web/src/styles.css, .branch-space/code/web/src]
+    evidence:
+      - { kind: test, what: Fit, phone-fold and menu-order tests, test: [server/topbarFit.test.js, server/touch.test.js, server/clearerMenus.test.js] }
+      - { kind: picture, what: Phone More menu with Settings last under a divider, file: tour/more-390x844.png }
+      - { kind: picture, what: Desktop bar without Settings, file: tour/main-1280x800.png }

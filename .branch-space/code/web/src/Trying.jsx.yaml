@@ -1,18 +1,12 @@
 description: >
-  "Try this branch" on the page: the side panel's button (in a customised copy, "Switch to this branch" with a plain note on what it does), the warning before trying someone else's code, and the self-hosted app's top-bar button saying what it tries with the way back to the main line.
+  "Try this branch" on the page: the side panel's button (in a customised copy, "Switch to this branch" with a plain note on what it does) and the warning before trying someone else's code. While something is tried, the "Trying … ▾" chip by the logo says so (TryingChip in MyVersion.jsx, tryingChip.js).
 symbols:
   useTry:
     description: Tries a branch or a PR from anywhere on the page, showing the warning or the server's question first and saying when the app will switch.
     fingerprint: 4b64eb3e
   OthersCodeDialog:
     description: Warns plainly that someone else's code would run on this computer with access to the person's files and sign-ins, and offers a review by Claude first.
-    fingerprint: 5602e3b2
+    fingerprint: 87d43310
   TryButton:
     description: The side panel's way to try a branch. In the customised copy, "Switch to this branch" (the installed app runs it) with a plain note, disabled with the reason as hover text when the app runs from a project folder or one with uncommitted changes; in the self-hosted app, "Try this branch". Or what is going on with trying that branch.
     fingerprint: "64e524ab"
-  triedText:
-    description: What the self-hosted app's top bar says about what it tries, including when a tried PR was accepted or closed.
-    fingerprint: d321e9a1
-  TryingButton:
-    description: The self-hosted app's top-bar button "Trying … · Back to main".
-    fingerprint: 55e171ba

@@ -58,8 +58,8 @@ import { PrLineMenu } from './PrLineMenu.jsx';
 import { EnvironmentDialog } from './Environment.jsx';
 import { PutOnGithubDialog } from './PutOnGithub.jsx';
 import { MyVersionButtons, MyVersionTag, TestCopyTag } from './MyVersion.jsx';
-import { TryingButton, useTry } from './Trying.jsx';
-import { SuggestButtons, useSuggest } from './Suggest.jsx';
+import { useTry } from './Trying.jsx';
+import { DiscardButton, SuggestButtons, useSuggest } from './Suggest.jsx';
 import { branchSuggestion, branchTag } from './suggestions.js';
 import { labelWidth, labelSubText, labelSubWidth, commitCountText, remoteSyncText, remoteSubText, prClashOf, prClashText, unfinishedSubText, shownBranchName, CHIPS_GAP } from './branchLabel.js';
 import { UsageLimits } from './Limits.jsx';
@@ -1702,11 +1702,11 @@ export default function App() {
   // Which top-bar buttons may fold into "More" when the bar runs out of room (see TopBarFit.jsx). Buttons that need
   // the person's attention stay in sight: a failed GitHub check or "Get latest", a clash with an official update,
   // and usage limits that stop Claude. (Sending the main line and updates never fold; on a phone the chat and Console never fold either.
-  // "Go to…" is not listed: it is always in "More", at every width, see ALWAYS_FOLDED in topbarFit.js.)
+  // "Go to…" and Settings are not listed: they are always in "More", at every width, see ALWAYS_FOLDED in topbarFit.js.)
   const { className: topbarClass, style: topbarStyle, folded: topbarFolded, barRef: topbarRef } = useTopBarFit({
     suggest: true,
+    discard: true,
     clear: true,
-    trying: true,
     latest: !state?.repo?.remote?.lastSync?.error,
     github: !githubButtonInfo(state?.githubCheck, { remote: state?.repo?.remote, prsError: githubPrsError }).failed,
     myversion: !(state?.myVersion?.running && state.myVersion.clash),
@@ -1714,7 +1714,6 @@ export default function App() {
     prs: phone, // only on a phone (see phoneFolded in touch.js)
     queue: phone, // only on a phone (see phoneFolded in touch.js)
     codespace: phone, // only on a phone, where the edge button can't be reached (see phoneFolded in touch.js)
-    settings: phone, // only on a phone (see phoneFolded in touch.js)
   }, { phone });
 
   // -----------------------------------------------------------------------
@@ -1856,7 +1855,6 @@ export default function App() {
         Clear merged ({mergedCount})
       </button>
     ),
-    trying: <TryingButton update={update} defaultBranch={state.defaultBranch} prs={state.prs} onTry={tryIt} />,
     github: state.repo.github && (
       <GithubCheckButton check={state.githubCheck} remote={state.repo.remote} prsError={githubPrsError}
                          onCheck={checkGithub} checking={checkingGithub} />
@@ -1873,6 +1871,7 @@ export default function App() {
     ),
     myversion: <MyVersionButtons myVersion={state.myVersion} update={update} busyAll={busyAll} toast={toast} showUpdate={showUpdate} />,
     suggest: <SuggestButtons customisation={state.customisation} myVersion={state.myVersion} update={update} suggest={suggest} />,
+    discard: <DiscardButton customisation={state.customisation} myVersion={state.myVersion} update={update} suggest={suggest} />,
     usage: <UsageLimits limits={state.limits} account={state.account} />,
     // On a phone, PRs & issues and the queue open from "More" (on a wider screen they stand in the middle of the bar).
     prs: phone && prsButton,
@@ -1919,14 +1918,15 @@ export default function App() {
         <div className="topbar-start">
           <div className="title" data-tb="title">
             <Logo /><span className="title-name"> Branch Space</span>
-            <MyVersionTag myVersion={state.myVersion} />
+            {/* While a branch or a PR is being tried, the "Trying … ▾" chip with the ways back (part of the title: it never folds). */}
+            <MyVersionTag myVersion={state.myVersion} update={update} customisation={state.customisation} defaultBranch={state.defaultBranch}
+                          prs={state.prs} busyAll={busyAll} toast={toast} showUpdate={showUpdate} suggest={suggest} onTry={tryIt} />
             <TestCopyTag testCopy={state.testCopy} />
             {projectSwitcher}
           </div>
-          {/* Next to the project chooser, on the left: clearing merged branches and the app trying a branch. */}
+          {/* Next to the project chooser, on the left: clearing merged branches. */}
           <div className="tb-group topbar-left">
             {barItem('clear')}
-            {barItem('trying')}
           </div>
         </div>
         {/* In the middle, side by side: what is waiting on GitHub, chatting with Claude, the Console and the queue. On a wider screen they never fold; on a phone PRs & issues and the queue are in "More". */}
@@ -1988,6 +1988,7 @@ export default function App() {
           <div className="tb-group">
             {barItem('myversion')}
             {barItem('suggest')}
+            {barItem('discard')}
             {tbItem('update', (
               <>{update?.restarting ? (
                 <button className="fit update" disabled>
@@ -2046,9 +2047,16 @@ export default function App() {
           </div>
           <div className="tb-group">
             {barItem('usage')}
-            {barItem('settings')}
             <MoreMenu count={topbarFolded.length}>
-              {TOPBAR_MENU_ORDER.filter((key) => topbarFolded.includes(key)).map((key) => tbItem(key, topbarNodes[key]))}
+              {TOPBAR_MENU_ORDER.map((group) => {
+                const keys = group.keys.filter((key) => topbarFolded.includes(key));
+                return keys.length > 0 && (
+                  <div className="tb-menu-group" key={group.keys[0]}>
+                    {group.heading && <div className="tb-menu-heading">{group.heading}</div>}
+                    {keys.map((key) => tbItem(key, topbarNodes[key]))}
+                  </div>
+                );
+              })}
             </MoreMenu>
           </div>
         </div>
@@ -3160,11 +3168,21 @@ function prLinkTitle(p, checkedAt, stale = '') {
 const tbItem = (key, node) => <span className="tb-item" data-tb={key} key={key}>{node}</span>;
 
 /**
- * The order of the buttons in the "More ▾" menu (only phones fold Settings and the others into it): what the person looks
- * at most first (what waits on GitHub and in the queue, Code Space, Settings), then the upkeep buttons as they would
- * stand in the bar, from left to right.
+ * The "More ▾" menu's groups, in order, each with a small heading where it helps; a thin line parts them, and a group
+ * with nothing folded into it (or whose buttons have nothing to show) is left out, with its heading and line:
+ * getting around ("Go to…", and on a phone PRs & issues, the queue and Code Space), the suggestions to Branch Space,
+ * the person's own version of the app, the project's upkeep (Clear merged, the GitHub check or "Get latest", Claude's
+ * usage), "Discard this customisation" on its own, and Settings last, under its own line (it is always in the menu,
+ * see ALWAYS_FOLDED in topbarFit.js).
  */
-const TOPBAR_MENU_ORDER = ['goto', 'prs', 'queue', 'codespace', 'settings', 'clear', 'trying', 'github', 'latest', 'myversion', 'suggest', 'usage'];
+const TOPBAR_MENU_ORDER = [
+  { keys: ['goto', 'prs', 'queue', 'codespace'] },
+  { heading: 'Suggestions', keys: ['suggest'] },
+  { heading: 'Your version', keys: ['myversion'] },
+  { heading: 'Project', keys: ['clear', 'github', 'latest', 'usage'] },
+  { keys: ['discard'] },
+  { keys: ['settings'] },
+];
 
 /** What the bottom-middle hint keeps clear of: the colour key, the task list's buttons and the task list itself. */
 const HINT_OBSTACLES = '.legend-key, .tasks-dock, .tasks.win';

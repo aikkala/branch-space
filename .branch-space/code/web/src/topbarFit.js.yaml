@@ -1,5 +1,5 @@
 description: >
-  Works out which of the branch picture's top-bar buttons fold into the "More" menu and which layout the bar takes, so it stays on one line whenever that fits, at any window width: one row, two rows or stacked, each first with the full title and then with only the logo. "Go to…" is always in "More" (ALWAYS_FOLDED), so "More" always shows. Pure arithmetic on widths measured by TopBarFit.jsx.
+  Works out which of the branch picture's top-bar buttons fold into the "More" menu and which layout the bar takes, so it stays on one line whenever that fits, at any window width: one row, two rows or stacked, each first with the full title and then with only the logo. "Go to…" and Settings are always in "More" (ALWAYS_FOLDED), so "More" always shows. Pure arithmetic on widths measured by TopBarFit.jsx.
 symbols:
   sideWidth:
     description: How wide one side of the bar is with some buttons folded away, skipping empty buttons and groups.

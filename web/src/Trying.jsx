@@ -7,7 +7,8 @@ import { waitSentence } from './updateWait.js';
 // setups (see "trying a branch or a PR" in server/index.js):
 // - the installed app, in the customised copy's project (state.myVersion: isCustomisation, canSwitch, trying), and
 // - the app run with "npm run self-host", in its own project (state.update: canSwitch, canTryRefs, tried).
-// The top bar for the installed app is in MyVersion.jsx; the self-host one is TryingButton here.
+// While a branch or a PR is being tried, the "Trying … ▾" chip by the logo says so in both setups, with the ways back
+// (TryingChip in MyVersion.jsx, worked out in tryingChip.js).
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
@@ -22,8 +23,8 @@ function OthersCodeDialog({ text, review, onReview, onCancel, onTry }) {
       <h2>Try someone else's code?</h2>
       <p>{text}</p>
       <p className="muted small">
-        If it doesn't work, the app goes back to what it ran before. You can go back yourself at any time with the
-        button at the top of the page.
+        If it doesn't work, the app goes back to what it ran before. You can go back yourself at any time from the
+        “Trying …” chip at the top of the page.
       </p>
       <div className="actions">
         <button onClick={onCancel} disabled={busy}>Not now</button>
@@ -140,39 +141,6 @@ export function TryButton({ branch, state, running, remote = false, onTry }) {
   return (
     <button className="wide" onClick={() => onTry({ branch }, branch)} disabled={waiting || running} title={isDefault ? `Run the app from ${branch} again` : title}>
       {isDefault ? `Back to ${branch}` : remote ? 'Download and try this branch' : 'Try this branch'}
-    </button>
-  );
-}
-
-/** What the top bar says about what the self-hosted app tries, as { text, title, done }; null when it runs main. */
-export function triedText(update, { defaultBranch, prs = {} }) {
-  const t = update?.tried;
-  if (!update?.canSwitch || !t || (t.kind === 'branch' && t.branch === defaultBranch)) return null;
-  const back = `Back to ${defaultBranch}`;
-  if (t.kind === 'pr' && t.prState === 'merged') {
-    return { text: `${t.label} was accepted · ${back}`, done: true, title: `The PR the app is trying has been accepted into ${t.base ?? defaultBranch}. Click to go back to ${defaultBranch}, which has it now.` };
-  }
-  if (t.kind === 'pr' && t.prState === 'closed') {
-    return { text: `${t.label} was closed · ${back}`, done: true, title: `The PR the app is trying was closed without being accepted. Click to go back to ${defaultBranch}.` };
-  }
-  if (t.kind === 'branch' && t.merged) {
-    return { text: `${t.label} is in ${defaultBranch} now · ${back}`, done: true, title: `Everything on ${t.label} is in ${defaultBranch} now. Click to go back to ${defaultBranch}.` };
-  }
-  const following = t.kind === 'branch' && prs[t.branch]?.state === 'open' && prs[t.branch].runApp;
-  return {
-    text: `Trying ${t.label}${following ? ' until its PR is accepted' : ''} · ${back}`,
-    done: false,
-    title: `The app itself is running from ${t.kind === 'pr' ? `the code of ${t.label}` : `the branch ${t.label}`}, not ${defaultBranch}. Click to go back to ${defaultBranch}.`,
-  };
-}
-
-/** The self-hosted app's top-bar button while it tries a branch or a PR ("Trying feature/x · Back to main"). */
-export function TryingButton({ update, defaultBranch, prs, onTry }) {
-  const t = triedText(update, { defaultBranch, prs });
-  if (!t || update.pending || update.restarting) return null;
-  return (
-    <button className={`fit run-from${t.done ? ' tried-done' : ''}`} onClick={() => onTry({ branch: defaultBranch }, defaultBranch)} title={t.title}>
-      {t.text}
     </button>
   );
 }

@@ -15,7 +15,8 @@
 // --phone-only    only the phone sizes (a quicker run)
 // --desktop-only  only the desktop sizes, for example `--sense --desktop-only` to judge the desktop screens without
 //                 redoing the phones (the earlier run's phone verdicts, if it had --sense, are shown beside them)
-// --only          just the screens whose names start with one of these (see --list)
+// --only          just the screens whose names start with one of these (see --list); the picked names are printed first,
+//                   and a prefix that matches no screen stops the run
 // --mouse         take the phone sizes with a mouse instead of a touch screen
 // --compare       compare each screenshot with the same one in an earlier run's folder, and show what changed. By
 //                 default the tour compares with its own last run (remembered in its folder in the system's temporary
@@ -149,6 +150,25 @@ export function tourTip(opts) {
 }
 
 /**
+ * The screens `--only` picks: those whose names start with one of the prefixes (all of them when there are none).
+ * Throws, naming the prefix, when a prefix matches no screen, so a typo never passes as an empty run.
+ */
+export function screensFor(screens, only) {
+  if (!only.length) return screens;
+  const unmatched = only.filter((o) => !screens.some((s) => s.name.startsWith(o)));
+  if (unmatched.length) {
+    throw new Error(`No screen starts with ${unmatched.map((o) => `"${o}"`).join(', ')} (see --list).`);
+  }
+  return screens.filter((s) => only.some((o) => s.name.startsWith(o)));
+}
+
+/** The line printed at the start of a partial run: which screens the --only prefixes picked. */
+export function onlyLine(only, screens) {
+  const names = screens.map((s) => s.name);
+  return `--only ${only.join(', ')} picks ${names.length} screen${names.length === 1 ? '' : 's'}: ${names.join(', ')}`;
+}
+
+/**
  * Every screenshot to take: each screen at each size ({ screen, size: { width, height, touch, phone, keyboard } }),
  * leaving out screens that only exist on the other kind of screen, plus the screens where people type once more at
  * each phone size with the on-screen keyboard open. --phone-only leaves out the desktop sizes, --desktop-only the
@@ -251,6 +271,74 @@ const scrollTop = js(`document.querySelectorAll('*').forEach((el) => { if (el.sc
 // runs its first step before the page has drawn it).
 const branch = (name) => js(`(async () => { const find = () => [...document.querySelectorAll('svg g.label text')].find((t) => (t.firstChild?.textContent ?? '').trim() === ${JSON.stringify(name)}); let el = find(); for (let i = 0; !el && i < 80; i++) { await new Promise((r) => setTimeout(r, 100)); el = find(); } if (!el) throw new Error('No branch ${name} in the picture'); el.dispatchEvent(new MouseEvent('click', { bubbles: true })); })()`);
 const settings = (tab) => [more, tap('Settings'), ...(tab ? [click(tab)] : [])];
+/**
+ * A screen's `init`: put sample state into the page's answers from the server (each /api/…/state), before the page's
+ * own scripts run (see --init in screenshot.mjs). For what a sealed-off test copy can't be in for real, such as the app
+ * itself trying a branch (a test copy never switches the app's version or tries a branch).
+ */
+const sampleState = (patch) => `(() => { const patch = ${JSON.stringify(patch)}; const real = window.fetch; ` +
+  'window.fetch = async (...args) => { const res = await real(...args); const url = String(args[0]?.url ?? args[0]); ' +
+  'if (!/\\/api\\/(p\\/[^/]+\\/)?state(\\?|$)/.test(url)) return res; const data = await res.clone().json().catch(() => null); ' +
+  'return data ? new Response(JSON.stringify({ ...data, ...patch }), { status: res.status, headers: res.headers }) : res; }; })()';
+/** The installed app trying a branch of the person's customised copy, with a long name (see TryingChip in MyVersion.jsx). */
+export const TRYING_SAMPLE = sampleState({
+  myVersion: { running: true, newer: 0, accepted: false, clash: false, blocked: { switch: null, back: null },
+    trying: { branch: 'feature/greet-people-in-more-languages', from: 'mine', merged: false, gone: false, newer: 0 } },
+  customisation: { isCustomisation: false, suggestions: [] },
+});
+/**
+ * A screen's `init` for the start screen: put sample answers into the page's requests for the launcher's list
+ * (`customisation`) and for whether the app runs a customised version (`myVersion`), before its own scripts run. A test
+ * copy can be neither customising nor running a customised version for real (it never makes a copy of the app or
+ * switches its version), so the start screen's customisation card, which it then hides, shows nothing there otherwise.
+ */
+const launcherSample = ({ customisation, myVersion = null }) => `(() => { const sample = ${JSON.stringify({ customisation, myVersion })}; const real = window.fetch; ` +
+  'window.fetch = async (...args) => { const res = await real(...args); const url = String(args[0]?.url ?? args[0]); ' +
+  'const launcher = /\\/api\\/launcher(\\?|$)/.test(url); const mine = /\\/api\\/update\\/my-version(\\?|$)/.test(url); if (!launcher && !mine) return res; ' +
+  'const data = await res.clone().json().catch(() => null); if (!data) return res; ' +
+  'const patch = launcher ? { customisation: sample.customisation } : { myVersion: sample.myVersion }; ' +
+  'return new Response(JSON.stringify({ ...data, ...patch }), { status: res.status, headers: res.headers }); }; })()';
+// The sample customised copy: a made-up folder (never a real project's), started on a fixed day.
+const SAMPLE_COPY = { inProgress: true, name: 'branch-space-customised', path: '/tmp/branch-space-tour-sample/branch-space-customised', startedAt: '2026-12-01T10:00:00Z', openId: null, running: false };
+const SAMPLE_BACK = { switch: null, back: null };
+const sampleSuggestion = (state, extra = {}) => ({ number: 41, url: 'https://github.com/example/branch-space/pull/41', title: 'Greet people in more languages', branch: null, state, sentSha: 'abc123', mine: true, included: null, ...extra });
+/** Start screen: not customising (the intro and the button to start). */
+export const CUSTOMISE_START_SAMPLE = launcherSample({ customisation: { inProgress: false } });
+/** A customisation in progress, on the official version (carry on, discard). */
+export const CUSTOMISE_ACTIVE_SAMPLE = launcherSample({ customisation: SAMPLE_COPY, myVersion: { running: false, newer: 0, accepted: false, clash: false, blocked: SAMPLE_BACK, trying: null } });
+/** A customisation in progress with a suggestion waiting for review and one waiting for a branch of it. */
+export const CUSTOMISE_WAITING_SAMPLE = launcherSample({
+  customisation: { ...SAMPLE_COPY, suggestion: sampleSuggestion('waiting'), suggestions: [sampleSuggestion('waiting'), sampleSuggestion('waiting', { number: 42, branch: 'feature/greet-people-in-more-languages', title: 'Greet people in more languages' })] },
+  myVersion: { running: false, newer: 0, accepted: false, clash: false, blocked: SAMPLE_BACK, trying: null },
+});
+/** The app runs the person's own version (carry on, go back, discard shown as not possible now). */
+export const CUSTOMISE_RUNNING_SAMPLE = launcherSample({
+  customisation: { ...SAMPLE_COPY, running: true },
+  myVersion: { running: true, newer: 0, accepted: false, clash: false, blocked: SAMPLE_BACK, trying: null },
+});
+/** The app runs the person's own version, but the customised copy is gone: only the way back. */
+export const CUSTOMISE_RUNNING_GONE_SAMPLE = launcherSample({
+  customisation: { inProgress: false },
+  myVersion: { running: true, newer: 0, accepted: false, clash: false, blocked: SAMPLE_BACK, trying: null },
+});
+/** The app tries a branch of the customised copy (a long name). */
+export const CUSTOMISE_TRYING_SAMPLE = launcherSample({
+  customisation: { ...SAMPLE_COPY, running: true },
+  myVersion: { running: true, newer: 0, accepted: false, clash: false, blocked: SAMPLE_BACK,
+    trying: { branch: 'feature/greet-people-in-more-languages', from: 'mine', merged: false, gone: false, newer: 0 } },
+});
+/** A suggestion was accepted while the app still runs the customised version; the copy is still there. */
+export const CUSTOMISE_ACCEPTED_SAMPLE = launcherSample({
+  customisation: { ...SAMPLE_COPY, running: true, suggestion: sampleSuggestion('accepted', { included: 'running' }) },
+  myVersion: { running: true, newer: 0, accepted: true, clash: false, blocked: SAMPLE_BACK, trying: null },
+});
+/** Accepted, and the finished copy is gone: the way back and starting a new customisation. */
+export const CUSTOMISE_ACCEPTED_NEW_SAMPLE = launcherSample({
+  customisation: { inProgress: false, suggestion: sampleSuggestion('accepted', { included: 'running' }) },
+  myVersion: { running: true, newer: 0, accepted: true, clash: false, blocked: SAMPLE_BACK, trying: null },
+});
+/** The self-hosted app ("npm run self-host") trying a PR. */
+export const SELF_TRYING_SAMPLE = sampleState({ update: { canSwitch: true, tried: { kind: 'pr', label: 'PR #7', branch: null, number: 7, prState: 'open' } } });
 // (Settings → App: scrolled to the top of "Log in another device".)
 const deviceSection = js(`(() => { const h = [...document.querySelectorAll('.settings-section h3')].find((e) => e.textContent.trim() === 'Log in another device'); if (!h) throw new Error('No "Log in another device" section'); h.scrollIntoView({ block: 'start' }); })()`);
 // Drag the "Your project folder" pin onto the commit farthest from it (the demo folder has uncommitted changes, so this opens
@@ -350,6 +438,16 @@ const toastBurst = `(() => { const say = (text, kind) => window.dispatchEvent(ne
 export const SCREENS = [
   { name: 'launcher', page: 'launcher', situation: 'The person just opened Branch Space and wants to pick the project to work on, or start a new one.', steps: [], shows: ['Choose a project to work on', 'css:.launcher-computer', 'Status', 'Recent projects', 'Claude accounts…'] },
   { name: 'launcher-end', page: 'launcher', situation: 'The person scrolled down the start screen looking for other ways to start: download a project or make a new one.', steps: [scrollEnd], shows: ['css:.choice-new'] },
+  // The start screen's one customisation card in each state (sample answers, see launcherSample): the card is at the bottom.
+  { name: 'customise-start', page: 'launcher', situation: 'The person has not customised Branch Space and wants to know what that is and how to start.', init: CUSTOMISE_START_SAMPLE, steps: [scrollEnd], shows: ['Help make Branch Space better', 'Customise Branch Space…'] },
+  { name: 'customise-active', page: 'launcher', situation: 'The person has a customisation in progress and wants to carry on with it, or throw it away.', init: CUSTOMISE_ACTIVE_SAMPLE, steps: [scrollEnd], shows: ['You are customising Branch Space', 'Continue customising Branch Space', 'Discard this customisation'] },
+  { name: 'customise-waiting', page: 'launcher', situation: 'The person suggested their changes to the official Branch Space and wants to see how the suggestions stand, and carry on with the customisation.', init: CUSTOMISE_WAITING_SAMPLE, steps: [scrollEnd], shows: ['Your suggestion is waiting for review', 'Starting another customisation now isn\'t recommended.', 'Suggestion: 1 waiting'] },
+  { name: 'customise-running', page: 'launcher', situation: 'Branch Space is running the person\'s own version; they want to know that, and to carry on customising or go back to the official version.', init: CUSTOMISE_RUNNING_SAMPLE, steps: [scrollEnd], shows: ['You are running your own version of Branch Space', 'Go back to the official version', 'Discard this customisation'] },
+  { name: 'customise-back', page: 'launcher', situation: 'The person pressed "Go back to the official version" and wants to know what happens to their changes before confirming.', init: CUSTOMISE_RUNNING_SAMPLE, steps: [scrollEnd, tap('Go back to the official version')], wait: 600, shows: ['Go back to the official version?', 'Not now'] },
+  { name: 'customise-running-gone', page: 'launcher', situation: 'Branch Space is running the person\'s own version but their customised copy is gone; they want the way back to the official version.', init: CUSTOMISE_RUNNING_GONE_SAMPLE, steps: [scrollEnd], shows: ['You are running your own version of Branch Space', 'Go back to the official version'] },
+  { name: 'customise-trying', page: 'launcher', situation: 'Branch Space is trying one branch of the person\'s customised copy; they want to see that and get back to their version or the official one.', init: CUSTOMISE_TRYING_SAMPLE, steps: [scrollEnd], shows: ['Branch Space is trying the branch feature/greet-people-in-more-languages', 'Open your customised copy', 'Go back to the official version'] },
+  { name: 'customise-accepted', page: 'launcher', situation: 'The official Branch Space accepted the person\'s suggestion; they want to switch to the official version and keep their changes.', init: CUSTOMISE_ACCEPTED_SAMPLE, steps: [scrollEnd], shows: ['Your changes are now part of the official Branch Space', 'Switch to the official version', 'Your suggestion was accepted'] },
+  { name: 'customise-accepted-new', page: 'launcher', situation: 'The official Branch Space accepted the person\'s suggestion and their finished copy is gone; they want to switch to the official version, or start a new customisation.', init: CUSTOMISE_ACCEPTED_NEW_SAMPLE, steps: [scrollEnd], shows: ['Your changes are now part of the official Branch Space', 'Switch to the official version', 'Customise Branch Space…'] },
   // A project opened for the first time: the "Set up this project" card over the picture (see SetupCard.jsx).
   { name: 'setup-card', page: 'fresh', situation: 'The person just opened this project for the first time; they want to check the few choices that matter (which Claude model builds branches, autopilot) and get on with it, or skip that.', steps: [], wait: 1000, shows: ['Set up this project', 'Building branches', 'Autopilot carries on after a usage limit', 'Looks good', 'Open Settings'] },
   { name: 'main', page: 'project', situation: 'The person opened their project and wants to see at a glance how its branches stand and what Claude is doing.', steps: [], shows: ['css:svg.graph'] },
@@ -361,6 +459,9 @@ export const SCREENS = [
   { name: 'notices-close', page: 'project', situation: 'The person closed an error notice and expects it to fade away smoothly, with the next notice taking its place.', steps: [js(`(async () => { const wait = (ms) => new Promise((r) => setTimeout(r, ms)); const fail = (m) => { throw new Error('Closing a notice: ' + m); }; const say = (text, kind) => window.dispatchEvent(new CustomEvent('branch-space:toast', { detail: { text, kind } })); say('Something went wrong (closing check)', 'error'); say('Next notice (closing check)', 'ok'); await wait(400); const slot = [...document.querySelectorAll('.toast-slot')].find((s) => s.innerText.includes('closing check') && s.querySelector('.toast.error')); if (!slot) fail('the error did not show'); const h = slot.getBoundingClientRect().height; const x = slot.querySelector('.toast-close'); x.click(); await wait(0); if (!slot.classList.contains('leaving')) fail('not marked leaving'); if (![...document.querySelectorAll('.toast-slot:not(.leaving)')].some((s) => s.innerText.includes('Next notice'))) fail('the next notice did not show at once'); await wait(110); const mid = slot.getBoundingClientRect().height; const o = parseFloat(getComputedStyle(slot.querySelector('.toast')).opacity); if (!(mid < h - 2)) fail('its place did not fold (' + h + ' -> ' + mid + ')'); if (!(o < 0.95)) fail('it did not fade (opacity ' + o + ')'); x.click(); await wait(0); if (document.querySelectorAll('.toast-slot.leaving').length !== 1) fail('a second close closed another notice'); await wait(300); if (slot.isConnected) fail('still there after its fade'); document.body.dataset.noticeCheck = 'ok'; })()`)], wait: 200, shows: ['css:body[data-notice-check="ok"]', 'css:.toast.ok'] },
   // The "More ▾" menu of the top bar (on a desktop everything fits in the bar itself).
   { name: 'more', page: 'project', situation: "On a phone, the person opened the top bar's extra menu to find something that doesn't fit in the bar.", steps: [more], shows: ['Check GitHub now', `GitHub: ${TOUR_PR_COUNT}`, 'Job queue: 1 queued', 'Explore the code'], only: 'phone' },
+  // The "Trying … ▾" chip by the logo while the app tries a branch (sample state, see TRYING_SAMPLE), its menu open.
+  { name: 'trying-chip', page: 'project', situation: 'Branch Space itself is running a branch of the person\'s customised copy to try it; they want to see that and go back to their own version, or suggest the branch.', init: TRYING_SAMPLE, steps: [press('.trying-chip')], wait: 600, shows: ['Back to my version', 'Back to the official version', 'Suggest feature/greet-people-in-more-languages to Branch Space'] },
+  { name: 'trying-chip-self', page: 'project', situation: 'The self-hosted Branch Space is running a PR to try it; the person wants to go back to the main line.', init: SELF_TRYING_SAMPLE, steps: [press('.trying-chip')], wait: 600, shows: ['Trying PR #7', 'Back to main'], only: 'desktop' },
   { name: 'project-menu', page: 'project', situation: "The person tapped the project's name to switch projects or change something about this project.", steps: [click('demo')], shows: ['Open another project', 'Open another project in a new tab'] },
   // On "notes": the demo itself has a (stand-in) GitHub address now, so it no longer offers this.
   { name: 'project-put-on-github', page: 'notes', situation: 'The person wants to put this project on GitHub for the first time, so it is backed up and can be shared.', steps: [click('notes'), tap('Put it on GitHub')], shows: ['Put the project “notes” on GitHub', 'Sign in to GitHub'] },
@@ -689,6 +790,8 @@ export const WRAP_OK = [
   '.plan-progress summary',
   // The task window's build menu: "Build now with <the Settings model · reasoning>" names a model, so it may be long.
   '.task-details .choice-menu .menu-action',
+  // The "Trying … ▾" chip's menu: "Suggest <the tried branch> to Branch Space" names a branch, so it may be long.
+  '.trying-chip-menu',
 ];
 
 /**
@@ -1625,13 +1728,20 @@ async function main() {
     console.error(err.message);
     process.exit(2);
   }
-  const screens = SCREENS.filter((s) => !opts.only.length || opts.only.some((o) => s.name.startsWith(o)));
   if (opts.list) {
     for (const s of SCREENS) console.log(s.name);
     return;
   }
+  let screens;
+  try {
+    screens = screensFor(SCREENS, opts.only);
+  } catch (err) {
+    console.error(err.message);
+    process.exit(2);
+  }
   const tip = tourTip(opts);
   if (tip) console.log(tip);
+  if (opts.only.length) console.log(onlyLine(opts.only, screens));
   if (!fs.existsSync(path.join(opts.app, 'dist', 'index.html'))) {
     console.log('Building the page first (npx vite build)…');
     execFileSync('npx', ['vite', 'build'], { cwd: opts.app, stdio: 'inherit' });
@@ -1690,7 +1800,7 @@ async function main() {
         try {
           await screenshot({
             url: screen.page === 'launcher' ? copy.url : screen.page === 'notes' ? copy.notesUrl : screen.page === 'solo' ? copy.soloUrl : screen.page === 'stuck' ? copy.stuckUrl : screen.page === 'autopilot' ? copy.autopilotUrl : screen.page === 'fresh' ? copy.freshUrl : screen.page === 'login' ? copy.loginUrl : copy.projectUrl, out: file, width: size.width, height, touch: size.touch,
-            wait: screen.wait ?? 1200, timeout: 60000, steps, theme: opts.theme,
+            wait: screen.wait ?? 1200, timeout: 60000, steps, theme: opts.theme, init: screen.init,
             // (With --sense, also the headings and buttons on screen, top to bottom, for Claude's judgement.)
             measure: `(() => { ${steady}; ${steadyLive}; const found = ${measureScript({ touch: size.touch, shows: screen.shows ?? [], typing: size.keyboard ? screen.typing : null, stackOk: STACK_OK, wrapOk: WRAP_OK })};${opts.sense && screen.situation && !size.keyboard ? ` found.outline = ${outlineScript()};` : ''}${opts.styles ? ` found.styles = ${stylesScript()};` : ''} return found; })()`,
           }, { log: () => {}, onMeasure: (v) => (found = v) });

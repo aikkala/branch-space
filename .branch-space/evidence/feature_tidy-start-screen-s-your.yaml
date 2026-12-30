@@ -1,0 +1,12 @@
+done:
+  - Both start-screen cards put their buttons in a left-aligned, wrapping row with one gap and one space above
+  - One-off button margins on the customise card are gone
+  - The "your version" card no longer shows the terminal hint after the button; its button hover text mentions the dialog's terminal command
+claims:
+  - claim: Both cards use a shared left-aligned wrapping button row (.card-buttons) instead of loose buttons and one-off margins.
+    done: [1, 2, 3]
+    files: [web/src/Customise.jsx, web/src/MyVersion.jsx, web/src/styles.css]
+    evidence:
+      - { kind: command, what: Lint, command: npm run lint }
+      - { kind: command, what: Page builds, command: npx vite build }
+      - { kind: text, what: Tests and phone tour, result: "npm test 3014 pass, 0 fail. Phone tour launcher screens pass; the sample data does not show either card (customisation or customised app), so the cards themselves were not seen in a screenshot." }

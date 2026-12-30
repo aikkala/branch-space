@@ -1,0 +1,9 @@
+description: >
+  What the "Trying feature/x ▾" chip by the logo says and offers while Branch Space itself runs a branch or a PR to try it, for both setups - the installed app trying a branch of the customised copy, and the self-hosted app trying a branch or a PR of its own project. Pure, so the page and the tests share it.
+symbols:
+  tryingChip:
+    description: The chip's words (with the branch name apart, so it can be cut short), its one-word phone label, its state (trying, merged, removed, or done for the self-hosted app) and hover text, and the actions its menu offers - back to my version, back to the official version, back to the main line, and suggesting the tried branch - each with why the server won't do it right now. None while the app waits to switch.
+    fingerprint: 20351f4a
+  triedText:
+    description: What the self-hosted app's chip says about what it tries, including when a tried PR was accepted or closed, or the tried branch is in the main line now; nothing when it runs the main line.
+    fingerprint: 96823a82
