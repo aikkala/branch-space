@@ -1,6 +1,18 @@
 description: >
   The heart of Code Space: reads a whole commit's files, classes and functions, joins them with the descriptions in .branch-space/, and tells which descriptions still match the code. Also the `branch-space map` command and what Claude's jobs are told about the descriptions.
 symbols:
+  CODE_SPACE_SETTINGS_FILE:
+    description: The file in a project's own Branch Space storage that keeps Settings → Project → Code Space's upkeep switch when it is off.
+    fingerprint: d4f6ee8e
+  readCodeSpaceUpkeep:
+    description: Whether jobs in a project keep its Code Space descriptions up to date (the Code Space card's switch in Settings → Project); on unless the person switched it off.
+    fingerprint: 4261cc0b
+  saveCodeSpaceUpkeep:
+    description: Saves that switch for the project, removing the file when it is back on (the default). Never touches the repo.
+    fingerprint: a6676fcc
+  codeSpacePrompt:
+    description: The Code Space section of a job's setup (read the descriptions first, keep them up to date, confirm the ones still right), given only when the job's folder has a .branch-space/ map and the project's upkeep switch is on.
+    fingerprint: ac7b3cd7
   CodeSpace:
     description: Code Space for one project, answering the page's questions about any branch or commit.
     responsibilities:

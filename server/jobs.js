@@ -11,7 +11,7 @@ import { canContinue, continuePrompt, resumeMessage, originalTask, attemptRecord
 import { openCopies, reopenCopies, closeCopies, copiesPrompt, importRoots, dropUnused, withLinks, namesOwnFolder, markMadeFor } from './deps.js';
 import { runDepsPrompt, withoutDep } from './runDeps.js';
 import { withDepEnv } from './runDepAdapters.js';
-import { codeSpacePrompt, commandFolder, stampFingerprints, startingPointPrompt, staleAfterJob, staleNudgeMessage } from './codespace.js';
+import { codeSpacePrompt, commandFolder, readCodeSpaceUpkeep, stampFingerprints, startingPointPrompt, staleAfterJob, staleNudgeMessage } from './codespace.js';
 import { questionRules, questionFrom, questionPictures, talkText, answerPrompt, answerMessage, LET_CLAUDE_DECIDE } from './question.js';
 import { attachmentsDir, attachmentsPrompt } from './attachments.js';
 import { evidencePrompt, storeDir as evidenceStore, storedFiles } from './evidence.js';
@@ -326,7 +326,7 @@ export function issuePrompt(issues = []) {
   ];
 }
 
-export function systemPrompt(job, { evidence = null, outputs = null, imports = null, project = null, vars = [], paths = [], models = null } = {}) {
+export function systemPrompt(job, { evidence = null, outputs = null, imports = null, project = null, vars = [], paths = [], models = null, codeSpaceUpkeep = true } = {}) {
   const lines = [
     `You are working inside a git worktree on branch \`${job.branch}\`, created from \`${job.base}\`.`,
     'The person who asked for this is a developer who may not read the code and trusts you to write it well, so:',
@@ -392,8 +392,9 @@ export function systemPrompt(job, { evidence = null, outputs = null, imports = n
   if (pathDepsLine) lines.push('', pathDepsLine);
   // Files and folders git doesn't keep, brought in from the project folder (see bringAlong.js).
   lines.push(...broughtPrompt(job.worktree));
-  // The project describes its code in .branch-space/ (Code Space): keep those descriptions up to date.
-  lines.push(...codeSpacePrompt(job.worktree));
+  // The project describes its code in .branch-space/ (Code Space): keep those descriptions up to date (unless the
+  // person paused that in Settings → Project → Code Space).
+  lines.push(...codeSpacePrompt(job.worktree, { upkeep: codeSpaceUpkeep }));
   // Started from Code Space ("New task here") and/or with the map digest (see docs/code-space.md, stage 4).
   if (job.kind === 'task') lines.push(...startingPointPrompt({ focus: job.focus, digest: job.digest }));
   // Made for GitHub issues of the project: Claude knows which, and that the merge will say "Fixes #N" (see issuePrompt).
@@ -1418,7 +1419,7 @@ export class Jobs extends EventEmitter {
     const paths = this.pathsOf(job, vars);
     // (While Settings lets Claude choose a model for each task, its suggested tasks may name one, see suggestionRules.)
     const models = job.kind === 'task' ? this.suggestionModels() : null;
-    const prompt = systemPrompt(job, { evidence, outputs, imports, project: tagAs, vars, paths, models });
+    const prompt = systemPrompt(job, { evidence, outputs, imports, project: tagAs, vars, paths, models, codeSpaceUpkeep: readCodeSpaceUpkeep(this.dataDir) });
     // Work carrying on in a new folder: its plan is put back, so Claude goes on ticking it off.
     restorePlan(job.worktree, job.plan);
     job.planSeen = undefined;
@@ -1549,6 +1550,8 @@ export class Jobs extends EventEmitter {
    */
   async codeSpaceCheck(job, code) {
     if (job.codeSpaceCheck || job.stopRequested || job.usageLimit || job.signedOut || job.claudeError || code !== 0) return false;
+    // Paused in Settings → Project → Code Space: no extra turn (the fingerprints are still stamped, see finish).
+    if (!readCodeSpaceUpkeep(this.dataDir)) return false;
     if (job.leftWaiting || job.handOverRefused || !job.sessionId || !job.worktree || !fs.existsSync(job.worktree)) return false;
     if (job.kind === 'task' && questionFrom(job.summary)) return false; // (carries on after the answer, checked then)
     const { stdout: unmerged } = await git(['diff', '--name-only', '--diff-filter=U'], { cwd: job.worktree, allowFail: true });

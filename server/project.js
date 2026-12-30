@@ -29,7 +29,7 @@ import { PullRequests, prConflicts, catchUpFromRemote, withClosingLines, SEND_SE
 import { GithubOverview, issueTargets, sendNewIssue } from './github.js';
 import { fileDiff } from './codemap.js';
 import { reviewView, askedForBranch, askedForPr } from './reviewView.js';
-import { CodeSpace, cleanFocus, describePrompt } from './codespace.js';
+import { CodeSpace, cleanFocus, describePrompt, EVIDENCE_DIR, FOLDER as CODE_SPACE_FOLDER, readCodeSpaceUpkeep, saveCodeSpaceUpkeep } from './codespace.js';
 import { Reviews, fetchPr, mergeInto, pickFindings, reviewFixPrompt } from './review.js';
 import { OpenPullRequests } from './openPrs.js';
 import { askClaude, writePrText, withTagsLine } from './prText.js';
@@ -1150,6 +1150,49 @@ export async function openProject(repoArg, opts = {}) {
     const job = await jobs.start({ branch, base, prompt, purpose: 'describe' });
     broadcast({ type: 'graph' });
     res.json({ job });
+  }));
+
+  // Settings → Project → Code Space. `upkeep`: whether jobs keep the descriptions up to date (kept in the project's
+  // own storage, see readCodeSpaceUpkeep); `hasMap`: whether the main line has a .branch-space/ map at all (without
+  // one, neither control does anything). POST { upkeep: true | false } changes the setting; nothing in the repo moves.
+  const codeSpaceSettings = async () => {
+    const base = await repo.defaultBranch(await repo.branches());
+    return { base, upkeep: readCodeSpaceUpkeep(dataDir), hasMap: await codeSpace.hasMap(base) };
+  };
+  router.get('/codespace/settings', wrap(async (_req, res) => res.json(await codeSpaceSettings())));
+  router.post('/codespace/settings', wrap(async (req, res) => {
+    if (typeof req.body?.upkeep !== 'boolean') return res.status(400).json({ error: 'Say whether to keep the descriptions up to date (upkeep: true or false)' });
+    saveCodeSpaceUpkeep(dataDir, req.body.upkeep);
+    res.json(await codeSpaceSettings());
+  }));
+
+  // "Remove Code Space from this project…": the branch it would make (`code-space/remove`, or -2, -3, … when taken)
+  // and the other branches with description changes not on the main line yet (their jobs keep updating them, and
+  // merging them after the removal clashes), for the confirmation. Evidence files don't count (new files, no clash).
+  const freeRemoveName = async () => {
+    const taken = new Set(await takenNames());
+    let branch = 'code-space/remove';
+    for (let i = 2; taken.has(branch); i++) branch = `code-space/remove-${i}`;
+    return branch;
+  };
+  router.get('/codespace/remove', wrap(async (_req, res) => {
+    const base = await repo.defaultBranch(await repo.branches());
+    const touching = await repo.branchesChanging(base, CODE_SPACE_FOLDER, { except: EVIDENCE_DIR });
+    res.json({ base, branch: await freeRemoveName(), hasMap: await codeSpace.hasMap(base), touching });
+  }));
+  // Makes that branch from the main line, with one commit that removes .branch-space/ (plain git, no Claude). The main
+  // line itself is never changed: the person merges the branch like any other, and not merging it is the undo.
+  router.post('/codespace/remove', wrap(async (_req, res) => {
+    const base = await repo.defaultBranch(await repo.branches());
+    const branch = await freeRemoveName();
+    await repo.removeFolderOnNewBranch({
+      name: branch,
+      base,
+      folder: CODE_SPACE_FOLDER,
+      message: `Remove Code Space descriptions\n\nRemoves the ${CODE_SPACE_FOLDER}/ folder (Settings → Project → Code Space → Remove Code Space from this project).`,
+    });
+    broadcast({ type: 'graph' });
+    res.json({ branch, base });
   }));
 
   // "Go to…" (GoTo.jsx): the commit a typed hash names, also one older than the commits drawn; then, once picked,

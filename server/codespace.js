@@ -1362,9 +1362,38 @@ export function staleNudgeMessage(entries, { max = MAX_NUDGE_ENTRIES } = {}) {
 
 // ---- Claude's part ----------------------------------------------------------------------------------------
 
-/** The lines added to a job's system prompt when its project has a `.branch-space/` folder (else []). */
-export function codeSpacePrompt(worktree) {
-  if (!worktree || !hasMapFolder(worktree)) return [];
+// Settings → Project → Code Space: whether jobs keep the descriptions up to date ("upkeep", on by default). Kept per
+// project in code-space.json in the project's own storage (never in the repo); off, jobs get no Code Space section in
+// their setup (codeSpacePrompt) and no check at their end (Jobs.codeSpaceCheck). Nothing in .branch-space/ is touched.
+export const CODE_SPACE_SETTINGS_FILE = 'code-space.json';
+
+/** Whether jobs in the project whose storage is `dataDir` keep the Code Space descriptions up to date (default true). */
+export function readCodeSpaceUpkeep(dataDir) {
+  if (!dataDir) return true;
+  try {
+    return JSON.parse(fs.readFileSync(path.join(dataDir, CODE_SPACE_SETTINGS_FILE), 'utf8'))?.upkeep !== false;
+  } catch {
+    return true;
+  }
+}
+
+/** Save the project's upkeep setting; back at the default (on), the file goes. Returns the setting. */
+export function saveCodeSpaceUpkeep(dataDir, on) {
+  const file = path.join(dataDir, CODE_SPACE_SETTINGS_FILE);
+  if (on !== false) fs.rmSync(file, { force: true });
+  else {
+    fs.mkdirSync(dataDir, { recursive: true });
+    fs.writeFileSync(file, JSON.stringify({ upkeep: false }, null, 2));
+  }
+  return on !== false;
+}
+
+/**
+ * The lines added to a job's system prompt when its project has a `.branch-space/` folder (else []). `upkeep`: the
+ * project's setting (readCodeSpaceUpkeep); off, nothing is added even with the folder there.
+ */
+export function codeSpacePrompt(worktree, { upkeep = true } = {}) {
+  if (!upkeep || !worktree || !hasMapFolder(worktree)) return [];
   return [
     '',
     `This project describes its code in the \`${FOLDER}/\` folder (Code Space):`,

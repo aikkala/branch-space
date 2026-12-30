@@ -269,6 +269,33 @@ When a project has a `.branch-space/` folder, every job's system prompt gets a s
 - New subsystem, or a file that belongs elsewhere? Update `system.yaml`.
 - Keep descriptions short and about purpose. Never write signatures, types, imports or fingerprints.
 
+### Pausing upkeep, and removing Code Space
+
+Both are in **Settings → Project → Code Space**. They only do something when the main line has a `.branch-space/`
+folder; until then they are disabled, and their hover text says the descriptions start once the project is described
+from the Code Space view.
+
+**Keep code descriptions up to date in jobs** (on by default) is kept with the project's other local settings, in
+`code-space.json` in Branch Space's own storage for the project (never in the repo). When it is off:
+
+- jobs don't get the section above (`codeSpacePrompt` is given the setting and returns nothing);
+- the check at the end of a job that resumes Claude to fix out-of-date descriptions (`Jobs.codeSpaceCheck`) is skipped;
+- fingerprints are still stamped after jobs (no Claude involved), so entries Claude happens to edit stay stamped;
+- everything else keeps working: the view, its out-of-date markers, and **Describe…** / **Update out-of-date
+  descriptions…**, which the person runs on purpose.
+
+The switch never deletes, moves or commits anything: `.branch-space/` stays on every branch as it is, and switching it
+back on resumes upkeep from the next job.
+
+**Remove Code Space from this project…** asks first, then makes a branch `code-space/remove` (`-2`, `-3`, … when taken)
+from the main line with one commit that removes the folder (like `git rm -r .branch-space`), using plain git
+(`Repo.removeFolderOnNewBranch`, no Claude, no tokens; `GET`/`POST /api/p/<id>/codespace/remove`). The main line itself
+is never changed: the branch is selected in the picture, the person reviews and merges it like any other, and not
+merging it is the undo. The confirmation says how many other open branches have changes under `.branch-space/`
+compared with the main line (evidence files don't count: they are new files and merge cleanly). Jobs on those
+branches keep updating descriptions, and merging them after the removal conflicts (their edits to files the removal
+deleted), so pause upkeep first, or merge or remove those branches, before merging the removal.
+
 ### Starting from the map (saving tokens)
 
 Instead of letting Claude discover the project from scratch, a task's prompt can include a compact digest:
