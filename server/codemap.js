@@ -178,6 +178,111 @@ export function findDefinitions(text, lang) {
   return defs;
 }
 
+/**
+ * Top-level constants a file shares with others, per language: [regex, nameGroup]. JavaScript/TypeScript
+ * `export const`, Python's module-level UPPER_CASE names, Go's capitalised `const`/`var`, Rust's `pub const`/`pub static`.
+ */
+const CONSTANT_RULES = {
+  js: [/^export\s+const\s+([A-Za-z_$][\w$]*)\s*(?::[^=]+)?=(?![=>])/, 1],
+  py: [/^([A-Z][A-Z0-9_]*)\s*(?::[^=]+)?=(?!=)/, 1],
+  go: [/^(?:const|var)\s+([A-Z]\w*)\b[^=(]*=/, 1],
+  rs: [/^pub(?:\([^)]*\))?\s+(?:const|static)\s+(?:mut\s+)?([A-Za-z_]\w*)\s*:/, 1],
+};
+
+/**
+ * The last line (0-based) of the statement that starts on line `start`: brackets, strings and template literals
+ * (also over several lines) are followed, and it ends at a `;` or a line end outside all of them, unless the next
+ * line goes on with an operator (`.`, `+`, `?`…). Python ends at the line end (after a `\`, the next one).
+ */
+function statementEnd(lines, start, lang) {
+  const stack = []; // open brackets and strings: '(', '[', '{', '`', '${', or a quote
+  for (let i = start; i < lines.length; i++) {
+    const line = lines[i];
+    // Inside a template literal or Python triple-quoted string, continue it.
+    let j = 0;
+    for (; j < line.length; j++) {
+      const c = line[j];
+      const top = stack[stack.length - 1];
+      if (top === '`' || top === '"""' || top === "'''") {
+        if (c === '\\') j++;
+        else if (top === '`' && c === '`') stack.pop();
+        else if (top === '`' && c === '$' && line[j + 1] === '{') {
+          stack.push('${');
+          j++;
+        } else if (top.length === 3 && line.startsWith(top, j)) {
+          stack.pop();
+          j += 2;
+        }
+        continue;
+      }
+      if (top === '"' || top === "'") {
+        if (c === '\\') j++;
+        else if (c === top) stack.pop();
+        continue;
+      }
+      if (c === '/' && line[j + 1] === '/' && lang !== 'py') break;
+      if (c === '#' && lang === 'py') break;
+      if (c === '/' && line[j + 1] === '*') {
+        const close = line.indexOf('*/', j + 2);
+        if (close < 0) break;
+        j = close + 1;
+        continue;
+      }
+      if (lang === 'py' && (line.startsWith('"""', j) || line.startsWith("'''", j))) {
+        stack.push(line.slice(j, j + 3));
+        j += 2;
+      } else if (c === '"' || c === "'" || (c === '`' && lang !== 'py')) {
+        // (A Rust lifetime or char like 'a is too rare at the top of a constant to matter.)
+        if (c === "'" && lang === 'rs') continue;
+        stack.push(c);
+      } else if (c === '(' || c === '[' || c === '{') stack.push(c);
+      else if (c === ')' || c === ']' || c === '}') {
+        if (top === '${' && c === '}') stack.pop();
+        else if (top && '([{'.includes(top)) stack.pop();
+      } else if (c === ';' && !stack.length && lang !== 'py') return i;
+    }
+    // A string in quotes doesn't go on past its line (unless it ends in a backslash).
+    if ((stack.at(-1) === '"' || stack.at(-1) === "'") && !line.endsWith('\\')) stack.pop();
+    if (stack.length) continue;
+    if (lang === 'py') {
+      if (line.endsWith('\\')) continue;
+      return i;
+    }
+    const code = line.replace(/\/\/.*$/, '').trimEnd();
+    if (/(?:[=+\-*/%&|^?:,.<>!]|=>)$/.test(code) && !/\+\+$|--$/.test(code)) continue;
+    let k = i + 1;
+    while (k < lines.length && !lines[k].trim()) k++;
+    if (k < lines.length && /^\s*(?:\.(?!\.\.)|\?|:|\+|-(?!-)|\*|\/(?![/*])|&&|\|\||\?\?|[<>]|\binstanceof\b|\bas\b)/.test(lines[k])) continue;
+    return i;
+  }
+  return lines.length - 1;
+}
+
+/**
+ * Top-level constants in `text` that other files can use (see CONSTANT_RULES), each { name, kind: 'constant',
+ * line, end, parent: null, qualified } like findDefinitions() gives, lines counting from 1. Ones that hold a
+ * function are left out: findDefinitions() has those.
+ */
+export function findConstants(text, lang) {
+  const rule = CONSTANT_RULES[lang];
+  if (!rule) return [];
+  const [re, group] = rule;
+  const fnRule = lang === 'js' ? RULES.js[2][0] : null;
+  const lines = String(text).split('\n');
+  const out = [];
+  for (let i = 0; i < lines.length; i++) {
+    const m = re.exec(lines[i]);
+    if (!m) continue;
+    const end = statementEnd(lines, i, lang);
+    if (!(fnRule && fnRule.test(lines[i]))) {
+      const name = m[group];
+      out.push({ name, kind: 'constant', line: i + 1, end: end + 1, parent: null, qualified: name });
+    }
+    i = end;
+  }
+  return out;
+}
+
 /** The innermost definition that contains `line`, or null. `defs` from findDefinitions(). */
 export function definitionAt(defs, line) {
   let best = null;

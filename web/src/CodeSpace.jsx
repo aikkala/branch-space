@@ -1785,6 +1785,22 @@ function NodePanel({ node, index, sha, compare, onPick, onZoom, onConnections, o
         </section>
       )}
 
+      {n.kind === 'file' && n.constants?.length > 0 && (
+        <section>
+          <h3>Constants</h3>
+          <ul className="cs-constants">
+            {n.constants.map((c) => (
+              <li key={c.name} title={`Line ${c.line}${c.status === 'stale' ? ` · ${STATUS_TEXT.stale}` : ''}`}>
+                <code>{c.name}</code>
+                {c.description && <span className={`small${c.status === 'stale' ? ' cs-desc stale' : ''}`}> {c.description}</span>}
+                {c.status === 'stale' && <span className="small cs-status stale"> · May be out of date</span>}
+                {c.notes && <p className="small cs-notes"><b>Good to know:</b> {c.notes}</p>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {(uses.length > 0 || usedBy.length > 0 || (ownCalls && !removed)) && (
         <section>
           <h3><i className="cs-key-edge uses" /> {isSymbol && viaFile ? 'Its file uses' : 'Uses'}</h3>
