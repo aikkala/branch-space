@@ -5,12 +5,13 @@ symbols:
     description: One project's git repository, as the server sees it.
     responsibilities:
       - List branches, remote branches and commits for the branch picture
-      - Check, preview, make and undo merges
+      - Check, preview, make and undo merges, plain or squashed
+      - Know the main line (picked automatically or chosen) and how branches join it
       - Remove, put back, move and roll back branches
-      - Report and move what the project's own folder has open (the "Your project folder" pin)
+      - Report and move what the project's own folder has open (the "Your project folder" pin), saving or discarding its uncommitted changes first
     notes: >
       Merges into a branch nobody has open are built without touching any files; a branch open in a folder with uncommitted changes is never merged into. Merge checks are cached by the two commits involved. Built to stay quick with thousands of branches: the commit ids read with the branches are reused rather than looked up again, answers that can't change (whether one commit is in another's history, which files of a commit hold conflict marks) are remembered, and every cache keeps enough entries for all branches (cacheCap). Those answers are kept across restarts too (answersToKeep, takeAnswers, see server/gitAnswers.js).
-    fingerprint: "d1852dbc"
+    fingerprint: cbe46331
   Repo.remoteVsDefault:
     description: >
       Says whether each branch on the remote (including ones only on GitHub, such as a PR opened there) can be brought into the main line, keyed by its drawn origin/… name. Without a local main line it compares with GitHub's copy of it instead.
