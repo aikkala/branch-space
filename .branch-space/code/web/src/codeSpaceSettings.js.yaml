@@ -1,0 +1,9 @@
+description: >
+  The words of Settings' Code Space card, kept apart so tests can check them.
+symbols:
+  NO_MAP_TITLE:
+    description: Hover text for the card's controls while the project has no Code Space descriptions yet.
+    fingerprint: 1ead0a74
+  clashWords:
+    description: The confirmation's sentence about the other open branches with description changes not on the main line yet, whose merge after the removal conflicts; nothing when there are none.
+    fingerprint: d44a788b

@@ -1528,6 +1528,52 @@ export class Repo {
     return this.run(['update-ref', '--create-reflog', '-m', `branch: Created from ${from}`, `refs/heads/${name}`, sha, '']);
   }
 
+  /**
+   * Make branch `name` from branch `base` with one commit on top that removes the folder `folder` (like
+   * `git rm -r <folder>`), without touching the project's folder, its branch or git's own list of files there (a
+   * separate copy of that list is used). Used by Settings → Project → Code Space → "Remove Code Space from this
+   * project…". Throws (and has changed nothing) when `base` has no such folder or the commit or branch can't be made.
+   * Returns the new commit's sha.
+   */
+  async removeFolderOnNewBranch({ name, base, folder, message }) {
+    const baseSha = (await this.run(['rev-parse', '--verify', '-q', `refs/heads/${base}^{commit}`], { allowFail: true })).stdout.trim();
+    if (!baseSha) throw new Error(`There is no branch called ${base}`);
+    const { stdout: listed } = await this.run(['ls-tree', '--name-only', baseSha, '--', folder], { allowFail: true });
+    if (!listed.trim()) throw new Error(`${base} has no ${folder}/ folder to remove`);
+    const { stdout: indexPath } = await this.run(['rev-parse', '--path-format=absolute', '--git-path', 'index']);
+    const tmp = path.join(path.dirname(indexPath.trim()), `branch-space-remove-${process.pid}-${Date.now()}.index`);
+    try {
+      const env = { GIT_INDEX_FILE: tmp };
+      await this.run(['read-tree', baseSha], { env });
+      await this.run(['rm', '-r', '-q', '--cached', '--', folder], { env });
+      const { stdout: tree } = await this.run(['write-tree'], { env });
+      const made = await this.run(['commit-tree', tree.trim(), '-p', baseSha, '-m', message], { allowFail: true });
+      if (made.code !== 0) {
+        if (NO_IDENTITY.test(made.stderr)) {
+          throw new Error('Git doesn\'t know your name and email yet, so the removal couldn\'t be committed. Set them once in a terminal with: git config --global user.name "Your Name" and git config --global user.email "you@example.com"');
+        }
+        throw new Error(`The removal couldn't be committed: ${made.stderr.trim() || 'unknown error'}`);
+      }
+      const sha = made.stdout.trim();
+      await this.createBranch(name, sha, base);
+      return sha;
+    } finally {
+      fs.rmSync(tmp, { force: true });
+    }
+  }
+
+  /**
+   * The local branches other than `base` with changes under `folder` (but outside `except`, a folder inside it) since
+   * they left `base` and not yet in it: those that would clash with a commit on `base` that removes the folder.
+   */
+  async branchesChanging(base, folder, { except = null } = {}) {
+    const names = (await this.branches()).map((b) => b.name).filter((n) => n !== base);
+    const spec = ['--', folder, ...(except ? [`:(exclude)${except}`] : [])];
+    const changed = await Promise.all(names.map(async (name) =>
+      (await this.run(['diff', '--quiet', `refs/heads/${base}...refs/heads/${name}`, ...spec], { allowFail: true })).code === 1));
+    return names.filter((_, i) => changed[i]);
+  }
+
   async branchExists(name) {
     const { code } = await this.run(['show-ref', '--verify', '--quiet', `refs/heads/${name}`], { allowFail: true });
     return code === 0;

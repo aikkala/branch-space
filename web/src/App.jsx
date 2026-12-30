@@ -2659,7 +2659,8 @@ export default function App() {
       {suggest.dialog}
 
       {settingsOpen && <SettingsDialog onClose={() => setSettingsOpen(false)} opensAt={settingsAt} update={update} testCopy={state?.testCopy ?? null} checkingUpdate={checkingUpdate} updating={updating} onCheckUpdate={checkForUpdates} onUpdate={startUpdate} updateBlocked={!!state?.myVersion?.clash} branch={selected}
-                                        project={state} onChanged={refresh} onUpdateChanged={showUpdate} autopilot={state?.tasks?.autopilot} onAutopilot={setAutopilot} />}
+                                        project={state} onChanged={refresh} onUpdateChanged={showUpdate} autopilot={state?.tasks?.autopilot} onAutopilot={setAutopilot}
+                                        onSelectBranch={(b) => { setSettingsOpen(false); refresh(); setSelected(b); toast(`Made ${b}: merge it to remove Code Space`, 'ok'); }} />}
       {puttingOnGithub && (
         <PutOnGithubDialog project={state.repo.name} mainLine={state.defaultBranch} onClose={() => setPuttingOnGithub(false)} onDone={refresh} />
       )}

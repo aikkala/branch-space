@@ -1,6 +1,13 @@
 description: >
   Reads and changes the project's git history for the rest of the server: branches, commits, merges, roll backs and what the project's own folder has open.
 symbols:
+  Repo.removeFolderOnNewBranch:
+    description: Makes a new branch from a branch with one commit that removes a folder (used to remove Code Space's .branch-space/ on code-space/remove), refusing when the folder isn't there.
+    notes: Works on a separate copy of git's list of files, so the project folder, its branch and the base branch are untouched.
+    fingerprint: 0d5caf3d
+  Repo.branchesChanging:
+    description: The other local branches with changes under a folder (optionally leaving out a folder inside it) not yet in the base branch - those whose merge would clash with removing that folder.
+    fingerprint: 4409255c
   Repo:
     description: One project's git repository, as the server sees it.
     responsibilities:
@@ -11,7 +18,7 @@ symbols:
       - Report and move what the project's own folder has open (the "Your project folder" pin), saving or discarding its uncommitted changes first
     notes: >
       Merges into a branch nobody has open are built without touching any files; a branch open in a folder with uncommitted changes is never merged into. Merge checks are cached by the two commits involved. Built to stay quick with thousands of branches: the commit ids read with the branches are reused rather than looked up again, answers that can't change (whether one commit is in another's history, which files of a commit hold conflict marks) are remembered, and every cache keeps enough entries for all branches (cacheCap). Those answers are kept across restarts too (answersToKeep, takeAnswers, see server/gitAnswers.js).
-    fingerprint: cbe46331
+    fingerprint: 19204b45
   Repo.remoteVsDefault:
     description: >
       Says whether each branch on the remote (including ones only on GitHub, such as a PR opened there) can be brought into the main line, keyed by its drawn origin/… name. Without a local main line it compares with GitHub's copy of it instead.

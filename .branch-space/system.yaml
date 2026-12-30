@@ -162,8 +162,9 @@ subsystems:
       workflows can be followed step by step through the space like a guided tour; when comparing, it says which
       workflows a change touches and marks their steps new, changed or taken out. An overview shows the project's
       parts in rows by how they depend on each other. Tall buttons along the page's sides switch between the branches
-      and Code Space.
-    files: [server/codespace.js, server/calls.js, server/codemap.js, server/workflowChanges.js, web/src/CodeSpace.jsx, web/src/DiffDialog.jsx, web/src/codespaceLayout.js, web/src/describeProgress.js,
+      and Code Space. Settings → Project → Code Space can pause the upkeep of the descriptions in jobs (kept per project
+      outside the repo) and remove Code Space on a branch (code-space/remove) to merge.
+    files: [server/codespace.js, server/calls.js, server/codemap.js, server/workflowChanges.js, web/src/CodeSpace.jsx, web/src/CodeSpaceSettings.jsx, web/src/codeSpaceSettings.js, web/src/DiffDialog.jsx, web/src/codespaceLayout.js, web/src/describeProgress.js,
       web/src/codespaceInfo.js, web/src/codespaceFocus.js, web/src/CodeFocus.jsx, web/src/EdgeSwitch.jsx, web/src/edgeSwitch.js,
       web/src/workflowTour.js, web/src/WorkflowTour.jsx,
       web/src/codespaceOverview.js, web/src/CodeOverview.jsx, web/src/guidedWalk.js, web/src/lineFilter.js]
