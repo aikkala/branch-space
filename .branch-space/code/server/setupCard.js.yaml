@@ -15,7 +15,7 @@ symbols:
     fingerprint: a3618a4a
   SetupCard:
     description: "The card's state for one project: works out once whether it shows, and remembers its dismissal."
-    fingerprint: 99cf2f40
+    fingerprint: 82f7e555
   SetupCard.show:
     description: "Whether the card shows: always on a fresh install; otherwise the first time asks the project's history once and writes the answer down."
     fingerprint: ab072656

@@ -33,7 +33,7 @@ symbols:
     fingerprint: 2b92c38e
   customisationState:
     description: What a project's page shows about a customised Branch Space and the suggestions sent back from it (each branch's and the whole main line's), including whether an accepted one has reached the Branch Space running here.
-    fingerprint: "56f9a1c6"
+    fingerprint: "06d9586c"
   announceProjects:
     description: Tells every open page which projects are open and which of them Claude is busy in, for the project switcher.
     fingerprint: d5b4d7f1

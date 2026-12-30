@@ -5,7 +5,7 @@ notes: >
 symbols:
   startTestCopy:
     description: Starts the sealed-off test copy with the demo project, its sample data and the other sample projects, checks it uses only its own folder before anything is screenshotted, and hands back the pages' addresses and a way to stop it and remove its folders. Also used by readme-shot.mjs for the README's picture, which asks for `noFailures` so the out-of-usage and stopped sample branches start as finished.
-    fingerprint: 1eeaaf9b
+    fingerprint: 7c3b33ff
   withoutFailures:
     description: The sample's jobs and tasks with those branches' work finished instead (done, every plan step ticked, a summary, no usage limit or failure note), everything else unchanged; for the README's picture.
     fingerprint: 2958994e

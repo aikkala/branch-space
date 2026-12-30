@@ -3,8 +3,8 @@ description: >-
 notes: Its host is answered to as if it were in allowed-hosts (see requestGuard.js). See docs/security.md (Phones and proxies).
 symbols:
   checkPublicUrl:
-    description: "A typed public address as an origin (http or https, a port kept, no path, query or user name), nothing for empty text, or what is wrong with it."
-    fingerprint: bdee0609
+    description: "A typed public address as an origin (http or https, a port kept, no path, query or user name), nothing for empty text, or what is wrong with it. A bare name gets https://, an IP address, localhost or a name with a port http://, as the page does."
+    fingerprint: 9545d665
   readPublicUrlText:
     description: "The address in a public-url file's text: its first line that isn't blank or a comment, or nothing when it isn't a valid address."
     fingerprint: 5c2c0634
