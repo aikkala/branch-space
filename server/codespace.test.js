@@ -341,7 +341,7 @@ test('branch-space map confirm and status', async () => {
     assert.deepEqual(lines, [
       'src/app.py#App: may be out of date',
       'src/app.py#App.run: may be out of date',
-      'src/app.py#old: no longer in the code',
+      'src/app.py#old: no longer in the code (only classes, functions, methods and exported constants can be described)',
     ]);
 
     // From inside src/, with a path relative to there.

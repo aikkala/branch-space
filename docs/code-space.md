@@ -101,6 +101,13 @@ symbols:
 ```
 
 - Keys are the names the extractor finds; methods are `Class.method`.
+- Exported top-level constants can be described too, by their name (a prompt text, a default setting):
+  JavaScript/TypeScript `export const` (not ones holding a function, which count as functions), Python's
+  module-level `UPPER_CASE` names, Go's capitalised `const`/`var` and Rust's `pub const`/`pub static`. Their
+  fingerprint is taken of the whole statement, so changing the value makes the description out of date. They
+  aren't drawn in the picture; the file's panel lists its described constants under "Constants". Other names
+  (an unexported constant, a variable) can't be described: `branch-space map status` calls them "no longer in the
+  code" and says what can be described.
 - Only `description`, `responsibilities` and `notes` are written by Claude. No signatures, types, imports or
   dependency lists.
 - Descriptions are one to three plain sentences about *purpose*, not a retelling of the implementation.
@@ -124,7 +131,7 @@ it counts as up to date while the file exists.
   - **fresh**: the fingerprint matches the code;
   - **may be out of date**: the code changed since the description was written, or it was never stamped
     (shown faded);
-  - **no longer in the code**: the symbol is gone (shown in a "leftovers" list, and the next job touching that
+  - **no longer in the code**: the symbol is gone, or was never something Code Space reads (shown in a "leftovers" list, and the next job touching that
     file should remove it);
   - **not described**: code with no entry (fine for small helpers; a hint for important ones).
 - Renamed or moved files: git's rename detection moves the descriptions with them.

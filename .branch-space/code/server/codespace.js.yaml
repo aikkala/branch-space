@@ -10,8 +10,8 @@ symbols:
     notes: What was read from each file is kept by its content, so moving to another branch only reads files that differ. The calls between classes and functions are joined up once per commit and kept too.
     fingerprint: 9ed3c46c
   buildModel:
-    description: Turns the read files, the descriptions and system.yaml into the clusters, files, classes and functions Code Space draws, with what changed when comparing, and what may be affected (unchanged code that uses the changed code). Files are linked by their imports, classes and functions by what calls or creates what. Each file also says how many of its descriptions may be out of date.
-    fingerprint: 247e5bfd
+    description: Turns the read files, the descriptions and system.yaml into the clusters, files, classes and functions Code Space draws, with what changed when comparing, and what may be affected (unchanged code that uses the changed code). Files are linked by their imports, classes and functions by what calls or creates what. Each file also says how many of its descriptions may be out of date, and lists its described exported constants (which are not drawn).
+    fingerprint: 17389a40
   linesPerSymbol:
     description: Counts how many changed lines fall inside each class or function of a file, each line counting for the innermost one it is in.
     fingerprint: ef7ef155
@@ -25,6 +25,9 @@ symbols:
   hasMapFolder:
     description: Whether a folder has a Code Space map, so a `.branch-space/` folder holding only Claude's evidence files doesn't count as one.
     fingerprint: 5034ea27
+  describable:
+    description: Everything in a file a description can be about (its classes, functions and methods, and its exported constants), by name. Map status, map confirm and the stamping after a job all match descriptions against it.
+    fingerprint: f3409ed2
   stampFingerprints:
     description: After a Claude job, gives fresh fingerprints to the descriptions it wrote or changed and commits them as a small follow-up. Also renames descriptions files written without the source file's extension to their proper names.
-    fingerprint: f6f68dcd
+    fingerprint: 1d2880f5

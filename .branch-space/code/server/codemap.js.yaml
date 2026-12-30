@@ -4,6 +4,9 @@ symbols:
   findDefinitions:
     description: Finds the classes, functions and methods in a file's text with simple patterns per language, with where each one starts and ends.
     fingerprint: c8ccb35c
+  findConstants:
+    description: Finds the top-level constants a file shares with others (JavaScript/TypeScript `export const`, Python's UPPER_CASE module names, Go's capitalised const/var, Rust's pub const/static), each with the lines its whole statement spans, so Code Space can describe them. Constants holding a function are left to findDefinitions.
+    fingerprint: b9c761db
   parseDiff:
     description: Reads which lines of which files a change adds and takes out, including moved, new and removed files.
     notes: File names git writes in quotes (non-ASCII or unusual characters) are read back as they really are.

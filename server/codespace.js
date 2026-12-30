@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import YAML from 'yaml';
 import { git } from './git.js';
-import { findDefinitions, importsInLine, resolveImport, languageOf, fileRole, parseDiff } from './codemap.js';
+import { findDefinitions, findConstants, importsInLine, resolveImport, languageOf, fileRole, parseDiff } from './codemap.js';
 import { extractCalls, callLinks } from './calls.js';
 import { workflowChanges } from './workflowChanges.js';
 
@@ -217,8 +217,9 @@ function fileDocstring(lines, lang) {
 
 /**
  * Everything Code Space reads from one file's text: { symbols: [{ name, qualified, kind, parent, line, end,
- * fingerprint, docstring }], imports: [raw specifiers], docstring }. Symbols whose qualified name appears twice
- * (overloads, getter and setter) keep only the first. For JavaScript/TypeScript and Python also the calls it makes
+ * fingerprint, docstring }], constants: [the same, kind 'constant'], imports: [raw specifiers], docstring }.
+ * Symbols whose qualified name appears twice (overloads, getter and setter) keep only the first. `constants` are
+ * the exported top-level constants (see findConstants): they can be described like symbols, but aren't drawn. For JavaScript/TypeScript and Python also the calls it makes
  * (`calls`, `bindings`, `defaultExport`, `locals`: see extractCalls in calls.js); `jsx`: false for .ts files.
  */
 export function extractFile(text, lang, { jsx = true } = {}) {
@@ -243,10 +244,27 @@ export function extractFile(text, lang, { jsx = true } = {}) {
       docstring,
     });
   }
+  const constants = [];
+  for (const c of findConstants(src, lang)) {
+    if (seen.has(c.qualified)) continue;
+    seen.add(c.qualified);
+    const docstring = commentAbove(lines, c.line - 1, lang);
+    constants.push({ ...c, fingerprint: fingerprint(lines.slice(c.line - 1, c.end).join('\n')), docstring });
+  }
   const imports = [];
   for (const line of lines) for (const spec of importsInLine(line, lang)) if (!imports.includes(spec)) imports.push(spec);
   const calls = extractCalls(src, lang, defs, { jsx });
-  return { symbols, imports, docstring: fileDocstring(lines, lang), ...(calls ?? {}) };
+  return { symbols, constants, imports, docstring: fileDocstring(lines, lang), ...(calls ?? {}) };
+}
+
+/**
+ * Everything in a file that a description can be about, by qualified name: its classes, functions and methods,
+ * and its exported constants. `extraction` from extractFile() (or null).
+ */
+export function describable(extraction) {
+  const out = new Map((extraction?.constants ?? []).map((c) => [c.qualified, c]));
+  for (const s of extraction?.symbols ?? []) out.set(s.qualified, s);
+  return out;
 }
 
 /** Whether a file's `<Component …>` tags count as creating it (not in plain TypeScript, where `<Type>` is a cast). */
@@ -350,13 +368,13 @@ export function entryStatus(entry, symbol) {
  * parseDescriptions().
  */
 export function fileStatus(extraction, described) {
-  const byName = new Map((extraction?.symbols ?? []).map((s) => [s.qualified, s]));
+  const byName = describable(extraction);
   const entries = Object.entries(described?.symbols ?? {}).map(([name, e]) => ({
     symbol: name,
     status: entryStatus(e, byName.get(name)),
     description: e.description,
   }));
-  const undescribed = [...byName.keys()].filter((n) => !described?.symbols?.[n]);
+  const undescribed = (extraction?.symbols ?? []).map((s) => s.qualified).filter((n) => !described?.symbols?.[n]);
   return { entries, undescribed };
 }
 
@@ -512,7 +530,8 @@ export function linesPerSymbol(lines, nowSymbols = [], oldSymbols = []) {
  * Returns { system, nodes, leftovers, counts, omitted }. Nodes: { id, kind: subsystem|file|class|function|method,
  * name, path, line, end, parent, description, descriptionSource: code|docstring|claude|null, docstring,
  * responsibilities, notes, status: fresh|stale|undescribed|null, uses, usedBy }. File nodes that were read also have
- * `staleCount`: how many of their descriptions may be out of date. A file's `uses`/`usedBy` are its imports; a class's
+ * `staleCount`: how many of their descriptions may be out of date, and `constants`: its described exported constants
+ * ({ name, line, end, description, notes, status }; constants aren't drawn as nodes of their own). A file's `uses`/`usedBy` are its imports; a class's
  * or function's are what it calls or creates and what calls or creates it (`calls`: callLinks() of the whole commit,
  * worked out here when not given; ids may point at classes and functions that weren't sent). Files whose calls are
  * worked out (JavaScript/TypeScript, Python) have `callLinks: true`, other files that were read `false`.
@@ -665,13 +684,20 @@ export function buildModel({ files, descriptions = new Map(), system = null, all
     }
     // How many of this file's descriptions may be out of date (sent even when its classes and functions aren't).
     fileNode.staleCount = 0;
+    fileNode.constants = [];
+    const constByName = new Map((ex.constants ?? []).map((c) => [c.qualified, c]));
     for (const [name, e] of Object.entries(described?.symbols ?? {})) {
       counts.described++;
-      const st = entryStatus(e, symByName.get(name));
+      const constant = symByName.has(name) ? null : constByName.get(name);
+      const st = entryStatus(e, symByName.get(name) ?? constant);
       counts[st]++;
       if (st === 'stale') fileNode.staleCount++;
       if (st === 'gone') leftovers.push({ path: f.path, symbol: name, description: e.description });
+      if (constant) {
+        fileNode.constants.push({ name, line: constant.line, end: constant.end, description: e.description ?? null, notes: e.notes ?? null, status: st });
+      }
     }
+    fileNode.constants.sort((a, b) => a.line - b.line);
     counts.symbols += ex.symbols.length;
     if (!inScope(f.path)) {
       omitted.symbols += ex.symbols.length;
@@ -1099,7 +1125,7 @@ export async function stampFingerprints({ cwd, from }) {
     const lang = languageOf(src);
     const text = readIn(cwd, src);
     if (text == null || !lang) continue;
-    const symbols = new Map(extractFile(text, lang).symbols.map((s) => [s.qualified, s]));
+    const symbols = describable(extractFile(text, lang));
     const stamps = {};
     for (const [name, e] of Object.entries(newParsed.symbols)) {
       const sym = symbols.get(name);
@@ -1177,14 +1203,14 @@ export async function confirmDescriptions(targets, { cwd = process.cwd() } = {})
     const text = readIn(root, file);
     if (text == null) throw new Error(`There is no file ${file}`);
     const lang = languageOf(file);
-    if (!lang) throw new Error(`Branch Space can't read the classes and functions of ${file}`);
-    const symbols = new Map(extractFile(text, lang).symbols.map((s) => [s.qualified, s]));
+    if (!lang) throw new Error(`Branch Space can't read the classes, functions and constants of ${file}`);
+    const symbols = describable(extractFile(text, lang));
     const names = wanted.includes(null) ? Object.keys(parsed.symbols).filter((n) => symbols.has(n)) : wanted;
     const stamps = {};
     for (const name of names) {
       if (!parsed.symbols[name]) throw new Error(`${descPath} has no entry for ${name}. Add a description first.`);
       const sym = symbols.get(name);
-      if (!sym) throw new Error(`${file} has no ${name} any more: remove its entry instead.`);
+      if (!sym) throw new Error(`${file} has no ${name} (${GONE_HINT}): remove its entry instead.`);
       stamps[name] = sym.fingerprint;
       done.push({ file, symbol: name, fingerprint: sym.fingerprint });
     }
@@ -1227,6 +1253,10 @@ export async function describeStatus(paths = [], { cwd = process.cwd() } = {}) {
     const lang = languageOf(file);
     const ex = text != null && lang ? extractFile(text, lang) : { symbols: [] };
     if (text == null) out.push({ file, symbol: null, status: 'gone' });
+    else if (!lang) {
+      for (const name of Object.keys(parsed.symbols)) out.push({ file, symbol: name, status: 'error', error: `Branch Space can't read the code of ${file}, so it can't check this description` });
+      continue;
+    }
     for (const e of fileStatus(ex, parsed).entries) if (e.status !== 'fresh') out.push({ file, symbol: e.symbol, status: e.status });
   }
   return out;
@@ -1494,11 +1524,15 @@ export function commandFolder(dataDir, binScript) {
 
 // ---- the `branch-space map` command -----------------------------------------------------------------------
 
+/** What can be described, said where a description's name matches nothing in its file. */
+const GONE_HINT = 'only classes, functions, methods and exported constants can be described';
+
 export const MAP_HELP = `branch-space map: keep the Code Space descriptions in .branch-space/ in step with the code.
 
   branch-space map confirm <path>#<name>…   The descriptions are still right for the code as it is now:
-                                           give them a fresh fingerprint. <name> is a class or function,
-                                           methods as Class.method. A <path> alone confirms all of that file.
+                                           give them a fresh fingerprint. <name> is a class, function or
+                                           exported constant, methods as Class.method. A <path> alone
+                                           confirms all of that file.
   branch-space map status [<path>…]         List descriptions that may be out of date, or whose code is gone.
 `;
 
@@ -1519,7 +1553,8 @@ export async function runMapCommand(args, { cwd = process.cwd(), out = console.l
       if (!list.length) out('All descriptions match the code.');
       for (const s of list) {
         const what = s.symbol ? `${s.file}#${s.symbol}` : s.file;
-        out(`${what}: ${s.status === 'stale' ? 'may be out of date' : s.status === 'gone' ? 'no longer in the code' : s.error}`);
+        const gone = s.symbol ? `no longer in the code (${GONE_HINT})` : 'no longer in the code';
+        out(`${what}: ${s.status === 'stale' ? 'may be out of date' : s.status === 'gone' ? gone : s.error}`);
       }
       return 0;
     }

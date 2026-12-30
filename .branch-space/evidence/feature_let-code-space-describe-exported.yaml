@@ -1,0 +1,32 @@
+done:
+  - Code Space reads exported constants (JS/TS export const, Python UPPER_CASE module names, Go capitalised const/var, Rust pub const/static) as things a description can be about
+  - A description of an exported constant is no longer reported as "no longer in the code"; it is fresh, or "may be out of date" when the constant's value changes
+  - map confirm and the stamping after a job give constant descriptions fingerprints like any other
+  - map status says plainly what can be described when a name matches nothing (an unexported constant, a variable)
+  - The file's panel in Code Space shows its described constants
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: Exported top-level constants are found with the lines their whole statement spans (multi-line template literals, objects, continued expressions), leaving out ones holding a function and unexported ones
+    done: [1]
+    files: [server/codemap.js]
+    evidence:
+      - { kind: test, what: Finding constants in JS, Python, Go and Rust, test: server/codespaceConstants.test.js }
+      - { kind: command, what: Code Space and codemap tests, command: "node --test server/codespaceConstants.test.js server/codespace.test.js server/codemap.test.js", result: "35 tests pass" }
+  - claim: Descriptions of exported constants count as present and get fingerprints in map status, map confirm, stamping after a job and the picture's counts; leftover names get a plain hint about what can be described
+    done: [2, 3, 4]
+    files: [server/codespace.js, server/codespace.test.js]
+    evidence:
+      - { kind: test, what: Described constant through map status, confirm, stamping and the model, test: server/codespaceConstants.test.js }
+      - { kind: test, what: Updated status line for a gone description, test: server/codespace.test.js }
+      - { kind: command, what: This project's own descriptions still all match, command: "node bin/branch-space.js map status", expect: "All descriptions match the code." }
+  - claim: A file's panel lists its described exported constants under "Constants", with their description and an out-of-date mark
+    done: [5]
+    files: [web/src/CodeSpace.jsx, web/src/styles.css]
+    evidence:
+      - { kind: test, what: The model gives the file node its described constants with line and status, test: server/codespaceConstants.test.js }
+      - { kind: command, what: Lint and page build, command: "npm run lint && npx vite build", result: "Both pass. The panel was not screenshot-checked: no way to open a file's panel from the URL" }
+  - claim: Docs and Code Space descriptions explain that exported constants can be described
+    done: [1, 4]
+    files: [docs/code-space.md, .branch-space/code/, .branch-space/evidence/]
+    evidence:
+      - { kind: file, what: The Keys section of the descriptions docs, file: docs/code-space.md }
