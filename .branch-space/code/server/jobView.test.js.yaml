@@ -1,0 +1,3 @@
+description: >
+  Checks a job's Log and Terminal views: which jobs can show a terminal, which view each job remembers, keys and
+  pastes sent to the job in order, and the terminal's colours following the page's theme.

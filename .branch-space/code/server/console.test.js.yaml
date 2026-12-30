@@ -1,0 +1,3 @@
+description: >
+  Checks the branch panel's console: turning Claude's tool calls and results into steps, the limits on how much
+  output is kept, following long commands' log files, and rebuilding a finished job's steps from its log.

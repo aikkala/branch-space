@@ -1,0 +1,3 @@
+description: >
+  Checks which top-bar buttons fold into "More" so the branch picture's bar stays on one line: the order of folding, buttons
+  that need attention staying, and how the sides share space.

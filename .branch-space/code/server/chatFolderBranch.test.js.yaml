@@ -1,0 +1,3 @@
+description: >
+  Checks the warning when the project folder, where chat commands run, is on another branch than the chat: Claude is
+  told, the person is warned before a command runs, and the Runs on line names the branch or commit.

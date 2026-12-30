@@ -1,0 +1,3 @@
+description: >
+  Checks which projects the start screen's "Recent projects" section lists (open ones first, newest first, the rest
+  behind "Show all"), the line under each name, and when the account picker shows.

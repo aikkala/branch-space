@@ -1,0 +1,3 @@
+description: >
+  Checks the Node.js version check the command and server start with: 18.17 and newer pass, older ones get a message
+  naming the version.

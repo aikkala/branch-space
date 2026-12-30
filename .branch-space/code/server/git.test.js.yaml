@@ -1,0 +1,2 @@
+description: >
+  Checks that git's messages stay in English whatever the person's language, so the server can read them.

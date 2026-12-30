@@ -1,0 +1,3 @@
+description: >
+  Checks the public address setting: how it is validated and normalised, kept in a file and re-read when it changes, set
+  through /api/public-url, allowed as a host, and printed next to the local login link.

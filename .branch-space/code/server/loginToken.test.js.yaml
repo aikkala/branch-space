@@ -1,0 +1,3 @@
+description: >
+  Checks the login token that every request must carry: the token file's creation and permissions, finding the token
+  in a header or cookie, the proof that a copy of the command is ours, and requests without it being turned away.

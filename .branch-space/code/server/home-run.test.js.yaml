@@ -1,0 +1,3 @@
+description: >
+  Checks that a test copy of Branch Space started with `--home` runs on its own beside the real one without opening
+  anything in it, waits for a slow instance, refuses `--update` and `--official`, and explains `--home` in `--help`.

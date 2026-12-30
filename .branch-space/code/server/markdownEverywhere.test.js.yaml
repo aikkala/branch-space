@@ -1,0 +1,3 @@
+description: >
+  Checks that longer text (task descriptions, release notes, the issue report's extras) is shown formatted as
+  Markdown and that the main text boxes have the write/preview switch.

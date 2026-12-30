@@ -1,0 +1,3 @@
+description: >
+  Checks that Branch Space's own evidence checks never quietly do nothing: they run and say what they ran, or say
+  plainly why they could not, in fresh copies of the project that also include the other projects the work used.

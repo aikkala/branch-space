@@ -1,0 +1,3 @@
+description: >
+  Checks the "Log in another device" settings: telling addresses a phone can reach from ones only this computer
+  can, turning a typed address into an origin, the one-time login link with its countdown, and the QR code.

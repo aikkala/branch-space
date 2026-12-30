@@ -1,0 +1,3 @@
+description: >
+  Checks the setting for extra folders outside the project that chats may read: strict checks when one is added, how
+  the list changes, rechecking saved folders, and that each is passed to the chat's Claude and allowed by the guard.

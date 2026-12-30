@@ -1,0 +1,3 @@
+description: >
+  Checks the "+ New slot" choice in the Console's slot picker, and that a job added to the queue from the Console
+  goes into a new temporary slot and starts at once beside the usual one.

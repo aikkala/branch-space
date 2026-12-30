@@ -1,0 +1,3 @@
+description: >
+  Checks the words side of files Claude makes for the person: reading the make-files block from a chat reply, what
+  the chat's Claude and the file-making Claude are told, and how each kind of request is phrased.

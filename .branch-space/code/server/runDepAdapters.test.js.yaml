@@ -1,0 +1,3 @@
+description: >
+  Checks that a command can run against a chosen branch of another open project for Node, Go and Cargo as well as
+  Python: how the link is found, how the copy is wired in for one command only, and the warnings on the card.

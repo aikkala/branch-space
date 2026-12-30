@@ -1,0 +1,4 @@
+description: >
+  Checks "Copy to…" on a job's made files: copying a file or folder to a folder on the computer, refusing
+  anything outside what the job made, never overwriting without replace, and remembering the last folder. Also
+  checks the routes it goes through.

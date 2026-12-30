@@ -1,0 +1,4 @@
+description: >
+  Checks "Get the newest version from GitHub": which branches are behind, ahead or both, a behind-only branch
+  taking the remote's newest changes, and branches with their own changes, unsaved changes or unknown names being
+  refused or left alone.

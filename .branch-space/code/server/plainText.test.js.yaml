@@ -1,0 +1,3 @@
+description: >
+  Checks that a command's printed output is turned into plain text as a terminal would show it, with spinners and
+  progress bars redrawn in place leaving only their last state and no stray frames or leftover tails.

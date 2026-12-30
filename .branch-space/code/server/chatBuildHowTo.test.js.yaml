@@ -1,0 +1,3 @@
+description: >
+  Checks that a chat continuing the branch builder's session is told the chat's how-to in full on its first turn and
+  every few turns, and by a one-line reminder in between, while other chats get neither.

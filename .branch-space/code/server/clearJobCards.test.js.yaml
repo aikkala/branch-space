@@ -1,0 +1,3 @@
+description: >
+  Checks that a job's or command's card in the chat is clear and short: Claude's one-line explanation and slot
+  reason, which slot is picked, what each button does, and the computer's numbers in one line.

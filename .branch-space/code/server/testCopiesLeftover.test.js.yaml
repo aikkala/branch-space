@@ -1,0 +1,3 @@
+description: >
+  Checks that leftover test copy folders in the home folder are found with their size, counted in the Clean up plan,
+  and removed by Clean up without touching anything else.

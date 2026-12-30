@@ -1,0 +1,3 @@
+description: >
+  Checks where the graph's hint sits on a tablet and wide windows: moved up above the colour key and New task
+  button when they are in the way, and hidden when that would push it too far down.

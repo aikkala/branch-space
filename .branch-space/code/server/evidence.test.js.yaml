@@ -1,0 +1,3 @@
+description: >
+  Checks the evidence feature: reading evidence files, accepting only web addresses as links, matching claims to
+  done-conditions, the Evidence step with its gaps, the evidence as a PR comment, and what jobs are told about it.

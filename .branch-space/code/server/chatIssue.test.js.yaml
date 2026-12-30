@@ -1,0 +1,3 @@
+description: >
+  Checks that Claude in any project's chat can write an issue for Branch Space itself: issue blocks are read from a
+  reply and become a message for the person to check and send, not a task.

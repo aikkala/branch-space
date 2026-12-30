@@ -1,0 +1,3 @@
+description: >
+  Checks which requests the server answers: only this computer's addresses, IP addresses, own name, Tailscale names and
+  listed or public hosts, and that changes are only taken from the page itself or from programs that are no browser.

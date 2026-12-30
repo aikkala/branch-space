@@ -1,0 +1,3 @@
+description: >
+  Checks "Add to Home Screen" on a phone: the manifest for each page, its icons, the tags iPhone reads, and room
+  for the notch and home bar when opened full-screen.

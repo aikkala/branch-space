@@ -1,0 +1,3 @@
+description: >
+  Checks the background details bundled with "Report an issue": home folders, email addresses and tokens are
+  removed, ordinary text is kept, and the chosen branch or commit is described briefly.

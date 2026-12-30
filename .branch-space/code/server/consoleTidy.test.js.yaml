@@ -1,0 +1,3 @@
+description: >
+  Checks the tidied Console and chat command cards: the Log and Terminal switch only while a job runs, Run again
+  picking a slot, the files a job made in a section of their own, and the slot chips.

@@ -1,0 +1,3 @@
+description: >
+  Checks that approving a command or job card twice at once, from two tabs or devices, runs it only once, and that a
+  card still being looked at when the app stopped can be approved after a restart.

@@ -1,0 +1,3 @@
+description: >
+  Checks that this project's own Code Space descriptions in `.branch-space/` are valid YAML that Branch Space can
+  read, so none silently vanish from Code Space and `map status`.

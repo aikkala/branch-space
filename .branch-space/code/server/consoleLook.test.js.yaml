@@ -1,0 +1,3 @@
+description: >
+  Checks how the shared Console looks in the page: a window of its own with a tab per job, runs as a history, Run
+  again and New job controls, plain wording about commits, and the old terminals gone.

@@ -1,0 +1,3 @@
+description: >
+  Checks the Console terminal: the person's own shell started at once in the branch folder with a job's environment, its
+  history read back, staying out of the queue, and closing it with a check while something runs.

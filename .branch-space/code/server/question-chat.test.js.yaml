@@ -1,0 +1,3 @@
+description: >
+  Checks that Claude's question shows up in the branch's chat, that ordinary chatting does not answer it, and that
+  the answer button answers it and carries on with the talk.

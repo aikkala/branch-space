@@ -1,0 +1,4 @@
+description: >
+  Checks carrying Claude's saved conversation over when stopped work continues on another Claude account: where the
+  conversation is kept, that it is copied and the old account keeps its copy, and what happens when it cannot be
+  found.

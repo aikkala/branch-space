@@ -1,0 +1,3 @@
+description: >
+  Checks that right after a PR is accepted the local main line is brought up to date with GitHub's, and the notes the
+  picture shows when it cannot be (unpushed work, GitHub unreachable), with "Try again".

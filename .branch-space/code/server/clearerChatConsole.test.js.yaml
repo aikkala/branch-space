@@ -1,0 +1,3 @@
+description: >
+  Checks the clearer chat and Console side by side: the send-keys hint under every message box, the one-line chat
+  intro, a single Run again menu, and the Ran with block that says a run's environment once.

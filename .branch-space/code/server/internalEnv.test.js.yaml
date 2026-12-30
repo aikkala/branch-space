@@ -1,0 +1,3 @@
+description: >
+  Checks that Branch Space's own internal settings are stripped from the environment handed on to other programs,
+  while everything else stays, and that a Claude run does not inherit them.

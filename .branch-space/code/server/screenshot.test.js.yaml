@@ -1,0 +1,3 @@
+description: >
+  Checks the safe screenshot helper: reading the browser's port file, starting a headless browser with a fresh profile,
+  reading its options, removing only its own profiles, and telling jobs and chat Claude to drive only their own browser.

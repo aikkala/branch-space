@@ -1,0 +1,3 @@
+description: >
+  Checks commands the chat sets up to run by themselves once some work has finished: reading when-done blocks,
+  starting after work ends by itself but not when stopped, and waiting for a branch or for everything to be done.

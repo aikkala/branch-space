@@ -1,0 +1,3 @@
+description: >
+  Checks which stage the start screen's customisation card is in and what it offers: nothing, the intro, carrying
+  on, going back, discarding, trying a branch, or switching after an accepted suggestion.

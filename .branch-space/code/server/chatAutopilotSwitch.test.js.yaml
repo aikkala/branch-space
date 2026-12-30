@@ -1,0 +1,3 @@
+description: >
+  Checks the per-task autopilot switch on chat cards and the task list: when it can be toggled, how it follows
+  whether autopilot builds only some tasks or all, and that a task others depend on cannot be switched off.

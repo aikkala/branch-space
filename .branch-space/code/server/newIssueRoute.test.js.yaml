@@ -1,0 +1,3 @@
+description: >
+  Checks, end to end with two open projects and a stand-in for gh, that a new issue goes on the chosen project's
+  GitHub page and its task on that project's list.

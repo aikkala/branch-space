@@ -1,0 +1,3 @@
+description: >
+  Checks using a chosen branch of another open project as a dependency of commands and tasks: the choice per branch or
+  command, running from a copy, ignoring a project, warnings on the card, and cleaning up old copies.

@@ -1,0 +1,3 @@
+description: >
+  Checks the phone tour's --sense option: each screen's situation, which screenshots Claude is shown and asked about, how its
+  answers are read and reported, and the sample branch still being built.

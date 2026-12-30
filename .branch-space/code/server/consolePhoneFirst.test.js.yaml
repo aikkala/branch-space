@@ -1,0 +1,3 @@
+description: >
+  Checks the Console's phone layout: the jobs come first and the queue and settings fold away at the bottom, with
+  plain wording and hover explanations for slots, waiting jobs and what jobs run in.

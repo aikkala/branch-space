@@ -1,0 +1,3 @@
+description: >
+  Checks that the colour key lines up with the bottom of the open task list, stays above the Tasks button when the
+  list is closed, and slides between the two places.

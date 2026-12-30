@@ -1,0 +1,3 @@
+description: >
+  Checks "Open" and "Show in folder" for a file Claude made on Linux, macOS and Windows, including fallbacks when no
+  file manager works and refusing to open programs.

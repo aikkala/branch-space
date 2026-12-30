@@ -1,0 +1,3 @@
+description: >
+  Checks that every theme styles scrollbars from its button border colour, with a visible thumb and a nearly invisible track,
+  one rule for all scrolling boxes, and bars hidden on purpose staying hidden.

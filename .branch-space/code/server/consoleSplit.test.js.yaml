@@ -1,0 +1,3 @@
+description: >
+  Checks the Console's split view: which tab shows in which half, the active half, splitting, unsplitting and
+  closing tabs, what the browser remembers, and the halves' sizes.

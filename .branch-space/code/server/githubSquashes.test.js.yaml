@@ -1,0 +1,3 @@
+description: >
+  Checks that PRs accepted with "Squash and merge" on GitHub are told apart from merges and rebases and remembered
+  as combined steps, showing up in the open project by themselves.

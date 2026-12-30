@@ -1,0 +1,3 @@
+description: >
+  Checks how Console runs are grouped by the commit they ran on, with a badge counting them, and how a run and a
+  job's header choices (open, close, remove) are listed.

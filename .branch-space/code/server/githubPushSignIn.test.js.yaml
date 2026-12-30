@@ -1,0 +1,4 @@
+description: >
+  Checks pushes to GitHub over https when git has no credential helper: they are retried with the GitHub CLI's
+  sign-in, real refusals still go to a fork, SSH remotes are not retried, and the person is told how to fix a
+  failed sign-in.

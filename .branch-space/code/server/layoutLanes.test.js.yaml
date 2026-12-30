@@ -1,0 +1,3 @@
+description: >
+  Checks that branch lines keep their row in the picture from one redraw to the next, moving only when another branch
+  really runs into them, and that new branches take a free row without pushing others out.

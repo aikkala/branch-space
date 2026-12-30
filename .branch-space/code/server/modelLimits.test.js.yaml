@@ -1,0 +1,3 @@
+description: >
+  Checks how usage limits for a single model are told apart from general limits, named in plain words, shown as
+  "other models can still work", marked in the model pickers and kept out of model suggestions until they reset.

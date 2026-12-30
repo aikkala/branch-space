@@ -1,0 +1,3 @@
+description: >
+  Checks each branch's own overlay environment for extra packages in conda and venv projects: where overlays live,
+  which dependency files are read, what a branch adds, and when the overlay is built, reused or rebuilt.

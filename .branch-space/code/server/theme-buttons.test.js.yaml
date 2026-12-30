@@ -1,0 +1,3 @@
+description: >
+  Checks that every theme sets its own button and highlight colours and that buttons and focus rings use those theme
+  variables rather than a fixed blue.

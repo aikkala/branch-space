@@ -1,0 +1,3 @@
+description: >
+  Checks that closing a project is allowed while terminals are open in its Console, and that the terminals' shells
+  end with it instead of running on.

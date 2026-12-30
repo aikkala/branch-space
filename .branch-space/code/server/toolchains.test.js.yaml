@@ -1,0 +1,3 @@
+description: >
+  Checks finding non-Python projects (npm, pnpm, yarn, bun, Cargo, Go, CMake) from their files, and telling Claude's tasks and
+  chat their commands, never to install globally, and the "New packages" line.

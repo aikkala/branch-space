@@ -1,0 +1,3 @@
+description: >
+  Checks that pictures a command saves outside its branch's copy are found, kept apart on the finished job, shown on
+  its card and Console tab, told to Claude and served only when on the job's own list.

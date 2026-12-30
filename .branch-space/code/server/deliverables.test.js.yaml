@@ -1,0 +1,4 @@
+description: >
+  Checks the files Claude makes for the person without a branch: nothing runs before the person approves, the
+  project stays untouched, each run keeps its own files, runs can start from an earlier one, and failures, stops,
+  restarts and attached files are handled.

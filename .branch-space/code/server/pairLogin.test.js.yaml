@@ -1,0 +1,3 @@
+description: >
+  Checks logging a device in by a short code: how codes look and are read, naming the browser, where requests come
+  from, and that only the waiting browser claims the login once after approval, within time and attempt limits.

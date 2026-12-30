@@ -1,0 +1,3 @@
+description: >
+  Checks the "Ran with" block ("Will run with" while queued) that states a run's whole environment once: its summary line,
+  hover text and fold, and that the Console and chat command cards share it without listing anything twice.

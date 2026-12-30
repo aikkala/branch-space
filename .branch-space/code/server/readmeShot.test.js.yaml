@@ -1,0 +1,3 @@
+description: >
+  Checks the script that takes the README picture: its defaults and options, the zoom that fits the picture into the
+  frame, and the tour sample variants with and without failing branches.

@@ -1,0 +1,3 @@
+description: >
+  Checks when Claude replies by itself in a chat: after approved commands finish quickly, or after every access
+  question is answered, but not for long commands, while it already replies, or as a chain of self-started replies.

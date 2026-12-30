@@ -1,0 +1,3 @@
+description: >
+  Checks how a branch name becomes a folder or file name so different branches never share one, and that folders
+  named the old way move to the new names only when it is safe.

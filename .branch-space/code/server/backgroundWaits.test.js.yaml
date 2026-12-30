@@ -1,0 +1,3 @@
+description: >
+  Checks how the background commands Claude starts and the times it is woken again are counted, and when a pile-up of
+  watchers or timers is flagged.

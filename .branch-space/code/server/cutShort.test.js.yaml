@@ -1,0 +1,3 @@
+description: >
+  Checks that a chat block ended early by a longer fence written inside it is marked as cut short with the cut-off
+  text, that normal replies get no warning, and that Claude is told the outer fence must be longer.

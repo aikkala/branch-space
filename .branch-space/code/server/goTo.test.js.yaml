@@ -1,0 +1,3 @@
+description: >
+  Checks "Go to…": drawing old commits and searched hashes, searching commit messages in all history, the layout
+  of old commits with dashed gaps and folds, and the page's matching and centring helpers.

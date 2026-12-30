@@ -1,0 +1,4 @@
+description: >
+  Checks "Start Branch Space when I log in": which start method and PATH are kept, which settings are carried over,
+  and that the service file, desktop entry and start script are written safely into temporary folders with a stand-in
+  login service.

@@ -1,0 +1,3 @@
+description: >
+  Checks that Claude in the chat can draft an issue for the project's own code, kept apart from issues for Branch
+  Space itself: it becomes a card to check and send, and without GitHub Claude offers a task instead.

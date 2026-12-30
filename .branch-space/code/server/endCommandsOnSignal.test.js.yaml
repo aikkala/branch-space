@@ -1,0 +1,3 @@
+description: >
+  Checks that Console jobs and handed-over RUN-AFTER commands are ended, also when they ignore SIGTERM, when Branch
+  Space is stopped by a signal, and that the app then ends by that signal.

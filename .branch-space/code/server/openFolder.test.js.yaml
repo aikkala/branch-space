@@ -1,0 +1,3 @@
+description: >
+  Checks "Open this folder" for a command's other files: only folders the job's listed files are in may be opened,
+  only from this computer, with the computer's own opener and never through a shell.

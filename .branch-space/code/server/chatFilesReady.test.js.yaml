@@ -1,0 +1,3 @@
+description: >
+  Checks that Claude writes a short note in the chat by itself when files it makes for the person are finished or
+  could not be, and when it stays quiet instead, such as when the person stopped it or wrote first.

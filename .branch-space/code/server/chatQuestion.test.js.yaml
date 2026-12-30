@@ -1,0 +1,3 @@
+description: >
+  Checks Claude's questions in a branch's chat: a question can be answered only while Claude waits on it, the open
+  question is the last one, and its pictures come from the branch's stored evidence.

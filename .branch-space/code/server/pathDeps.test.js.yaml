@@ -1,0 +1,3 @@
+description: >
+  Checks that relative path dependencies (uv, Poetry, pixi, Cargo, Go) in a branch's copy are pointed where they lead
+  from the project folder, through private environment variables and files, without changing the copy or the project.
