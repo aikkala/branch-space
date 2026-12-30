@@ -2,5 +2,5 @@ description: >
   The warning on a chat card whose block in Claude's reply had uneven code fences, so the app guessed where it ends (issue #37), or that probably ended early at a longer fence written inside it.
 symbols:
   RepairedNote:
-    description: Shows "This block's code fences were uneven; check that its end is right." on a task, issue, command, job or files card marked repaired, with what happened and what to do in its hover text. On a card marked cut short it warns instead that a longer fence inside the block ended it early, with the cut-off text to look at. Nothing for other messages.
-    fingerprint: 4fe09b86
+    description: Shows "This block's code fences were uneven; check that its end is right." on a task, issue, command, job or files card marked repaired, with what happened and what to do in its hover text. On a card marked cut short it warns instead that a longer fence inside the block ended it early, with the cut-off text to look at, and on one the reply ended inside that the block may be cut off and Claude was asked to resend it. Nothing for other messages.
+    fingerprint: 96d9d36c

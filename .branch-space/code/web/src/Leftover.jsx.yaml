@@ -3,4 +3,4 @@ description: >
 symbols:
   LeftoverSection:
     description: The Settings card for using leftover Claude allowance, for all projects, also listing when it last started autopilot.
-    fingerprint: e6a9e71c
+    fingerprint: 8fb54c87

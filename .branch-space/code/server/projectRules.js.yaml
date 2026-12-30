@@ -1,8 +1,4 @@
 description: >
   The lines added to Claude's prompts that settle which instructions win when the project's own CLAUDE.md and Branch
-  Space's disagree: CLAUDE.md for the code, Branch Space for branches, commits, merges, pushes and PRs.
-symbols:
-  PROJECT_FILE_RULES:
-    description: The rule as told to build jobs.
-  PROJECT_FILE_CHAT_RULE:
-    description: The same rule in one sentence, for the chat's prompts.
+  Space's disagree: CLAUDE.md for the code, Branch Space for branches, commits, merges, pushes and PRs. One version for
+  build jobs, a one-sentence one for the chat.
