@@ -28,6 +28,15 @@ symbols:
   describable:
     description: Everything in a file a description can be about (its classes, functions and methods, and its exported constants), by name. Map status, map confirm and the stamping after a job all match descriptions against it.
     fingerprint: f3409ed2
+  staleAfterJob:
+    description: At the end of a Claude job, the descriptions in the files it changed that its own changes left out of date, or whose code it removed (also entries it wrote that name nothing). Entries already out of date before the job in code it didn't touch, and entries whose text it rewrote, are not counted; nothing at all without a Code Space folder.
+    fingerprint: 58706b81
+  staleNudgeMessage:
+    description: What a job's conversation is resumed with by the job-end check - the out-of-date or gone entries as path#name, and asking Claude to reword, confirm or remove them and commit, without a new summary.
+    fingerprint: 00b5db84
+  MAX_NUDGE_ENTRIES:
+    description: How many entries the job-end check's message lists at most; the rest are counted.
+    fingerprint: a336c957
   stampFingerprints:
     description: After a Claude job, gives fresh fingerprints to the descriptions it wrote or changed and commits them as a small follow-up. Also renames descriptions files written without the source file's extension to their proper names.
     fingerprint: 1d2880f5

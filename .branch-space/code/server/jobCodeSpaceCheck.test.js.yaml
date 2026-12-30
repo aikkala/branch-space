@@ -1,0 +1,4 @@
+description: >
+  Checks the Code Space check at the end of a job: no check without the folder, no extra turn when nothing is out of
+  date or only untouched files are, exactly one resume with the right list when the job's changes left descriptions
+  out of date or gone, and that a failed check turn leaves the job as it ended.
