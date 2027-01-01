@@ -1,8 +1,8 @@
 description: "Plain words for the computer's resources (memory, CPU, graphics card memory): the Console's status line and the strip beside the slot picker, their tooltip, when memory, CPU or graphics card memory count as running low, and the warnings that say so."
 symbols:
   statusParts:
-    description: 'The parts of the Console''s status line, such as "RAM 3.6/15.2 GB", "CPU 2%" and "VRAM 0.7/8.0 GB": used out of the total, one decimal for GB, no graphics card utilization. On a phone the totals go only when the line would be too long; each part is marked when it runs low, with the reason, and carries the width its used number needs.'
-    fingerprint: 06006e9e
+    description: 'The parts of the Console''s status line and the slot picker''s strip, such as "RAM 3.6/15.2 GB", "CPU 2%" and "VRAM 0.7/8.0 GB": a label and a value (used out of the total, one decimal for GB), plus the widest the value can ever be, from the totals alone, so each part keeps its width. On a phone the totals go only when the line would be too long; each part is marked when it runs low, with the reason, and RAM is tagged "swapping" while memory is under pressure.'
+    fingerprint: 5f466a6c
   busyCpu:
     description: Whether the CPU is nearly fully busy (90% or more).
     fingerprint: ab004f9c
@@ -10,11 +10,29 @@ symbols:
     description: Whether a graphics card has under 10% of its memory free.
     fingerprint: cb91a844
   resourceParts:
-    description: The strip's parts beside the slot picker, the same words as the status line ("RAM 12.7/16.0 GB", "CPU 64%", "VRAM 3.1/8.0 GB"); a graphics card shows only when the computer has one.
-    fingerprint: dfcbfe89
+    description: The resource line's parts as plain text, the same words as the status line without the "swapping" tag ("RAM 12.7/16.0 GB", "CPU 64%", "VRAM 3.1/8.0 GB"); a graphics card shows only when the computer has one.
+    fingerprint: b4bd4474
+  lineChars:
+    description: How many characters wide a resource line is drawn, from its labels and reserved widths only, so the phone's choice of totals doesn't flip as the numbers change.
+    fingerprint: 0fca7002
+  PART_GAP_CH:
+    description: The gap between two parts of a resource line, in characters, as lineChars counts it.
+    fingerprint: 42c285b4
+  memoryPressure:
+    description: Whether memory is under pressure (the computer is swapping heavily), as the server says.
+    fingerprint: b127a36c
+  memoryWarning:
+    description: The one memory warning sentence for the strip and the RAM part's hover text, combining low memory and memory pressure when both hold.
+    fingerprint: fef1f791
+  MEMORY_PRESSURE_WARNING:
+    description: The warning shown while the computer is swapping heavily.
+    fingerprint: dc0bd215
+  LOW_MEMORY_PRESSURE_WARNING:
+    description: The one warning shown when memory is both low and under pressure.
+    fingerprint: 704f15ad
   resourceTitle:
-    description: "The longer explanation shown when pointing at the strip, with RAM and each graphics card used out of the total (and the card's utilization), saying that Claude in the chat sees these numbers too."
-    fingerprint: 19c971c8
+    description: "The longer explanation shown when pointing at the strip, with RAM and each graphics card used out of the total (and the card's utilization), whether memory is under pressure or that it isn't watched on this computer, saying that Claude in the chat sees these numbers too."
+    fingerprint: 3b5752fa
   lowMemory:
     description: Whether free memory is low (below about 10% or 1 GB), the same rule as the server's.
     fingerprint: 581493cc

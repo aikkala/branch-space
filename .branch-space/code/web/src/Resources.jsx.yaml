@@ -1,5 +1,8 @@
-description: "A compact line about the computer's memory, CPU and graphics card right now, shown where a job's slot in the queue is picked, which turns to the warning colour, with a plain warning under it, when free memory is low; on a narrow screen it wraps between its parts. (The Console's own status line under its tabs is ConsoleStatus.jsx.)"
+description: "A compact line about the computer's memory, CPU and graphics card right now, shown where a job's slot in the queue is picked, which turns to the warning colour, with one plain warning under it, when free memory is low or memory is under pressure (swapping); on a narrow screen it wraps between its parts. (The Console's own status line under its tabs is ConsoleStatus.jsx.)"
 symbols:
+  LoadParts:
+    description: The parts of a resource line, shared with the Console's status line, each a muted label next to its value in a fixed-width cell as wide as the widest value, so the line never changes width as the numbers change.
+    fingerprint: 93abfd5f
   Resources:
     description: The strip itself; nothing is shown until the first numbers arrive. On a job's card in the chat it is one short line (memory free and CPU busy) that opens to the full strip, the low-memory warning still showing.
-    fingerprint: 268dc514
+    fingerprint: fd72e79a

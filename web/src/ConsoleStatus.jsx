@@ -2,11 +2,13 @@ import { useEffect, useState } from 'react';
 import { api } from './api.js';
 import { changeEnvTitle, runsInBrief, runsTitle } from './environment.js';
 import { resourceTitle, statusParts } from './resources.js';
+import { LoadParts } from './Resources.jsx';
 
 // The Console's status line (see Console.jsx): one thin line under its row of tabs, there as soon as the Console opens
 // whatever tab is on show (also when it is empty), about things that are the same for every job: the computer's memory,
 // CPU and graphics card right now (from the numbers the server sends every few seconds, see resources.js), each part in
-// the warning colour when it runs low, and what the project's jobs (the Python environment, or its other toolchains, never "Python: none"), terminals and Claude's commands
+// the warning colour when it runs low (RAM also, tagged "swapping", while memory is under pressure), each keeping its
+// width as the numbers change (see LoadParts), and what the project's jobs (the Python environment, or its other toolchains, never "Python: none"), terminals and Claude's commands
 // run in, with Change. On a phone (`short`) the same line, without the totals when they would not fit, so the job stays in view under it.
 
 /** What GET /api/environment says now (null until it answers, or when it can't), asked again whenever `again` changes. */
@@ -37,12 +39,7 @@ export function ConsoleStatus({ resources = null, short = false, onChangeEnv = n
       {parts.length > 0 && (
         <span className="console-status-load" title={resourceTitle(resources)}>
           {low && <span className="console-status-warn" aria-hidden="true">⚠ </span>}
-          {parts.map((p, i) => (
-            <span key={p.key} className="console-status-part">
-              {i > 0 && <span className="console-status-sep" aria-hidden="true"> · </span>}
-              <span className={p.low ? 'low' : undefined} title={p.title || undefined}>{p.label} <span className="console-status-num" style={{ minWidth: `${p.width}ch` }}>{p.used}</span>{p.rest}</span>
-            </span>
-          ))}
+          <LoadParts parts={parts} titles />
         </span>
       )}
       {brief && (

@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { busyCpu, gbText, lowGpu, statusParts } from '../web/src/resources.js';
+import { busyCpu, gbText, lineChars, lowGpu, MEMORY_PRESSURE_WARNING, LOW_MEMORY_PRESSURE_WARNING, statusParts } from '../web/src/resources.js';
 import { changeEnvTitle, runsInBrief, runsTitle } from '../web/src/environment.js';
 
 const read = (name) => readFileSync(new URL(`../web/src/${name}`, import.meta.url), 'utf8');
@@ -33,10 +33,11 @@ test('the status line\'s words: used/total, one decimal, no GPU utilization, sho
   // CPU not measured yet: left out. Nothing known yet: nothing.
   assert.equal(texts(statusParts(r({ cpu: { busy: null, cores: 8 }, gpus: [] }))), 'RAM 3.6/15.2 GB');
   assert.deepEqual(statusParts(null), []);
-  // The used number's box is as wide as the total's text; CPU has room for 100.
+  // Each part reserves room for its widest value: used as large as the total; CPU 100%.
   const [ram, cpu, vram] = statusParts(r());
-  assert.deepEqual([ram.width, cpu.width, vram.width], [4, 3, 3]);
-  assert.equal(statusParts(r({ memory: { total: 100 * GB, available: 50 * GB } }))[0].width, 5);
+  assert.deepEqual([ram.room, cpu.room, vram.room], ['15.2/15.2 GB', '100%', '8.0/8.0 GB']);
+  assert.equal(statusParts(r({ memory: { total: 100 * GB, available: 50 * GB } }))[0].room, '100.0/100.0 GB');
+  assert.deepEqual(statusParts(two, { short: true }).map((p) => p.room), ['15.2 GB', '100%', '8.0 GB', '8.0 GB']);
   assert.equal(gbText(3 * GB), '3');
   assert.equal(gbText(3 * GB, { fixed: true }), '3.0');
 });
@@ -54,6 +55,47 @@ test('each part turns to the warning colour when it runs low, saying why', () =>
   assert.equal(lowGpu({ used: 7 * GB, total: 8 * GB }), false);
   assert.equal(lowGpu({ used: 7.3 * GB, total: 8 * GB }), true);
   assert.equal(lowGpu(null), false);
+});
+
+// The readings the line must not move between: RAM 3.6 vs 13.6 GB, CPU 5% vs 100%, VRAM 0.7 vs 7.7 GB.
+const swings = (gpus) => [
+  { memory: { total: 15.2 * GB, available: 11.6 * GB }, cpu: { busy: 5, cores: 8 }, gpus: gpus.map((total) => ({ name: 'X', used: 0.7 * GB, total: total * GB })) },
+  { memory: { total: 15.2 * GB, available: 1.6 * GB }, cpu: { busy: 100, cores: 8 }, gpus: gpus.map((total) => ({ name: 'X', used: 7.7 * GB, total: total * GB })) },
+];
+const skeleton = (s) => s.replace(/\d+/g, '#');
+const digits = (s) => s.replace(/\D/g, '').length;
+
+test('each part keeps its width as the numbers change: its room depends only on the totals', () => {
+  for (const cards of [[8], [8, 8], [8, 24]]) {
+    for (const short of [false, true]) {
+      const [a, b] = swings(cards).map((res) => statusParts(res, { short }));
+      assert.deepEqual(a.map((p) => p.room), b.map((p) => p.room), `the same rooms (${cards.length} cards, short ${short})`);
+      assert.equal(lineChars(a), lineChars(b));
+      assert.deepEqual(a.map((p) => p.label), b.map((p) => p.label));
+      for (const p of [...a, ...b]) {
+        // With tabular digits, a value is never wider than its room: the same dots, slash and unit, no more digits.
+        assert.equal(skeleton(p.value), skeleton(p.room), `${p.value} vs ${p.room}`);
+        assert.ok(digits(p.value) <= digits(p.room), `${p.value} fits ${p.room}`);
+      }
+    }
+  }
+  assert.deepEqual(statusParts(swings([8, 8])[1]).map((p) => p.label), ['RAM', 'CPU', 'VRAM 1', 'VRAM 2']);
+  // The phone's choice of totals depends on the rooms, not the values, so it doesn't flip as the numbers change.
+  const one = swings([8]).map((res) => statusParts(res, { short: true }).map((p) => p.room));
+  assert.deepEqual(one[0], ['15.2/15.2 GB', '100%', '8.0/8.0 GB']);
+  assert.equal(lineChars(statusParts(swings([8])[0])), 16 + 8 + 15 + 2 * 2);
+});
+
+test('memory under pressure: RAM warns with a "swapping" tag, one sentence when memory is also low', () => {
+  const swap = statusParts(r({ pressure: true }));
+  assert.equal(swap[0].text, 'RAM 3.6/15.2 GB swapping');
+  assert.deepEqual([swap[0].low, swap[0].tag, swap[0].title], [true, 'swapping', MEMORY_PRESSURE_WARNING]);
+  assert.match(MEMORY_PRESSURE_WARNING, /swapping heavily: programs are waiting for memory\. A heavy command now will run very slowly or be killed\./);
+  assert.doesNotMatch(MEMORY_PRESSURE_WARNING + LOW_MEMORY_PRESSURE_WARNING, /GB|swap used/i, 'never an amount of swap');
+  assert.equal(statusParts(r({ pressure: true }), { tags: false })[0].tag, '', 'the strip says it in its warning line instead');
+  assert.equal(statusParts(r({ pressure: false }))[0].low, false);
+  assert.equal(statusParts(r({ pressure: null }))[0].low, false);
+  assert.equal(statusParts(r({ pressure: true, memory: { total: 16 * GB, available: 0.5 * GB } }))[0].title, LOW_MEMORY_PRESSURE_WARNING);
 });
 
 test('what jobs run in, in a few words', () => {
@@ -116,8 +158,17 @@ test('the status line sits right under the row of tabs, whatever tab is on show,
   assert.doesNotMatch(window_.slice(window_.indexOf('function QueueAndSettings')), /<Resources |<RunsIn/);
   // Colours in CSS variables; a phone keeps each part to one short line so the job stays in view.
   assert.match(css, /--c-console-status-low: var\(--c-resources-low\);/);
-  assert.match(css, /\.console-status \.low, \.console-status-warn \{ color: var\(--c-console-status-low\);/);
-  assert.match(css, /\.console-status-num \{ display: inline-block; text-align: right; \}/);
+  assert.match(css, /\.console-status-warn \{ color: var\(--c-console-status-low\);/);
+  assert.match(css, /\.console-status \.load-part\.low > \* \{ color: var\(--c-console-status-low\); \}/);
+  // The parts: a wide gap between them, tabular digits, muted labels, values in the normal colour, a fixed cell each;
+  // a warning changes only the colour (bold would change the width).
+  assert.match(css, /\.load-parts \{ display: inline-flex; flex-wrap: wrap; column-gap: 1\.1em; font-variant-numeric: tabular-nums;/);
+  assert.match(css, /\.load-label \{ color: var\(--c-resources-label\); \}/);
+  assert.match(css, /\.load-value \{ display: inline-grid; justify-items: start; color: var\(--c-resources-value\); \}/);
+  assert.match(css, /\.load-room \{ visibility: hidden; \}/);
+  assert.match(css, /--c-resources-label: var\(--muted\);/);
+  assert.doesNotMatch(css, /\.(load-part|console-status \.low)[^{]*\{[^}]*font-weight/);
+  assert.doesNotMatch(css, /console-status-num|console-status-sep/);
   assert.match(css, /\.console-status-load \{ font-variant-numeric: tabular-nums;/);
   assert.match(css, /\.console-status\.short \{ gap: 0 10px; font-size: 11\.5px; \}/);
   assert.match(css, /\.console-status\.short > \* \{ max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; \}/);
@@ -159,15 +210,32 @@ test('drawn: the status line, full and short, warning when low, with the Python 
 
     const full = html({ resources: r() });
     assert.match(full, /^<div class="console-status small"/);
-    assert.match(text(full), /RAM 3\.6\/15\.2 GB · CPU 2% · VRAM 0\.6\/8\.0 GB/);
+    // (Each value is drawn twice: itself, and its room hidden in the same cell.)
+    const shown = (h) => text(h.replace(/<span class="load-room"[^>]*>[^<]*(<span class="load-tag">[^<]*<\/span>)?<\/span>/g, ''));
+    assert.match(shown(full), /RAM 3\.6\/15\.2 GBCPU 2%VRAM 0\.6\/8\.0 GB/);
+    assert.doesNotMatch(full, /·/, 'no separators: the gap between parts is CSS');
     assert.doesNotMatch(full, /class="low"|⚠/);
     const short = html({ resources: r(), short: true });
     assert.match(short, /^<div class="console-status small short"/);
-    assert.match(text(short), /RAM 3\.6\/15\.2 GB · CPU 2% · VRAM 0\.6\/8\.0 GB/);
+    assert.match(shown(short), /RAM 3\.6\/15\.2 GBCPU 2%VRAM 0\.6\/8\.0 GB/);
     const low = html({ resources: r({ memory: { total: 16 * GB, available: 0.5 * GB } }) });
     assert.match(low, /^<div class="console-status small low"/);
-    assert.match(low, /<span class="low" title="Your computer is running low on memory[^"]*">RAM <span class="console-status-num" style="min-width:4ch">15\.5<\/span>\/16\.0 GB<\/span>/);
-    assert.match(full, /<span class="console-status-num" style="min-width:3ch">2<\/span>%/);
+    assert.match(low, /<span class="load-part low" title="Your computer is running low on memory[^"]*"><span class="load-label">RAM<\/span> <span class="load-value"><span>15\.5\/16\.0 GB<\/span><span class="load-room" aria-hidden="true">16\.0\/16\.0 GB<\/span><\/span><\/span>/);
+    assert.match(full, /<span class="load-label">CPU<\/span> <span class="load-value"><span>2%<\/span><span class="load-room" aria-hidden="true">100%<\/span><\/span>/);
+    // Memory under pressure: the RAM part warns, tagged "swapping", and says why.
+    const swapping = html({ resources: r({ pressure: true }) });
+    assert.match(swapping, /^<div class="console-status small low"/);
+    assert.match(swapping, /<span class="load-part low" title="The computer is swapping heavily[^"]*"><span class="load-label">RAM<\/span> <span class="load-value"><span>3\.6\/15\.2 GB<span class="load-tag"> swapping<\/span><\/span><span class="load-room" aria-hidden="true">15\.2\/15\.2 GB<span class="load-tag"> swapping<\/span><\/span>/);
+    // The strip beside the slot picker: the same parts (no tag), one warning sentence under them.
+    const { Resources } = await server.ssrLoadModule('/web/src/Resources.jsx');
+    const strip = (res) => renderToStaticMarkup(createElement(Resources, { resources: res }));
+    assert.match(strip(r()), /<span class="load-room" aria-hidden="true">15\.2\/15\.2 GB<\/span>/);
+    assert.doesNotMatch(strip(r()), /·|console-resources-warning/);
+    assert.match(strip(r({ pressure: true })), /class="console-resources low".*<div class="console-resources-warning" role="alert">The computer is swapping heavily/s);
+    assert.doesNotMatch(strip(r({ pressure: true })), /load-tag/);
+    const both = strip(r({ pressure: true, memory: { total: 16 * GB, available: 0.5 * GB } }));
+    assert.equal(both.match(/console-resources-warning/g).length, 1, 'low memory and pressure: one sentence');
+    assert.match(both, /low on memory and swapping heavily/);
     // Nothing known yet (before the first numbers and the environment arrive): nothing drawn.
     assert.equal(html({ resources: null }), '');
 
