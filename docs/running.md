@@ -327,6 +327,21 @@ is said. Cargo and Go fetch their dependencies when building, so they get no lin
 sets environment variables for the project's commands. Files git doesn't track, such as `.env` or data, can be brought
 along into each copy, also from Settings.
 
+## The computer's load
+
+The Console's status line (under its tabs) and the strip beside a job's slot picker show the computer's memory, CPU and
+graphics card memory right now, such as `RAM 3.6/15.2 GB   CPU 2%   VRAM 0.7/8.0 GB` (used out of the total; several
+cards are `VRAM 1`, `VRAM 2`). The graphics card shows only when `nvidia-smi` can read it. Each part keeps its width as
+the numbers change, and turns to the warning colour when it runs low. Claude in the chat is told the same numbers with
+each message, so it can suggest queueing a heavy command or waiting.
+
+**Memory pressure (swapping)** is watched on **Linux only**: from `/proc/pressure/memory` (the `some avg10` value, 10% or
+more), or on kernels without it from the swap-in/out rate in `/proc/vmstat` (about 1 MB/s or more), and swap that is
+in use and nearly full. It must last about three readings (about 9 seconds) to show and about five quiet ones to go, so
+it doesn't flicker. Then the RAM part is tagged `swapping`, the strip shows a warning, and Claude is told. The amount
+of swap used is never shown: on Linux it is mostly idle pages and stays high long after the pressure is over. On macOS
+and Windows, or when those files can't be read, there is no pressure warning (the strip's hover text says so).
+
 ## Environment variables
 
 These configure Branch Space itself.

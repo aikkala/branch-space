@@ -3,6 +3,12 @@
 // someone has a page open and sends the numbers to every open page (the Console's strip, see web/src/resources.js).
 // Claude in the chat is told the same numbers with each message (see resourcesLine), so it can say when the computer is
 // too busy for a heavy command and suggest the queue or waiting.
+//
+// Memory pressure (Linux only): whether the computer is swapping heavily right now, so programs wait for memory. It is
+// judged from the kernel's pressure stall information (/proc/pressure/memory), or, where that is missing, from how fast
+// pages are swapped in and out (/proc/vmstat), plus swap being nearly full; only when it lasts several readings (see
+// pressureStep). It is never shown as an amount of swap used: on Linux that is mostly idle pages, and it stays high
+// long after the pressure is over. Elsewhere (macOS, Windows, or when those files can't be read) `pressure` is null.
 
 import os from 'node:os';
 import fs from 'node:fs';
@@ -64,6 +70,77 @@ export function cpuBusy(before, after) {
   return Math.max(0, Math.min(100, Math.round(((total - idle) / total) * 100)));
 }
 
+/** The `some avg10` value of /proc/pressure/memory (the share of the last 10 s some task waited for memory, in percent), or null. */
+export function parsePsi(text) {
+  const m = /^some\b.*\bavg10=([\d.]+)/m.exec(text ?? '');
+  if (!m) return null;
+  const n = Number(m[1]);
+  return Number.isFinite(n) ? n : null;
+}
+
+/** The pages swapped in and out since the computer started, from /proc/vmstat ({ pswpin, pswpout }), or null. */
+export function parseVmstat(text) {
+  const n = (key) => {
+    const m = new RegExp(`^${key}\\s+(\\d+)`, 'm').exec(text ?? '');
+    return m ? Number(m[1]) : null;
+  };
+  const pswpin = n('pswpin');
+  const pswpout = n('pswpout');
+  return pswpin == null || pswpout == null ? null : { pswpin, pswpout };
+}
+
+/** Swap's size and what is free of it in bytes, from /proc/meminfo ({ total, free }), or null when it doesn't say. */
+export function parseSwap(text) {
+  const kb = (key) => {
+    const m = new RegExp(`^${key}:\\s+(\\d+)\\s*kB`, 'm').exec(text ?? '');
+    return m ? Number(m[1]) * 1024 : null;
+  };
+  const total = kb('SwapTotal');
+  const free = kb('SwapFree');
+  return total == null || free == null ? null : { total, free };
+}
+
+// When one reading counts as memory pressure (a reading is every READ_MS, 3 s):
+// - PSI: some task waited for memory at least 10% of the last 10 s (`some avg10` >= 10). A computer that merely has a
+//   lot in swap stays near 0; a few percent come and go when a big program starts, so 10 is clearly beyond that.
+// - Without PSI: at least 256 pages a second swapped in and out together (about 1 MB/s with 4 KB pages), kept up
+//   between two readings: a busy disk cache never does that, thrashing does.
+// - Either way: swap is in use and nearly full (under 5% of it free, or under 64 MB): the computer has nowhere left to
+//   put memory.
+export const PSI_SOME_AVG10 = 10;
+export const SWAP_PAGES_PER_S = 256;
+const SWAP_FULL_SHARE = 0.05;
+const SWAP_FULL_BYTES = 64 * 1024 ** 2;
+// The warning starts after this many readings in a row with pressure (about 9 s), and ends after this many without
+// (about 15 s), so it doesn't flicker on a short burst or at the edge of a threshold.
+export const PRESSURE_ON_READINGS = 3;
+export const PRESSURE_OFF_READINGS = 5;
+
+/**
+ * Whether one reading shows memory pressure: `psi` (some avg10, or null), `swapRate` (pages swapped in and out per
+ * second since the last reading, or null) and `swap` ({ total, free } or null).
+ */
+export function pressureSignal({ psi = null, swapRate = null, swap = null } = {}) {
+  if (psi != null && psi >= PSI_SOME_AVG10) return true;
+  if (psi == null && swapRate != null && swapRate >= SWAP_PAGES_PER_S) return true;
+  // (Swap "in use": more than half of it, so a tiny swap area with little in it doesn't count as full.)
+  if (swap?.total > 0 && swap.total - swap.free > swap.total / 2 && swap.free < Math.max(swap.total * SWAP_FULL_SHARE, SWAP_FULL_BYTES)) return true;
+  return false;
+}
+
+/**
+ * The hysteresis: the next { on, streak } after a reading whose signal is `signal` (true, false, or null when it
+ * can't be measured, which clears it). `on` changes only after PRESSURE_ON_READINGS readings in a row that say so (to
+ * turn on) or PRESSURE_OFF_READINGS (to turn off); `streak` counts the readings so far that disagree with `on`.
+ */
+export function pressureStep(state, signal) {
+  if (signal == null) return { on: false, streak: 0 };
+  const on = !!state?.on;
+  if (signal === on) return { on, streak: 0 };
+  const streak = (state?.streak ?? 0) + 1;
+  return streak >= (on ? PRESSURE_OFF_READINGS : PRESSURE_ON_READINGS) ? { on: signal, streak: 0 } : { on, streak };
+}
+
 /** Whether free memory is low: below about 10% of it, or below 1 GB. */
 export function memoryLow(memory) {
   if (!memory?.total) return false;
@@ -91,7 +168,8 @@ export function resourcesLine(r) {
     parts.push(`${label} ${gb(Math.max(0, g.total - g.used))} of ${gb(g.total)} GB free${g.busy != null ? `, ${g.busy}% busy` : ''}`);
   });
   const low = memoryLow(r.memory) ? ' Memory is low right now.' : '';
-  return `(This computer right now: ${parts.join(', ')}.${low})\n`;
+  const pressure = r.pressure ? ' Memory is under pressure (swapping) right now.' : '';
+  return `(This computer right now: ${parts.join(', ')}.${low}${pressure})\n`;
 }
 
 /** Runs nvidia-smi: its output, or rejects (not there, failed or took too long). */
@@ -107,7 +185,8 @@ function runNvidiaSmi(timeout) {
 /**
  * The shared reader. `active()`: whether someone is looking (pages open); it reads only then. Emits 'update' with each
  * new reading: { memory: { total, available }, cpu: { busy, cores }, gpus: [...] (empty when there is no NVIDIA card
- * or nvidia-smi failed), low, at }. The readers are given in tests.
+ * or nvidia-smi failed), low, pressure (true while the computer is swapping heavily, see pressureStep; null where it
+ * can't be told: away from Linux, or without /proc/pressure/memory and /proc/vmstat), at }. The readers are given in tests.
  */
 export class Resources extends EventEmitter {
   constructor({ active = () => true, readMs = READ_MS, gpuMs = GPU_MS, gpuTimeoutMs = GPU_TIMEOUT_MS, platform = process.platform, readFile = (f) => fs.promises.readFile(f, 'utf8'), cpus = () => os.cpus(), totalmem = () => os.totalmem(), freemem = () => os.freemem(), nvidiaSmi = runNvidiaSmi, now = () => Date.now() } = {}) {
@@ -120,6 +199,9 @@ export class Resources extends EventEmitter {
     this.gpuMissingAt = null;
     this.gpuReading = null;
     this.timer = null;
+    this.meminfo = null; // the last text of /proc/meminfo (for swap)
+    this.lastVmstat = null; // { pswpin, pswpout, at }: to compare the next reading with (without PSI)
+    this.pressureState = { on: false, streak: 0 };
   }
 
   start() {
@@ -127,6 +209,8 @@ export class Resources extends EventEmitter {
     this.timer = setInterval(() => {
       if (!this.active()) {
         this.lastCpus = null; // (a CPU reading over the quiet time would say little about now)
+        this.lastVmstat = null; // (nor a swap rate)
+        this.pressureState = { on: false, streak: 0 };
         return;
       }
       this.read().catch(() => {});
@@ -140,15 +224,44 @@ export class Resources extends EventEmitter {
   }
 
   async memory() {
+    this.meminfo = null;
     if (this.platform === 'linux') {
       try {
-        const m = parseMeminfo(await this.readFile('/proc/meminfo'));
+        const text = await this.readFile('/proc/meminfo');
+        this.meminfo = text;
+        const m = parseMeminfo(text);
         if (m) return m;
       } catch {
         /* fall back below */
       }
     }
     return { total: this.totalmem(), available: this.freemem() };
+  }
+
+  /**
+   * Whether this reading shows memory pressure (see pressureSignal): true or false, or null where it can't be told
+   * (away from Linux, or when neither /proc/pressure/memory nor /proc/vmstat can be read). Call after memory().
+   */
+  async pressureNow() {
+    if (this.platform !== 'linux') return null;
+    const read = async (f) => {
+      try {
+        return await this.readFile(f);
+      } catch {
+        return null;
+      }
+    };
+    const psi = parsePsi(await read('/proc/pressure/memory'));
+    let swapRate = null;
+    if (psi == null) {
+      const v = parseVmstat(await read('/proc/vmstat'));
+      if (!v) return null;
+      const t = this.now();
+      const prev = this.lastVmstat;
+      this.lastVmstat = { ...v, at: t };
+      if (prev && t > prev.at) swapRate = (Math.max(0, v.pswpin - prev.pswpin) + Math.max(0, v.pswpout - prev.pswpout)) / ((t - prev.at) / 1000);
+    }
+    return pressureSignal({ psi, swapRate, swap: parseSwap(this.meminfo) });
   }
 
   /** The graphics cards, read again only every few seconds; [] when there is no nvidia-smi or it failed. */
@@ -179,7 +292,10 @@ export class Resources extends EventEmitter {
     const cpus = this.cpus();
     this.lastCpus = cpus;
     const [memory, gpus] = await Promise.all([this.memory(), this.graphics()]);
-    const r = { memory, cpu: { busy: cpuBusy(before, cpus), cores: cpus.length }, gpus, low: memoryLow(memory), at: this.now() };
+    const signal = await this.pressureNow();
+    this.pressureState = pressureStep(this.pressureState, signal);
+    const pressure = signal == null ? null : this.pressureState.on;
+    const r = { memory, cpu: { busy: cpuBusy(before, cpus), cores: cpus.length }, gpus, low: memoryLow(memory), pressure, at: this.now() };
     this.latest = r;
     this.emit('update', r);
     return r;

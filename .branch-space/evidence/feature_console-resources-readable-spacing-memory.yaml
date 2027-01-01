@@ -1,0 +1,52 @@
+done:
+  - The resource line (Console status line and slot-picker strip) has no " · " separators, a clearly larger gap between parts than inside them, each label right next to its number, labels muted and values in the normal colour (new CSS variables)
+  - Each part has a fixed width from the totals only (RAM/VRAM as wide as "<total>/<total> GB", CPU as "100%"), with tabular digits, in both places and on the phone, so the line never changes width or moves a part as the numbers change
+  - The phone's choice of showing totals still decides correctly, from the reserved widths rather than " · " counts
+  - The server detects real memory pressure on Linux (PSI some avg10, else the vmstat swap rate, plus nearly full swap in use) with hysteresis, and sends a pressure flag (null elsewhere)
+  - Pressure shows as a "swapping" tag and warning on the RAM part, one combined warning sentence under the strip, and a phrase in the line Claude gets; never a swap amount
+  - The tooltip and docs/running.md say pressure is only watched on Linux
+  - Tests and Code Space descriptions updated; the phone tour for the Console screens passes
+tests: { run: "node --test {files}", setup: "npm ci" }
+claims:
+  - claim: The resource line is drawn as parts with a muted label next to its value in a fixed-width cell (the widest value, drawn invisibly in the same grid cell), spaced by a 1.1em flex gap, with no separators, in both the Console status line and the slot-picker strip
+    done: [1, 2]
+    files: [web/src/Resources.jsx, web/src/ConsoleStatus.jsx, web/src/styles.css, .branch-space/code/web/src/Resources.jsx.yaml, .branch-space/code/web/src/ConsoleStatus.jsx.yaml]
+    evidence:
+      - { kind: test, what: Rendered markup and CSS rules of the status line and strip, test: server/consoleStatusLine.test.js }
+      - { kind: picture, what: "Status line (full, phone, 1 and 2 cards) and strip for swinging readings, plus swapping cases, rendered with the app's CSS in a headless browser", file: load-widths.png }
+      - kind: table
+        what: DOM width check in headless Chrome (load-parts width and each part's left+width, px), readings RAM 3.6/13.6/9.8 GB, CPU 5/100/42%, VRAM 0.7/7.7/7.0 GB
+        table: |
+          status cards=1        SAME  width 278.97  parts 0+100.91 114.09+57.33 184.61+94.36
+          strip cards=1         SAME  width 278.97  parts 0+100.91 114.09+57.33 184.61+94.36
+          status cards=1 short  SAME  width 278.97
+          status cards=2        SAME  width 406.48  parts 0+100.91 114.09+57.33 184.61+104.34 302.14+104.34
+          strip cards=2         SAME  width 406.48
+          status cards=2 short  SAME  width 335.39  parts 0+72.63 85.81+57.33 156.33+82.94 252.45+82.94
+          status swapping       SAME  width 336.66
+          strip swapping        SAME  width 278.97
+        result: Every group keeps the same width and part positions. A first run showed warning parts (CPU 100%, VRAM 7.7/8.0) growing by about 1px from bold text, so warnings are now colour-only on the parts.
+      - { kind: picture, what: Console status line on a 360px phone (phone tour), file: console-phone-360.png }
+      - { kind: picture, what: Strip beside the slot picker on a 390px phone (phone tour), file: console-new-job-phone-390.png }
+  - claim: statusParts gives each part a label, value and a reserved room from the totals alone, and the phone decides on totals from lineChars over those rooms, so neither the widths nor the form flip as numbers change
+    done: [2, 3]
+    files: [web/src/resources.js, .branch-space/code/web/src/resources.js.yaml]
+    evidence:
+      - { kind: test, what: "Rooms identical for RAM 3.6 vs 13.6, CPU 5 vs 100, VRAM 0.7 vs 7.7, with 1 and 2 cards, full and short; values never have more digits or other punctuation than their room", test: server/consoleStatusLine.test.js }
+  - claim: The server reads /proc/pressure/memory (else the /proc/vmstat swap rate) and SwapFree, needs 3 readings in a row to turn pressure on and 5 to turn it off, and sends pressure (null away from Linux or when the files can't be read)
+    done: [4]
+    files: [server/resources.js, .branch-space/code/server/resources.js.yaml]
+    evidence:
+      - { kind: test, what: "PSI/vmstat/swap parsing from canned text, thresholds, hysteresis, the reader with PSI, with vmstat only, with full swap, with no files, and on macOS", test: server/resources.test.js }
+  - claim: Memory pressure shows as the RAM part's "swapping" tag and warning, a single combined sentence under the strip, a tooltip line, and "Memory is under pressure (swapping) right now." for Claude; docs say it is Linux only
+    done: [5, 6]
+    files: [web/src/resources.js, web/src/Resources.jsx, server/resources.js, docs/running.md]
+    evidence:
+      - { kind: test, what: Warnings, tag, combined sentence, tooltip and Claude's line, test: [server/consoleStatusLine.test.js, server/resources.test.js] }
+      - { kind: picture, what: "Swapping cases (RAM tag, combined and single warning)", file: load-widths.png }
+  - claim: Tests updated and added; the full suite, lint, build and the phone tour for the Console and chat job-card screens at phone sizes pass
+    done: [7]
+    files: [server/consoleStatusLine.test.js, server/resources.test.js, .branch-space/evidence/feature_console-resources-readable-spacing-memory.yaml]
+    evidence:
+      - { kind: command, what: The resource tests, command: "node --test server/resources.test.js server/consoleStatusLine.test.js", expect: "fail 0" }
+      - { kind: text, what: Full checks, text: "npm test: 3059 tests, 3053 pass, 0 fail, 6 skipped. npm run lint and npx vite build clean. Phone tour (--only console… --phone-only, 38 screens; and chat-job-card-slots, chat-job-card-one-slot): passed, no failing checks." }

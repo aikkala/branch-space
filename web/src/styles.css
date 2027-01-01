@@ -169,7 +169,9 @@
   --c-new-version-border: var(--c-primary-border, var(--border)); /* "A new version is ready – Reload" (NewVersionBar.jsx) */
   --c-new-version-shadow: rgba(0, 0, 0, 0.35); /* …the shadow under it */
   --c-resources: var(--muted); /* the Console's strip of the computer's memory, CPU and graphics card */
-  --c-resources-low: var(--c-warning); /* …when free memory is low */
+  --c-resources-label: var(--muted); /* …its labels (RAM, CPU, VRAM), also in the Console's status line */
+  --c-resources-value: var(--text); /* …its numbers, also in the Console's status line */
+  --c-resources-low: var(--c-warning); /* …when free memory is low or memory is under pressure (swapping) */
   --c-resources-low-bg: var(--c-warning-bg); /* …behind the low-memory warning */
   --c-console-status: var(--c-resources); /* the Console's status line under its tabs: the computer's load, what jobs run in */
   --c-console-status-low: var(--c-resources-low); /* …a part of it running low (memory, CPU, graphics card memory) */
@@ -1070,8 +1072,18 @@ button.consoles-toggle.active { border-color: var(--c-console-you); color: var(-
 .console-win-intro { margin: 2px 0 8px; }
 .console-resources { margin: -4px 0 8px; font-size: 12px; color: var(--c-resources); min-width: 0; }
 .console-resources-line { font-variant-numeric: tabular-nums; }
-.console-resources-line > span { white-space: nowrap; } /* (on a narrow screen it wraps between the parts) */
-.console-resources.low .console-resources-line { color: var(--c-resources-low); font-weight: 600; }
+.console-resources.low .console-resources-line { color: var(--c-resources-low); }
+.console-resources.low summary.console-resources-line { font-weight: 600; } /* (the parts stay regular: bold would change their width) */
+/* A resource line's parts (LoadParts in Resources.jsx; the strip above and the Console's status line): a wide gap between
+   parts, the label right next to its value, and the value in a cell as wide as its widest text (the hidden .load-room in
+   the same grid cell, tabular digits), so nothing moves as the numbers change. (On a narrow screen it wraps between parts.) */
+.load-parts { display: inline-flex; flex-wrap: wrap; column-gap: 1.1em; font-variant-numeric: tabular-nums; max-width: 100%; }
+.load-part { white-space: nowrap; }
+.load-label { color: var(--c-resources-label); }
+.load-value { display: inline-grid; justify-items: start; color: var(--c-resources-value); }
+.load-value > * { grid-area: 1 / 1; }
+.load-room { visibility: hidden; }
+.load-part.low > *, .console-resources.low .load-part > * { color: var(--c-resources-low); }
 .console-resources.short summary { cursor: pointer; width: fit-content; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .console-resources.short[open] summary { margin-bottom: 2px; }
 .console-resources-warning { margin-top: 4px; padding: 4px 8px; border-radius: 6px; color: var(--c-resources-low); background: var(--c-resources-low-bg); }
@@ -5562,14 +5574,14 @@ button.queue-pause.paused:hover:not(:disabled) { filter: brightness(1.1); }
 .console-status { flex: none; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 14px;
   padding: 0 2px 4px; border-bottom: 1px solid var(--c-console-status-border); color: var(--c-console-status); line-height: 1.4; min-width: 0; }
 .console-status-load { font-variant-numeric: tabular-nums; min-width: 0; }
-.console-status-part { white-space: nowrap; }
-.console-status-num { display: inline-block; text-align: right; } /* the used number: its min-width (from the total's length) keeps the line from jumping */
-.console-status .low, .console-status-warn { color: var(--c-console-status-low); font-weight: 600; }
+.console-status-warn { color: var(--c-console-status-low); font-weight: 600; }
+.console-status .load-part.low > * { color: var(--c-console-status-low); } /* (colour only: bold would change the part's width) */
 .console-status-env { min-width: 0; overflow-wrap: anywhere; }
 .console-status-env.warn .console-status-env-what { color: var(--c-console-status-low); }
 .console-status button.link { padding: 0; font-size: inherit; }
 .console-status.short { gap: 0 10px; font-size: 11.5px; }
 .console-status.short > * { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.console-status.short .load-parts { flex-wrap: nowrap; }
 .console-status.short > .console-status-env { white-space: normal; overflow: visible; text-overflow: clip; } /* what jobs run with: wraps rather than being cut off */
 /* What the next run will run in ("conda environment “fit”"), a small label beside the branch in the Console's run draft and New job form (RanIn). */
 .console-ran-in { display: inline-block; margin-left: 8px; padding: 0 6px; border: 1px solid var(--c-console-ran-in-border); border-radius: 8px;

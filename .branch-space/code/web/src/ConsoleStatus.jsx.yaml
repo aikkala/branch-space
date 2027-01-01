@@ -2,8 +2,8 @@ description: >
   The Console's status line: one thin line under its row of tabs, there whatever tab is on show (also when the Console is empty), about what is the same for every job.
 symbols:
   ConsoleStatus:
-    description: "The status line: the computer's memory, CPU and graphics card right now (each part in the warning colour, with why in its tooltip, when it runs low) and what the project's jobs, terminals and Claude's commands run with (its Python environment, or the other toolchain such as Node · npm; no line for a project with neither), with Change. On a phone it is one shorter line, so the job under it stays in view."
-    fingerprint: f1ab486d
+    description: "The status line: the computer's memory, CPU and graphics card right now (each part keeping its width as the numbers change, in the warning colour with why in its tooltip when it runs low, RAM tagged \"swapping\" while memory is under pressure) and what the project's jobs, terminals and Claude's commands run with (its Python environment, or the other toolchain such as Node · npm; no line for a project with neither), with Change. On a phone it is one shorter line, so the job under it stays in view."
+    fingerprint: 28d28657
   useEnvState:
     description: What the project's Python environment setting is now, asked again whenever it was changed.
     fingerprint: edd55cce

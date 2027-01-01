@@ -12,7 +12,7 @@ import { Repo } from './repo.js';
 import { Chats } from './chat.js';
 import { Jobs } from './jobs.js';
 import { runHowTo } from './chatRuns.js';
-import { Resources, cpuBusy, memoryLow, parseMeminfo, parseNvidiaSmi, resourcesLine } from './resources.js';
+import { PRESSURE_OFF_READINGS, PRESSURE_ON_READINGS, Resources, cpuBusy, memoryLow, parseMeminfo, parseNvidiaSmi, parsePsi, parseSwap, parseVmstat, pressureSignal, pressureStep, resourcesLine } from './resources.js';
 import { LOW_MEMORY_WARNING, lowMemory, resourceParts, resourceTitle } from '../web/src/resources.js';
 
 const GB = 1024 ** 3;
@@ -83,6 +83,105 @@ test('the line Claude in the chat is told says how much is free, in plain words'
   assert.equal(resourcesLine(null), '', 'nothing known: nothing said');
 });
 
+test('memory pressure is said to Claude as swapping, never as an amount of swap', () => {
+  assert.match(resourcesLine({ ...sample, pressure: true }), /12% busy\. Memory is under pressure \(swapping\) right now\.\)\n$/);
+  assert.match(resourcesLine({ ...sample, pressure: true, memory: { total: 16 * GB, available: 0.8 * GB } }), /Memory is low right now\. Memory is under pressure \(swapping\) right now\.\)/);
+  for (const p of [false, null, undefined]) assert.doesNotMatch(resourcesLine({ ...sample, pressure: p }), /pressure|swap/i);
+});
+
+const PSI = (some, full = 0) => `some avg10=${some} avg60=3.10 avg300=1.02 total=123456\nfull avg10=${full} avg60=0.00 avg300=0.00 total=789\n`;
+const VMSTAT = (pswpin, pswpout) => `nr_free_pages 123\npgpgin 5000\npswpin ${pswpin}\npswpout ${pswpout}\npgfault 1\n`;
+const SWAP = (totalKb, freeKb) => `MemTotal:       16384000 kB\nMemAvailable:    3460300 kB\nSwapTotal:       ${totalKb} kB\nSwapFree:        ${freeKb} kB\n`;
+
+test('reads memory pressure (PSI), swap-in/out counts (vmstat) and swap from canned text', () => {
+  assert.equal(parsePsi(PSI('12.34', '5.00')), 12.34, 'the "some" line, not "full"');
+  assert.equal(parsePsi(PSI('0.00')), 0);
+  assert.equal(parsePsi('full avg10=50.00 avg60=0 avg300=0 total=1\n'), null);
+  assert.equal(parsePsi(''), null);
+  assert.equal(parsePsi(undefined), null);
+  assert.deepEqual(parseVmstat(VMSTAT(10, 20)), { pswpin: 10, pswpout: 20 });
+  assert.equal(parseVmstat('pgpgin 5\n'), null, 'no swap counters');
+  assert.equal(parseVmstat(null), null);
+  assert.deepEqual(parseSwap(SWAP(2000, 500)), { total: 2000 * 1024, free: 500 * 1024 });
+  assert.equal(parseSwap('MemTotal: 1 kB\n'), null);
+});
+
+test('one reading counts as pressure from PSI, else a high swap rate, or nearly full swap in use', () => {
+  assert.equal(pressureSignal({ psi: 10 }), true);
+  assert.equal(pressureSignal({ psi: 9.9 }), false);
+  assert.equal(pressureSignal({ psi: 0, swapRate: 5000 }), false, 'PSI, when there, is what counts');
+  assert.equal(pressureSignal({ swapRate: 256 }), true);
+  assert.equal(pressureSignal({ swapRate: 100 }), false);
+  assert.equal(pressureSignal({}), false);
+  // Swap: much in it and nearly full is pressure; lots used but room left, or none at all, is not.
+  assert.equal(pressureSignal({ psi: 0, swap: { total: 8 * GB, free: 0.1 * GB } }), true);
+  assert.equal(pressureSignal({ psi: 0, swap: { total: 8 * GB, free: 2 * GB } }), false, 'high swap use alone is not pressure');
+  assert.equal(pressureSignal({ psi: 0, swap: { total: 0, free: 0 } }), false, 'no swap');
+  assert.equal(pressureSignal({ psi: 0, swap: { total: 32 * MB, free: 30 * MB } }), false, 'a tiny swap area barely used');
+});
+
+test('pressure turns on only after several readings in a row, and off only after several without (no flicker)', () => {
+  const run = (signals) => {
+    let s = { on: false, streak: 0 };
+    return signals.map((x) => (s = pressureStep(s, x)).on);
+  };
+  const on = Array(PRESSURE_ON_READINGS).fill(true);
+  assert.deepEqual(run(on), [...Array(PRESSURE_ON_READINGS - 1).fill(false), true]);
+  assert.deepEqual(run([true, true, false, true, true]).at(-1), false, 'a break starts the count again');
+  // Once on, a short dip doesn't end it; a lasting one does.
+  const dip = run([...on, false, false, true, ...Array(PRESSURE_OFF_READINGS).fill(false)]);
+  assert.equal(dip[PRESSURE_ON_READINGS + 2], true);
+  assert.equal(dip.at(-2), true);
+  assert.equal(dip.at(-1), false);
+  // Not measurable: cleared.
+  assert.deepEqual(pressureStep({ on: true, streak: 2 }, null), { on: false, streak: 0 });
+});
+
+test("the reader's pressure: PSI when there, else the swap rate between readings, null away from Linux", async () => {
+  const files = (map) => async (f) => {
+    if (!(f in map)) throw Object.assign(new Error(`ENOENT ${f}`), { code: 'ENOENT' });
+    return typeof map[f] === 'function' ? map[f]() : map[f];
+  };
+  const make = (readFile, platform = 'linux') => {
+    const t = { now: 0 };
+    const r = new Resources({ platform, readFile, cpus: () => [], nvidiaSmi: async () => '', now: () => t.now, totalmem: () => 8 * GB, freemem: () => 2 * GB });
+    return { r, t };
+  };
+  // PSI high for several readings: on, and it reaches the line for Claude.
+  let some = '25.00';
+  const psi = make(files({ '/proc/meminfo': SWAP(2000000, 1900000), '/proc/pressure/memory': () => PSI(some) }));
+  const seen = [];
+  for (let i = 0; i < PRESSURE_ON_READINGS; i++) seen.push((await psi.r.read()).pressure);
+  assert.deepEqual(seen, [...Array(PRESSURE_ON_READINGS - 1).fill(false), true]);
+  assert.match(resourcesLine(psi.r.latest), /under pressure \(swapping\)/);
+  some = '0.00';
+  assert.equal((await psi.r.read()).pressure, true, 'still on after one quiet reading');
+  for (let i = 1; i < PRESSURE_OFF_READINGS; i++) await psi.r.read();
+  assert.equal(psi.r.latest.pressure, false);
+
+  // No PSI (older kernel): the pages swapped in and out per second between readings.
+  let vm = [0, 0];
+  const v = make(files({ '/proc/meminfo': SWAP(2000000, 1900000), '/proc/vmstat': () => VMSTAT(...vm) }));
+  assert.equal((await v.r.read()).pressure, false, 'nothing to compare with yet');
+  for (let i = 1; i <= PRESSURE_ON_READINGS; i++) {
+    v.t.now = i * 3000;
+    vm = [vm[0] + 2000, vm[1] + 2000]; // 4000 pages in 3 s
+    await v.r.read();
+  }
+  assert.equal(v.r.latest.pressure, true);
+
+  // Nearly full swap in use counts too (here with PSI quiet).
+  const full = make(files({ '/proc/meminfo': SWAP(2000000, 10000), '/proc/pressure/memory': PSI('0.00') }));
+  for (let i = 0; i < PRESSURE_ON_READINGS; i++) await full.r.read();
+  assert.equal(full.r.latest.pressure, true);
+
+  // Neither file can be read, or not Linux: no pressure flag at all.
+  const none = make(files({ '/proc/meminfo': SWAP(2000000, 10) }));
+  assert.equal((await none.r.read()).pressure, null);
+  const mac = make(files({ '/proc/pressure/memory': PSI('90') }), 'darwin');
+  assert.equal((await mac.r.read()).pressure, null);
+});
+
 test("Claude's instructions tell it to look at the line before a heavy command", () => {
   assert.match(runHowTo(), /This computer right now.*before proposing anything heavy.*suggest a job, which waits its turn in the\s+queue, or waiting/s);
 });
@@ -94,6 +193,10 @@ test("the Console's strip: memory used, CPU and the graphics card, and a warning
   assert.deepEqual(resourceParts(null), []);
   assert.match(resourceTitle(sample), /RAM: 12\.7 of 16 GB used\nCPU: 40% busy on 8 cores\nNVIDIA GeForce RTX 5060 Ti: 5\.9 of 8 GB used, 12% busy/);
   assert.match(LOW_MEMORY_WARNING, /running low on memory/);
+  // The tooltip says whether memory is under pressure, or that this computer can't tell.
+  assert.match(resourceTitle({ ...sample, pressure: true }), /Memory pressure: swapping heavily right now/);
+  assert.match(resourceTitle({ ...sample, pressure: false }), /Memory pressure: none/);
+  assert.match(resourceTitle(sample), /not watched on this computer: only on Linux/);
 });
 
 /** A reader with stand-ins for the computer. */
